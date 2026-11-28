@@ -64,6 +64,7 @@ function normalizeSlide(s = {}, idx = 0) {
         mediaUrl: String(s.mediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
         ctaLink: String(s.ctaLink || '/v2/services').trim(),
+        slideClickable: s.slideClickable !== false,
         profilePos: {
             x: clampPercent(s.profilePos?.x, 98),
             y: clampPercent(s.profilePos?.y, 46),
@@ -71,7 +72,8 @@ function normalizeSlide(s = {}, idx = 0) {
         },
         ctaPos: {
             x: clampPercent(s.ctaPos?.x, 6),
-            y: clampPercent(s.ctaPos?.y, 88)
+            y: clampPercent(s.ctaPos?.y, 88),
+            visible: s.ctaPos?.visible !== false
         },
         active: s.active !== false,
         order: typeof s.order === 'number' ? s.order : idx + 1
@@ -220,8 +222,9 @@ export default function EcomV2HeroSettings({ onBack }) {
             mediaUrl: '/images/banners/banner_speed_90_mins.png',
             ctaText: '',
             ctaLink: '/v2/services',
+            slideClickable: true,
             profilePos: { x: 98, y: 46, visible: true },
-            ctaPos: { x: 6, y: 88 },
+            ctaPos: { x: 6, y: 88, visible: true },
             active: true,
             order: slides.length + 1
         }, slides.length);
@@ -846,6 +849,34 @@ export default function EcomV2HeroSettings({ onBack }) {
                         </div>
                     </div>
 
+                    {/* Make Entire Slide Clickable Toggle */}
+                    <div style={{
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border-primary)',
+                        background: 'var(--bg-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap'
+                    }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={currentSlide.slideClickable !== false}
+                                onChange={(e) => updateCurrentSlide('slideClickable', e.target.checked)}
+                                style={{ accentColor: '#6338f5', width: 15, height: 15 }}
+                            />
+                            <span>Make entire slide clickable (slide itself acts as CTA button)</span>
+                        </label>
+                        <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                            {currentSlide.slideClickable !== false
+                                ? `Tapping anywhere on slide opens ${currentSlide.ctaLink || '/v2/services'}`
+                                : 'Only the CTA button is clickable'}
+                        </span>
+                    </div>
+
                     {/* 3. Per-Slide Floating Placement: Profile Button & CTA Button */}
                     <div style={{
                         border: '1px solid var(--border-primary)',
@@ -952,70 +983,85 @@ export default function EcomV2HeroSettings({ onBack }) {
                             borderRadius: 10,
                             background: 'var(--bg-elevated)',
                             border: '1px solid var(--border-primary)',
-                            opacity: currentSlide.ctaText ? 1 : 0.65
+                            opacity: (currentSlide.ctaPos.visible !== false && currentSlide.ctaText) ? 1 : 0.72
                         }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: currentSlide.ctaPos.visible !== false ? 8 : 0, flexWrap: 'wrap', gap: 8 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <ArrowRight size={14} color="#6338f5" />
                                     <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
                                         CTA Button Placement
                                     </span>
                                 </div>
-                                {!currentSlide.ctaText && (
-                                    <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                                        Add CTA Button Text above to display
-                                    </span>
-                                )}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                    {!currentSlide.ctaText && currentSlide.ctaPos.visible !== false && (
+                                        <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                            Add CTA text above to display
+                                        </span>
+                                    )}
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', color: 'var(--text-secondary)' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={currentSlide.ctaPos.visible !== false}
+                                            onChange={(e) => updateNestedPos('ctaPos', { visible: e.target.checked })}
+                                            style={{ accentColor: '#6338f5' }}
+                                        />
+                                        <span>Visible on this slide</span>
+                                    </label>
+                                </div>
                             </div>
 
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                                {CTA_PRESETS.map(p => (
-                                    <button
-                                        key={p.label}
-                                        type="button"
-                                        onClick={() => updateNestedPos('ctaPos', { x: p.x, y: p.y })}
-                                        style={{
-                                            padding: '4px 9px',
-                                            borderRadius: 6,
-                                            border: '1px solid var(--border-primary)',
-                                            background: (currentSlide.ctaPos.x === p.x && currentSlide.ctaPos.y === p.y)
-                                                ? 'rgba(99,56,245,0.12)' : 'var(--bg-primary)',
-                                            color: (currentSlide.ctaPos.x === p.x && currentSlide.ctaPos.y === p.y)
-                                                ? '#6338f5' : 'var(--text-secondary)',
-                                            fontSize: 11,
-                                            fontWeight: 600,
-                                            cursor: 'pointer'
-                                        }}
-                                    >
-                                        {p.label}
-                                    </button>
-                                ))}
-                            </div>
+                            {currentSlide.ctaPos.visible !== false && (
+                                <>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                                        {CTA_PRESETS.map(p => (
+                                            <button
+                                                key={p.label}
+                                                type="button"
+                                                onClick={() => updateNestedPos('ctaPos', { x: p.x, y: p.y })}
+                                                style={{
+                                                    padding: '4px 9px',
+                                                    borderRadius: 6,
+                                                    border: '1px solid var(--border-primary)',
+                                                    background: (currentSlide.ctaPos.x === p.x && currentSlide.ctaPos.y === p.y)
+                                                        ? 'rgba(99,56,245,0.12)' : 'var(--bg-primary)',
+                                                    color: (currentSlide.ctaPos.x === p.x && currentSlide.ctaPos.y === p.y)
+                                                        ? '#6338f5' : 'var(--text-secondary)',
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                {p.label}
+                                            </button>
+                                        ))}
+                                    </div>
 
-                            <div className="ecom-v2-form-grid-2col">
-                                <label style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                    Horizontal X: <strong>{currentSlide.ctaPos.x}%</strong>
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={100}
-                                        value={currentSlide.ctaPos.x}
-                                        onChange={(e) => updateNestedPos('ctaPos', { x: Number(e.target.value) })}
-                                        style={{ width: '100%', accentColor: '#6338f5', marginTop: 4 }}
-                                    />
-                                </label>
-                                <label style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                    Vertical Y: <strong>{currentSlide.ctaPos.y}%</strong>
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={100}
-                                        value={currentSlide.ctaPos.y}
-                                        onChange={(e) => updateNestedPos('ctaPos', { y: Number(e.target.value) })}
-                                        style={{ width: '100%', accentColor: '#6338f5', marginTop: 4 }}
-                                    />
-                                </label>
-                            </div>
+                                    <div className="ecom-v2-form-grid-2col">
+                                        <label style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                                            Horizontal X: <strong>{currentSlide.ctaPos.x}%</strong>
+                                            <input
+                                                type="range"
+                                                min={0}
+                                                max={100}
+                                                value={currentSlide.ctaPos.x}
+                                                onChange={(e) => updateNestedPos('ctaPos', { x: Number(e.target.value) })}
+                                                style={{ width: '100%', accentColor: '#6338f5', marginTop: 4 }}
+                                            />
+                                        </label>
+                                        <label style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                                            Vertical Y: <strong>{currentSlide.ctaPos.y}%</strong>
+                                            <input
+                                                type="range"
+                                                min={0}
+                                                max={100}
+                                                value={currentSlide.ctaPos.y}
+                                                onChange={(e) => updateNestedPos('ctaPos', { y: Number(e.target.value) })}
+                                                style={{ width: '100%', accentColor: '#6338f5', marginTop: 4 }}
+                                            />
+                                        </label>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1260,8 +1306,8 @@ export default function EcomV2HeroSettings({ onBack }) {
                                 </div>
                             )}
 
-                            {/* Draggable CTA Button (When ctaText is provided) */}
-                            {Boolean(currentSlide.ctaText) && (
+                            {/* Draggable CTA Button (When visible & ctaText is provided) */}
+                            {currentSlide.ctaPos.visible !== false && Boolean(currentSlide.ctaText) && (
                                 <div
                                     onPointerDown={(e) => {
                                         e.preventDefault();

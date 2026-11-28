@@ -17,6 +17,7 @@ function normalizeSlide(s = {}, idx = 0) {
         mediaUrl: String(s.mediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
         ctaLink: String(s.ctaLink || '/v2/services').trim(),
+        slideClickable: s.slideClickable !== false,
         profilePos: {
             x: clamp(s.profilePos?.x, 98),
             y: clamp(s.profilePos?.y, 46),
@@ -24,7 +25,8 @@ function normalizeSlide(s = {}, idx = 0) {
         },
         ctaPos: {
             x: clamp(s.ctaPos?.x, 6),
-            y: clamp(s.ctaPos?.y, 88)
+            y: clamp(s.ctaPos?.y, 88),
+            visible: s.ctaPos?.visible !== false
         },
         active: s.active !== false
     };
@@ -172,18 +174,20 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
         }
     };
 
+    const isSlideClickable = currentSlide.slideClickable !== false && Boolean(currentSlide.ctaLink);
+
     const handleSlideClick = () => {
         if (didSwipeRef.current) {
             didSwipeRef.current = false;
             return;
         }
-        if (currentSlide.ctaLink) {
+        if (isSlideClickable) {
             router.push(currentSlide.ctaLink);
         }
     };
 
     const profilePos = currentSlide.profilePos || { x: 98, y: 46, visible: true };
-    const ctaPos = currentSlide.ctaPos || { x: 6, y: 88 };
+    const ctaPos = currentSlide.ctaPos || { x: 6, y: 88, visible: true };
 
     return (
         <div
@@ -197,16 +201,16 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
             {/* Full-Bleed Changing Slide Media Layer (clipped inside stage so search dropdown is never clipped) */}
             <div
                 className="v2-hero-media-stage"
-                onClick={handleSlideClick}
-                role={currentSlide.ctaLink ? 'button' : undefined}
-                tabIndex={currentSlide.ctaLink ? 0 : undefined}
+                onClick={isSlideClickable ? handleSlideClick : undefined}
+                role={isSlideClickable ? 'button' : undefined}
+                tabIndex={isSlideClickable ? 0 : undefined}
                 onKeyDown={(e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && currentSlide.ctaLink) {
+                    if ((e.key === 'Enter' || e.key === ' ') && isSlideClickable) {
                         e.preventDefault();
                         router.push(currentSlide.ctaLink);
                     }
                 }}
-                style={{ cursor: currentSlide.ctaLink ? 'pointer' : 'default' }}
+                style={{ cursor: isSlideClickable ? 'pointer' : 'default' }}
             >
                 {currentSlide.mediaType === 'video' && currentSlide.mediaUrl ? (
                     <video
@@ -259,7 +263,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                     </Link>
                 )}
 
-                {Boolean(currentSlide.ctaText) && (
+                {ctaPos.visible !== false && Boolean(currentSlide.ctaText) && (
                     <Link
                         href={currentSlide.ctaLink || '/v2/services'}
                         className="v2-hero-cta-pill"

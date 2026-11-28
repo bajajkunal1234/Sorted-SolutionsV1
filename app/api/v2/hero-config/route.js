@@ -17,6 +17,7 @@ export function normalizeHeroSlide(s = {}, idx = 0) {
         mediaUrl: String(s.mediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
         ctaLink: String(s.ctaLink || '/v2/services').trim(),
+        slideClickable: s.slideClickable !== false,
         profilePos: {
             x: clampPercent(s.profilePos?.x, 98),
             y: clampPercent(s.profilePos?.y, 46),
@@ -24,7 +25,8 @@ export function normalizeHeroSlide(s = {}, idx = 0) {
         },
         ctaPos: {
             x: clampPercent(s.ctaPos?.x, 6),
-            y: clampPercent(s.ctaPos?.y, 88)
+            y: clampPercent(s.ctaPos?.y, 88),
+            visible: s.ctaPos?.visible !== false
         },
         active: Boolean(s.active !== false),
         order: typeof s.order === 'number' ? s.order : idx + 1
@@ -38,8 +40,9 @@ export const DEFAULT_HERO_SLIDES = [
         mediaUrl: '/images/banners/banner_speed_90_mins.png',
         ctaText: '',
         ctaLink: '/v2/services/ac-repair',
+        slideClickable: true,
         profilePos: { x: 98, y: 46, visible: true },
-        ctaPos: { x: 6, y: 88 },
+        ctaPos: { x: 6, y: 88, visible: true },
         active: true,
         order: 1
     },
@@ -49,8 +52,9 @@ export const DEFAULT_HERO_SLIDES = [
         mediaUrl: '/images/banners/banner_30_day_warranty.png',
         ctaText: '',
         ctaLink: '/v2/services/washing-machine-repair',
+        slideClickable: true,
         profilePos: { x: 98, y: 46, visible: true },
-        ctaPos: { x: 6, y: 88 },
+        ctaPos: { x: 6, y: 88, visible: true },
         active: true,
         order: 2
     },
@@ -60,8 +64,9 @@ export const DEFAULT_HERO_SLIDES = [
         mediaUrl: '/images/banners/banner_pan_mumbai.png',
         ctaText: '',
         ctaLink: '/v2/services/water-purifier-repair',
+        slideClickable: true,
         profilePos: { x: 98, y: 46, visible: true },
-        ctaPos: { x: 6, y: 88 },
+        ctaPos: { x: 6, y: 88, visible: true },
         active: true,
         order: 3
     }
