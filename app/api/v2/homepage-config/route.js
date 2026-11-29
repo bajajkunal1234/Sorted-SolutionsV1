@@ -1,7 +1,15 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { DEFAULT_CATEGORY_THUMBNAILS } from '../thumbnails-config/route';
-import { sanitizeHomepageSection, sanitizeCallAssist, DEFAULT_CALL_ASSIST } from '@/lib/v2/homepageSectionsConfig';
+import {
+    sanitizeHomepageSection,
+    sanitizeCallAssist,
+    DEFAULT_CALL_ASSIST,
+    sanitizeTrustedReviews,
+    DEFAULT_TRUSTED_REVIEWS,
+    sanitizeServingAreas,
+    DEFAULT_SERVING_AREAS
+} from '@/lib/v2/homepageSectionsConfig';
 import { invalidateServerCatalogCache } from '@/lib/v2/serverCatalog';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +30,9 @@ export async function GET() {
                     logos: DEFAULT_LOGOS,
                     categories: DEFAULT_CATEGORY_THUMBNAILS,
                     sections: [],
-                    callAssist: DEFAULT_CALL_ASSIST
+                    callAssist: DEFAULT_CALL_ASSIST,
+                    trustedReviews: DEFAULT_TRUSTED_REVIEWS,
+                    servingAreas: DEFAULT_SERVING_AREAS
                 },
                 isFallback: true
             });
@@ -42,7 +52,9 @@ export async function GET() {
                     logos: DEFAULT_LOGOS,
                     categories: DEFAULT_CATEGORY_THUMBNAILS,
                     sections: [],
-                    callAssist: DEFAULT_CALL_ASSIST
+                    callAssist: DEFAULT_CALL_ASSIST,
+                    trustedReviews: DEFAULT_TRUSTED_REVIEWS,
+                    servingAreas: DEFAULT_SERVING_AREAS
                 },
                 isFallback: true
             });
@@ -58,6 +70,8 @@ export async function GET() {
             : [];
         const sanitizedSections = rawSections.map((s, idx) => sanitizeHomepageSection(s, idx));
         const callAssist = sanitizeCallAssist(homepageRow?.extra_config?.callAssist || DEFAULT_CALL_ASSIST);
+        const trustedReviews = sanitizeTrustedReviews(homepageRow?.extra_config?.trustedReviews || DEFAULT_TRUSTED_REVIEWS);
+        const servingAreas = sanitizeServingAreas(homepageRow?.extra_config?.servingAreas || DEFAULT_SERVING_AREAS);
 
         // Merge saved categories with defaults
         const mergedCategories = { ...DEFAULT_CATEGORY_THUMBNAILS };
@@ -83,7 +97,9 @@ export async function GET() {
                 },
                 categories: mergedCategories,
                 sections: sanitizedSections,
-                callAssist
+                callAssist,
+                trustedReviews,
+                servingAreas
             },
             updatedAt: homepageRow?.updated_at || thumbnailsRow?.updated_at || null
         });
@@ -113,6 +129,8 @@ export async function POST(request) {
         const incomingCategories = body.categories || null;
         const hasIncomingSections = Array.isArray(body.sections);
         const hasIncomingCallAssist = body.callAssist && typeof body.callAssist === 'object';
+        const hasIncomingTrustedReviews = body.trustedReviews && typeof body.trustedReviews === 'object';
+        const hasIncomingServingAreas = body.servingAreas && typeof body.servingAreas === 'object';
 
         // Fetch existing homepage config so we preserve untouched keys
         const { data: existingRow } = await supabase
@@ -169,12 +187,23 @@ export async function POST(request) {
             ? sanitizeCallAssist(body.callAssist)
             : sanitizeCallAssist(currentConfig.callAssist || DEFAULT_CALL_ASSIST);
 
+        // Clean & sanitize trustedReviews & servingAreas
+        const sanitizedTrustedReviews = hasIncomingTrustedReviews
+            ? sanitizeTrustedReviews(body.trustedReviews)
+            : sanitizeTrustedReviews(currentConfig.trustedReviews || DEFAULT_TRUSTED_REVIEWS);
+
+        const sanitizedServingAreas = hasIncomingServingAreas
+            ? sanitizeServingAreas(body.servingAreas)
+            : sanitizeServingAreas(currentConfig.servingAreas || DEFAULT_SERVING_AREAS);
+
         const payload = {
             ...currentConfig,
             logos: sanitizedLogos,
             ...(sanitizedCategories ? { categories: sanitizedCategories } : {}),
             sections: sanitizedSections,
             callAssist: sanitizedCallAssist,
+            trustedReviews: sanitizedTrustedReviews,
+            servingAreas: sanitizedServingAreas,
             updated_at: new Date().toISOString()
         };
 
@@ -210,7 +239,9 @@ export async function POST(request) {
                 logos: sanitizedLogos,
                 categories: sanitizedCategories || currentConfig.categories || DEFAULT_CATEGORY_THUMBNAILS,
                 sections: sanitizedSections,
-                callAssist: sanitizedCallAssist
+                callAssist: sanitizedCallAssist,
+                trustedReviews: sanitizedTrustedReviews,
+                servingAreas: sanitizedServingAreas
             },
             updatedAt: data?.updated_at
         });

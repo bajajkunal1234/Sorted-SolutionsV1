@@ -11,8 +11,9 @@ import HeroCarousel from './HeroCarousel';
 import SlidingThumbnail from './SlidingThumbnail';
 import HomepageSections from './HomepageSections';
 import CallAssistStrip from './CallAssistStrip';
+import { TrustedInMumbaiSection, ServingAcrossMumbaiSection } from './TrustedAndAreasSections';
 
-export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null }) {
+export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null }) {
     const { location, setLocationModalOpen, brandLogos } = useV2Cart();
 
     const activeCategories = Array.isArray(categories) && categories.length > 0
@@ -266,6 +267,12 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
             {(callAssist?.position === 'after_sections' || callAssist?.position === 'both') && (
                 <CallAssistStrip config={callAssist} />
             )}
+
+            {/* ── Trusted in Mumbai (Reviews Carousel) ── */}
+            <TrustedInMumbaiSection config={trustedReviews} reviews={liveReviews} />
+
+            {/* ── Serving Across Mumbai (Non-Clickable SEO Area Pills) ── */}
+            <ServingAcrossMumbaiSection config={servingAreas} />
         </div>
     );
 }

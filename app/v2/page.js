@@ -1,4 +1,4 @@
-import { fetchPublishedWebServices, fetchHeroSlidesConfig, fetchHomepageSectionsConfig, fetchHomepageCallAssistConfig } from '@/lib/v2/serverCatalog';
+import { fetchPublishedWebServices, fetchHeroSlidesConfig, fetchHomepageSectionsConfig, fetchHomepageCallAssistConfig, fetchHomepageTrustAndSeoConfig } from '@/lib/v2/serverCatalog';
 import V2HomeClient from '@/components/v2/V2HomeClient';
 
 export const dynamic = 'force-dynamic';
@@ -10,13 +10,15 @@ export default async function V2HomePage() {
     let heroSlides = null;
     let homepageSections = [];
     let callAssist = null;
+    let trustAndSeo = null;
 
     try {
-        const [data, loadedHeroSlides, loadedSections, loadedCallAssist] = await Promise.all([
+        const [data, loadedHeroSlides, loadedSections, loadedCallAssist, loadedTrustAndSeo] = await Promise.all([
             fetchPublishedWebServices(),
             fetchHeroSlidesConfig(),
             fetchHomepageSectionsConfig(),
-            fetchHomepageCallAssistConfig()
+            fetchHomepageCallAssistConfig(),
+            fetchHomepageTrustAndSeoConfig()
         ]);
         services = data.services;
         categories = data.categories || [];
@@ -24,6 +26,7 @@ export default async function V2HomePage() {
         heroSlides = loadedHeroSlides;
         homepageSections = loadedSections || [];
         callAssist = loadedCallAssist || null;
+        trustAndSeo = loadedTrustAndSeo || null;
     } catch (err) {
         console.error('[V2HomePage] Failed to load web services:', err?.message);
     }
@@ -36,6 +39,9 @@ export default async function V2HomePage() {
             initialHeroSlides={heroSlides}
             homepageSections={homepageSections}
             callAssist={callAssist}
+            trustedReviews={trustAndSeo?.trustedReviews || null}
+            liveReviews={trustAndSeo?.liveReviews || null}
+            servingAreas={trustAndSeo?.servingAreas || null}
         />
     );
 }

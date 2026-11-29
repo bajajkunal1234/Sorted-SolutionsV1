@@ -24,14 +24,23 @@ import {
     Moon,
     Layout,
     Sliders,
-    Phone
+    Phone,
+    Star
 } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
-import { DEFAULT_CALL_ASSIST, sanitizeCallAssist } from '@/lib/v2/homepageSectionsConfig';
+import {
+    DEFAULT_CALL_ASSIST,
+    sanitizeCallAssist,
+    DEFAULT_TRUSTED_REVIEWS,
+    sanitizeTrustedReviews,
+    DEFAULT_SERVING_AREAS,
+    sanitizeServingAreas
+} from '@/lib/v2/homepageSectionsConfig';
 import CallAssistStrip from '@/components/v2/CallAssistStrip';
 import EcomV2HomepageSectionsBuilder from './EcomV2HomepageSectionsBuilder';
+import EcomV2HomepageReviewsSeoTab from './EcomV2HomepageReviewsSeoTab';
 import '@/app/v2/v2.css';
 
 const DIRECTION_STYLES = [
@@ -53,6 +62,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
 
     // Call & WhatsApp Assist Card State
     const [callAssist, setCallAssist] = useState(DEFAULT_CALL_ASSIST);
+
+    // Trusted Reviews & Serving Areas State
+    const [trustedReviews, setTrustedReviews] = useState(DEFAULT_TRUSTED_REVIEWS);
+    const [servingAreas, setServingAreas] = useState(DEFAULT_SERVING_AREAS);
 
     // Logos State
     const [logos, setLogos] = useState({
@@ -106,6 +119,12 @@ export default function EcomV2HomepageSettings({ onBack }) {
                 if (json.data.callAssist) {
                     setCallAssist(sanitizeCallAssist(json.data.callAssist));
                 }
+                if (json.data.trustedReviews) {
+                    setTrustedReviews(sanitizeTrustedReviews(json.data.trustedReviews));
+                }
+                if (json.data.servingAreas) {
+                    setServingAreas(sanitizeServingAreas(json.data.servingAreas));
+                }
             } else {
                 setErrorMessage(json.error || 'Failed to load homepage config');
             }
@@ -139,7 +158,9 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     logos,
                     categories: configs,
                     sections,
-                    callAssist
+                    callAssist,
+                    trustedReviews,
+                    servingAreas
                 })
             });
             const json = await res.json();
@@ -454,7 +475,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
 
             {/* Full-Width Mobile-Fit Segmented Tabs (Zero Horizontal Scrollbar) */}
             <div
-                className="ecom-v2-tab-grid-4"
+                className="ecom-v2-tab-grid-5"
                 style={{
                     marginBottom: 14,
                     padding: 4,
@@ -517,6 +538,32 @@ export default function EcomV2HomepageSettings({ onBack }) {
 
                 <button
                     type="button"
+                    onClick={() => setActiveSection('reviews-seo')}
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        padding: '8px 6px',
+                        border: 'none',
+                        borderRadius: 7,
+                        backgroundColor: activeSection === 'reviews-seo' ? '#3b82f6' : 'transparent',
+                        color: activeSection === 'reviews-seo' ? '#ffffff' : 'var(--text-secondary)',
+                        fontSize: 12,
+                        fontWeight: activeSection === 'reviews-seo' ? 700 : 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                    }}
+                >
+                    <Star size={14} style={{ flexShrink: 0 }} />
+                    <span>Reviews &amp; SEO</span>
+                </button>
+
+                <button
+                    type="button"
                     onClick={() => setActiveSection('logos')}
                     style={{
                         display: 'inline-flex',
@@ -572,6 +619,15 @@ export default function EcomV2HomepageSettings({ onBack }) {
                 <EcomV2HomepageSectionsBuilder
                     sections={sections}
                     onChange={setSections}
+                />
+            )}
+
+            {activeSection === 'reviews-seo' && (
+                <EcomV2HomepageReviewsSeoTab
+                    trustedReviews={trustedReviews}
+                    onChangeTrustedReviews={setTrustedReviews}
+                    servingAreas={servingAreas}
+                    onChangeServingAreas={setServingAreas}
                 />
             )}
 
