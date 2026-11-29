@@ -24,7 +24,8 @@ import {
     ChevronDown,
     Search,
     User,
-    Move
+    Move,
+    Phone
 } from 'lucide-react';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
 
@@ -1211,38 +1212,49 @@ export default function EcomV2HeroSettings({ onBack }) {
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'space-between',
-                                        gap: 12,
+                                        gap: 10,
                                         marginBottom: 12
                                     }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.35)', minWidth: 0, flex: 1 }}>
-                                            <MapPin size={17} style={{ flexShrink: 0 }} />
-                                            <div style={{ minWidth: 0 }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13.5, fontWeight: 700, lineHeight: 1.2 }}>
-                                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Select Mumbai Locality</span>
-                                                    <ChevronDown size={13} style={{ flexShrink: 0 }} />
-                                                </div>
-                                                <div style={{ fontSize: 11, opacity: 0.88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    Tap to choose flat, society &amp; pincode
-                                                </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 9, flex: 1, minWidth: 0 }}>
+                                            <img
+                                                src="/images/logos/logo-dark.png"
+                                                alt="Sorted"
+                                                draggable={false}
+                                                style={{
+                                                    height: 22,
+                                                    width: 'auto',
+                                                    maxWidth: 90,
+                                                    objectFit: 'contain',
+                                                    display: 'block',
+                                                    flexShrink: 0,
+                                                    filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.35))'
+                                                }}
+                                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                            />
+                                            <span style={{ width: 1, height: 16, background: 'rgba(255,255,255,0.38)', flexShrink: 0 }} />
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.35)', minWidth: 0, flex: 1, fontSize: 12.5, fontWeight: 600 }}>
+                                                <MapPin size={14} style={{ flexShrink: 0 }} />
+                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Select Locality</span>
+                                                <ChevronDown size={12} style={{ flexShrink: 0 }} />
                                             </div>
                                         </div>
 
-                                        <img
-                                            src="/images/logos/logo-dark.png"
-                                            alt="Sorted"
-                                            draggable={false}
-                                            style={{
-                                                height: 34,
-                                                maxHeight: 38,
-                                                width: 'auto',
-                                                maxWidth: 130,
-                                                objectFit: 'contain',
-                                                display: 'block',
-                                                flexShrink: 0,
-                                                filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.35))'
-                                            }}
-                                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                        />
+                                        <div style={{
+                                            flexShrink: 0,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            padding: '6px 12px',
+                                            borderRadius: 999,
+                                            background: 'linear-gradient(135deg, #5b46f6 0%, #6338f5 100%)',
+                                            color: '#fff',
+                                            fontSize: 11.5,
+                                            fontWeight: 700,
+                                            boxShadow: '0 4px 12px rgba(91,70,246,0.35)'
+                                        }}>
+                                            <Phone size={12} fill="currentColor" />
+                                            <span>Call</span>
+                                        </div>
                                     </div>
 
                                     <div style={{
