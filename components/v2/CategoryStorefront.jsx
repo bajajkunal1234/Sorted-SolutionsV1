@@ -270,57 +270,99 @@ export default function CategoryStorefront({
                 </div>
             )}
 
-            {/* ══════════════ 1. TOP MEDIA & HERO BANNER (URBAN COMPANY STORIES STYLE) ══════════════ */}
-            {hero.enabled !== false && (
-                <section
-                    style={{ position: 'relative', width: '100%', overflow: 'hidden', backgroundColor: '#000000' }}
-                    onTouchStart={handleHeroTouchStart}
-                    onTouchEnd={handleHeroTouchEnd}
-                    onMouseEnter={() => setIsHeroPaused(true)}
-                    onMouseLeave={() => setIsHeroPaused(false)}
-                >
-                    <div
-                        style={{
-                            position: 'relative',
-                            width: '100%',
-                            height: 'clamp(260px, 42vw, 420px)',
-                            maxHeight: 460,
-                            overflow: 'hidden'
-                        }}
+            <div className="v2-cat-page-shell">
+                {/* ══════════════ 1. TOP MEDIA & HERO BANNER (SPANS CENTER+RIGHT ON DESKTOP) ══════════════ */}
+                {hero.enabled !== false && (
+                    <section
+                        className="v2-cat-hero-section"
+                        style={{ position: 'relative', width: '100%', overflow: 'hidden', backgroundColor: '#000000' }}
+                        onTouchStart={handleHeroTouchStart}
+                        onTouchEnd={handleHeroTouchEnd}
+                        onMouseEnter={() => setIsHeroPaused(true)}
+                        onMouseLeave={() => setIsHeroPaused(false)}
                     >
-                        {/* Current Slide Media */}
-                        {activeHeroSlide.mediaType === 'video' ? (
-                            <video
-                                ref={heroVideoRef}
-                                key={activeHeroSlide.mediaUrl}
-                                src={activeHeroSlide.mediaUrl}
-                                autoPlay
-                                muted
-                                playsInline
-                                onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
-                                style={{
-                                    width: '100%',
-                                    height: '100%',
-                                    objectFit: 'cover',
-                                    display: 'block'
-                                }}
-                            />
-                        ) : (
-                            <img
-                                key={activeHeroSlide.mediaUrl || currentHeroIdx}
-                                src={activeHeroSlide.mediaUrl}
-                                alt={activeHeroSlide.title || hero.title || category?.name || 'Category'}
-                                style={{
-                                    width: '100%',
-                                    height: '100%',
-                                    objectFit: 'cover',
-                                    display: 'block'
-                                }}
-                                onError={(e) => {
-                                    e.currentTarget.src = category?.banner || '/images/banners/banner_speed_90_mins.png';
-                                }}
-                            />
-                        )}
+                        <div
+                            className="v2-cat-hero-stage"
+                            style={{
+                                position: 'relative',
+                                width: '100%',
+                                height: 'clamp(260px, 42vw, 420px)',
+                                maxHeight: 460,
+                                overflow: 'hidden'
+                            }}
+                        >
+                            {/* Mobile / Default Slide Media */}
+                            {activeHeroSlide.mediaType === 'video' ? (
+                                <video
+                                    ref={heroVideoRef}
+                                    key={`cat-mob-v-${activeHeroSlide.mediaUrl}`}
+                                    src={activeHeroSlide.mediaUrl}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                    onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
+                                    className={activeHeroSlide.desktopMediaUrl ? 'v2-hero-mobile-only' : undefined}
+                                    style={{
+                                        width: '100%',
+                                        height: '100%',
+                                        objectFit: 'cover',
+                                        display: 'block'
+                                    }}
+                                />
+                            ) : (
+                                <img
+                                    key={`cat-mob-i-${activeHeroSlide.mediaUrl || currentHeroIdx}`}
+                                    src={activeHeroSlide.mediaUrl}
+                                    alt={activeHeroSlide.title || hero.title || category?.name || 'Category'}
+                                    className={activeHeroSlide.desktopMediaUrl ? 'v2-hero-mobile-only' : undefined}
+                                    style={{
+                                        width: '100%',
+                                        height: '100%',
+                                        objectFit: 'cover',
+                                        display: 'block'
+                                    }}
+                                    onError={(e) => {
+                                        e.currentTarget.src = category?.banner || '/images/banners/banner_speed_90_mins.png';
+                                    }}
+                                />
+                            )}
+
+                            {/* Desktop Slide Media Override (when uploaded in Admin) */}
+                            {activeHeroSlide.desktopMediaUrl && (
+                                (activeHeroSlide.desktopMediaType || 'image') === 'video' ? (
+                                    <video
+                                        key={`cat-desk-v-${activeHeroSlide.desktopMediaUrl}`}
+                                        src={activeHeroSlide.desktopMediaUrl}
+                                        autoPlay
+                                        muted
+                                        playsInline
+                                        onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
+                                        className="v2-hero-desktop-only"
+                                        style={{
+                                            width: '100%',
+                                            height: '100%',
+                                            objectFit: 'cover',
+                                            display: 'block'
+                                        }}
+                                    />
+                                ) : (
+                                    <img
+                                        key={`cat-desk-i-${activeHeroSlide.desktopMediaUrl}`}
+                                        src={activeHeroSlide.desktopMediaUrl}
+                                        alt={activeHeroSlide.title || hero.title || category?.name || 'Category'}
+                                        className="v2-hero-desktop-only"
+                                        style={{
+                                            width: '100%',
+                                            height: '100%',
+                                            objectFit: 'cover',
+                                            display: 'block'
+                                        }}
+                                        onError={(e) => {
+                                            e.currentTarget.src = activeHeroSlide.mediaUrl || category?.banner || '/images/banners/banner_speed_90_mins.png';
+                                        }}
+                                    />
+                                )
+                            )}
 
                         {/* Top Gradient for Header Controls Visibility */}
                         <div
@@ -468,123 +510,117 @@ export default function CategoryStorefront({
                 </section>
             )}
 
-            {/* ── Main Layout: Left Content Column + Right Sticky Sidebar ── */}
-            <div className="v2-container" style={{ padding: '0 16px' }}>
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(0, 1fr)',
-                    gap: 32,
-                    maxWidth: 1140,
-                    margin: '0 auto'
-                }} className="v2-subcat-desktop-grid">
-                    {/* ══════════════ LEFT COLUMN (URBAN COMPANY STOREFRONT FLOW) ══════════════ */}
-                    <div style={{ minWidth: 0 }}>
-                        {/* Title, Rating & Rate Card Pill */}
-                        <section style={{ marginBottom: 20 }}>
-                            <div>
-                                <h1 style={{
-                                    fontSize: 'clamp(22px, 5vw, 28px)',
-                                    fontWeight: 800,
-                                    color: '#0f172a',
-                                    margin: '0 0 6px 0',
-                                    letterSpacing: '-0.02em'
-                                }}>
-                                    {hero.title || `${category?.name || 'Appliance'} Service & Repair`}
-                                </h1>
+            {/* ══════════════ LEFT COLUMN ON DESKTOP: TITLE + COVER + APPLIANCE TYPES ══════════════ */}
+            <div className="v2-cat-left-col">
+                <div className="v2-cat-mobile-pad">
+                    {/* Title, Rating & Rate Card Pill */}
+                    <section style={{ marginBottom: 18 }}>
+                        <div>
+                            <h1 style={{
+                                fontSize: 'clamp(22px, 5vw, 26px)',
+                                fontWeight: 800,
+                                color: '#0f172a',
+                                margin: '0 0 6px 0',
+                                letterSpacing: '-0.02em',
+                                lineHeight: 1.2
+                            }}>
+                                {hero.title || `${category?.name || 'Appliance'} Service & Repair`}
+                            </h1>
 
-                                <div style={{
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                fontSize: 14,
+                                color: '#475569',
+                                marginBottom: 14
+                            }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 700, color: '#0f172a' }}>
+                                    ★ {hero.rating || '4.86'}
+                                </span>
+                                <span style={{ textDecoration: 'underline dotted', color: '#64748b' }}>
+                                    ({hero.reviewsCount || '85K'} reviews)
+                                </span>
+                            </div>
+
+                            {/* Rate Card / Cover Banner Pill */}
+                            <div
+                                style={{
                                     display: 'flex',
                                     alignItems: 'center',
-                                    gap: 6,
-                                    fontSize: 14,
-                                    color: '#475569',
-                                    marginBottom: 14
-                                }}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 700, color: '#0f172a' }}>
-                                        ★ {hero.rating || '4.86'}
-                                    </span>
-                                    <span style={{ textDecoration: 'underline dotted', color: '#64748b' }}>
-                                        ({hero.reviewsCount || '85K'} reviews)
-                                    </span>
-                                </div>
-
-                                {/* Rate Card / Cover Banner Pill */}
-                                <div
-                                    style={{
-                                        display: 'flex',
+                                    justifyContent: 'space-between',
+                                    width: '100%',
+                                    padding: '12px 16px',
+                                    borderRadius: 12,
+                                    backgroundColor: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                    textAlign: 'left'
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <span style={{
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        color: '#0d9488',
+                                        textTransform: 'lowercase',
+                                        display: 'inline-flex',
                                         alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        width: '100%',
-                                        padding: '12px 16px',
-                                        borderRadius: 12,
-                                        backgroundColor: '#f8fafc',
-                                        border: '1px solid #e2e8f0',
-                                        textAlign: 'left'
-                                    }}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <span style={{
-                                            fontSize: 11,
-                                            fontWeight: 800,
-                                            color: '#0d9488',
-                                            textTransform: 'lowercase',
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 3
-                                        }}>
-                                            ✓ {hero.rateCardBadge || 'sorted cover'}
-                                        </span>
-                                        <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
-                                            {hero.rateCardText || 'Standard rate card'}
-                                        </span>
-                                    </div>
+                                        gap: 3
+                                    }}>
+                                        ✓ {hero.rateCardBadge || 'sorted cover'}
+                                    </span>
+                                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                                        {hero.rateCardText || 'Standard rate card'}
+                                    </span>
                                 </div>
                             </div>
-                        </section>
+                        </div>
+                    </section>
 
-                        <div style={{ height: 1, backgroundColor: '#f1f5f9', margin: '20px 0' }} />
+                    <div className="v2-cat-mobile-divider" style={{ height: 1, backgroundColor: '#f1f5f9', margin: '18px 0' }} />
 
-                        {/* ══════════════ 2. SELECT YOUR APPLIANCE TYPE SECTION ══════════════ */}
-                        {applianceTypeSection.enabled !== false && activeSubcategories.length > 0 && (
-                            <section style={{ marginBottom: 28 }}>
-                                <div style={{ marginBottom: 14 }}>
-                                    <h2 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', margin: '0 0 3px 0' }}>
-                                        {applianceTypeSection.title || 'Select your appliance type'}
-                                    </h2>
-                                    <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>
-                                        {applianceTypeSection.subtitle || `Choose your ${category?.name || 'appliance'} model for specialized repair and pricing`}
-                                    </p>
-                                </div>
+                    {/* ══════════════ 2. SELECT YOUR APPLIANCE TYPE SECTION ══════════════ */}
+                    {applianceTypeSection.enabled !== false && activeSubcategories.length > 0 && (
+                        <section className="v2-cat-appliance-card" style={{ marginBottom: 24 }}>
+                            <div style={{ marginBottom: 12 }}>
+                                <h2 style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', margin: '0 0 3px 0' }}>
+                                    {applianceTypeSection.title || 'Select your appliance type'}
+                                </h2>
+                                <p className="v2-cat-appliance-subtitle" style={{ fontSize: 13, color: '#64748b', margin: 0 }}>
+                                    {applianceTypeSection.subtitle || `Choose your ${category?.name || 'appliance'} model for specialized repair and pricing`}
+                                </p>
+                            </div>
 
-                                <div style={{ position: 'relative' }}>
-                                    {/* Desktop Left Scroll Button */}
-                                    {canScrollApplianceLeft && (
-                                        <button
-                                            type="button"
-                                            onClick={() => scrollAppliance('left')}
-                                            style={{
-                                                position: 'absolute',
-                                                left: -14,
-                                                top: '50%',
-                                                transform: 'translateY(-50%)',
-                                                width: 32,
-                                                height: 32,
-                                                borderRadius: '50%',
-                                                backgroundColor: '#ffffff',
-                                                boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                                                border: '1px solid #e2e8f0',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                cursor: 'pointer',
-                                                zIndex: 10,
-                                                color: '#0f172a'
-                                            }}
-                                            aria-label="Scroll appliance types left"
-                                        >
-                                            <ChevronLeft size={18} />
-                                        </button>
-                                    )}
+                            <div style={{ position: 'relative' }}>
+                                {/* Scroll Left Button (Mobile / Narrow) */}
+                                {canScrollApplianceLeft && (
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollAppliance('left')}
+                                        className="v2-cat-desktop-hide-arrow"
+                                        style={{
+                                            position: 'absolute',
+                                            left: -14,
+                                            top: '50%',
+                                            transform: 'translateY(-50%)',
+                                            width: 32,
+                                            height: 32,
+                                            borderRadius: '50%',
+                                            backgroundColor: '#ffffff',
+                                            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                                            border: '1px solid #e2e8f0',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            cursor: 'pointer',
+                                            zIndex: 10,
+                                            color: '#0f172a'
+                                        }}
+                                        aria-label="Scroll appliance types left"
+                                    >
+                                        <ChevronLeft size={18} />
+                                    </button>
+                                )}
 
                                     {/* Horizontal Scrolling Track */}
                                     <div
@@ -668,7 +704,7 @@ export default function CategoryStorefront({
                                                             ✓
                                                         </span>
                                                     )}
-                                                    <div style={{
+                                                    <div className="v2-cat-appliance-thumb" style={{
                                                         width: '100%',
                                                         height: 110,
                                                         borderRadius: 10,
@@ -721,7 +757,7 @@ export default function CategoryStorefront({
                                                         </span>
 
                                                         {sub.shortDesc && (
-                                                            <span style={{
+                                                            <span className="v2-cat-appliance-desc" style={{
                                                                 fontSize: 11,
                                                                 color: '#64748b',
                                                                 lineHeight: 1.3,
@@ -735,7 +771,7 @@ export default function CategoryStorefront({
                                                         )}
                                                     </div>
 
-                                                    <span style={{
+                                                    <span className="v2-cat-appliance-select" style={{
                                                         marginTop: 'auto',
                                                         fontSize: 11,
                                                         fontWeight: 700,
@@ -751,11 +787,12 @@ export default function CategoryStorefront({
                                         })}
                                     </div>
 
-                                    {/* Desktop Right Scroll Button */}
+                                    {/* Scroll Right Button */}
                                     {canScrollApplianceRight && (
                                         <button
                                             type="button"
                                             onClick={() => scrollAppliance('right')}
+                                            className="v2-cat-desktop-hide-arrow"
                                             style={{
                                                 position: 'absolute',
                                                 right: -14,
@@ -779,14 +816,19 @@ export default function CategoryStorefront({
                                             <ChevronRight size={18} />
                                         </button>
                                     )}
-                                </div>
-                            </section>
-                        )}
+                                    </div>
+                                </section>
+                            )}
+                </div>
+            </div>
 
-                        <div style={{ height: 1, backgroundColor: '#f1f5f9', margin: '20px 0' }} />
+            {/* ══════════════ CENTER COLUMN ON DESKTOP: SERVICES CAROUSEL / GRID ══════════════ */}
+            <div className="v2-cat-center-col">
+                <div className="v2-cat-mobile-pad">
+                    <div className="v2-cat-mobile-divider" style={{ height: 1, backgroundColor: '#f1f5f9', margin: '18px 0' }} />
 
-                        {/* ══════════════ 3. HORIZONTAL SCROLLING SERVICES CAROUSEL ══════════════ */}
-                        {servicesSection.enabled !== false && (
+                    {/* ══════════════ 3. HORIZONTAL SCROLLING SERVICES CAROUSEL / DESKTOP GRID ══════════════ */}
+                    {servicesSection.enabled !== false && (
                             <section id="v2-services-section" style={{ marginBottom: 28, scrollMarginTop: 80 }}>
                                 <div style={{ marginBottom: 12 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -874,11 +916,12 @@ export default function CategoryStorefront({
                                     </div>
                                 ) : (
                                     <div style={{ position: 'relative' }}>
-                                        {/* Desktop Left Scroll Button */}
+                                        {/* Scroll Left Button */}
                                         {canScrollLeft && (
                                             <button
                                                 type="button"
                                                 onClick={() => scrollServices('left')}
+                                                className="v2-cat-desktop-hide-arrow"
                                                 style={{
                                                     position: 'absolute',
                                                     left: -14,
@@ -906,6 +949,7 @@ export default function CategoryStorefront({
                                         {/* Track */}
                                         <div
                                             ref={servicesScrollRef}
+                                            className="v2-cat-services-track"
                                             style={{
                                                 display: 'flex',
                                                 gap: 12,
@@ -929,6 +973,7 @@ export default function CategoryStorefront({
                                                     <div
                                                         key={service.id}
                                                         id={`svc-${service.id}`}
+                                                        className="v2-cat-service-card"
                                                         style={{
                                                             flex: '0 0 160px',
                                                             width: 160,
@@ -1105,11 +1150,12 @@ export default function CategoryStorefront({
                                             })}
                                         </div>
 
-                                        {/* Desktop Right Scroll Button */}
+                                        {/* Scroll Right Button */}
                                         {canScrollRight && (
                                             <button
                                                 type="button"
                                                 onClick={() => scrollServices('right')}
+                                                className="v2-cat-desktop-hide-arrow"
                                                 style={{
                                                     position: 'absolute',
                                                     right: -14,
@@ -1137,7 +1183,8 @@ export default function CategoryStorefront({
                                 )}
                             </section>
                         )}
-                    </div>
+                </div>
+            </div>
 
                     {/* ══════════════ RIGHT COLUMN: DESKTOP STICKY SIDEBAR (CART + PROMISE) ══════════════ */}
                     <aside className="v2-subcat-desktop-sidebar">
@@ -1187,7 +1234,6 @@ export default function CategoryStorefront({
                             </div>
                         </div>
                     </aside>
-                </div>
             </div>
 
             {/* ══════════════ SERVICE DETAIL POPUP MODAL ══════════════ */}

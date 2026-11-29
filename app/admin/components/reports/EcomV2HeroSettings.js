@@ -63,6 +63,8 @@ function normalizeSlide(s = {}, idx = 0) {
         id: s.id || `slide-${idx + 1}-${Date.now().toString(36)}`,
         mediaType: ['image', 'gif', 'video'].includes(s.mediaType) ? s.mediaType : 'image',
         mediaUrl: String(s.mediaUrl || '').trim(),
+        desktopMediaType: ['image', 'gif', 'video'].includes(s.desktopMediaType) ? s.desktopMediaType : 'image',
+        desktopMediaUrl: String(s.desktopMediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
         ctaLink: String(s.ctaLink || '/v2/services').trim(),
         slideClickable: s.slideClickable !== false,
@@ -93,12 +95,16 @@ export default function EcomV2HeroSettings({ onBack }) {
     const [errorMsg, setErrorMsg] = useState('');
     const [previewDevice, setPreviewDevice] = useState('mobile'); // 'mobile' | 'desktop'
     const [uploading, setUploading] = useState(false);
+    const [uploadingDesktop, setUploadingDesktop] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [optimizing, setOptimizing] = useState(false);
+    const [optimizingDesktop, setOptimizingDesktop] = useState(false);
     const [compressionStats, setCompressionStats] = useState(null);
+    const [desktopCompressionStats, setDesktopCompressionStats] = useState(null);
     const [draggingTarget, setDraggingTarget] = useState(null); // 'profile' | 'cta' | null
 
     const fileInputRef = useRef(null);
+    const desktopFileInputRef = useRef(null);
     const overlayBoundsRef = useRef(null);
 
     useEffect(() => {
@@ -264,9 +270,13 @@ export default function EcomV2HeroSettings({ onBack }) {
         return `${Math.max(1, Math.round(n / 1024))} KB`;
     };
 
-    const handleFileUpload = async (e) => {
+    const handleFileUpload = async (e, variant = 'mobile') => {
         const file = e.target.files?.[0];
         if (!file) return;
+
+        const isDesktop = variant === 'desktop';
+        const urlField = isDesktop ? 'desktopMediaUrl' : 'mediaUrl';
+        const typeField = isDesktop ? 'desktopMediaType' : 'mediaType';
 
         const isVideo = file.type.startsWith('video/');
         const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
@@ -277,21 +287,26 @@ export default function EcomV2HeroSettings({ onBack }) {
             return;
         }
 
-        setUploading(true);
+        if (isDesktop) {
+            setUploadingDesktop(true);
+            setDesktopCompressionStats(null);
+        } else {
+            setUploading(true);
+            setCompressionStats(null);
+        }
         setUploadProgress(20);
         setErrorMsg('');
-        setCompressionStats(null);
 
         try {
             setUploadProgress(40);
             let statsCaptured = null;
             const url = await uploadClientMedia(file, {
-                folder: 'ecom-v2/hero',
+                folder: isDesktop ? 'ecom-v2/hero/desktop' : 'ecom-v2/hero',
                 bucket: 'website-assets',
                 preserveFormat: false,
                 compressGif: true,
                 maxSizeMB: 0.22,
-                maxWidthOrHeight: 1200,
+                maxWidthOrHeight: 1280,
                 onStats: (stats) => {
                     statsCaptured = stats;
                 }
@@ -301,57 +316,78 @@ export default function EcomV2HeroSettings({ onBack }) {
             if (isVideo) detectedType = 'video';
             else if (isGif) detectedType = 'gif';
 
-            updateCurrentSlide('mediaUrl', url);
-            updateCurrentSlide('mediaType', detectedType);
+            updateCurrentSlide(urlField, url);
+            updateCurrentSlide(typeField, detectedType);
             if (statsCaptured && statsCaptured.originalBytes) {
-                setCompressionStats({
+                const statPayload = {
                     slideIndex: activeSlideIndex,
                     text: `Compressed: ${formatBytes(statsCaptured.originalBytes)} → ${formatBytes(statsCaptured.compressedBytes)} (${statsCaptured.savedPercent > 0 ? `-${statsCaptured.savedPercent}%` : 'optimized'})`
-                });
+                };
+                if (isDesktop) setDesktopCompressionStats(statPayload);
+                else setCompressionStats(statPayload);
             }
             setUploadProgress(100);
         } catch (err) {
             console.error('Upload failed:', err);
             setErrorMsg(`File upload failed: ${err.message}`);
         } finally {
-            setUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
+            if (isDesktop) {
+                setUploadingDesktop(false);
+                if (desktopFileInputRef.current) desktopFileInputRef.current.value = '';
+            } else {
+                setUploading(false);
+                if (fileInputRef.current) fileInputRef.current.value = '';
+            }
         }
     };
 
-    const handleOptimizeExisting = async () => {
-        if (!currentSlide.mediaUrl || currentSlide.mediaType === 'video') return;
-        setOptimizing(true);
+    const handleOptimizeExisting = async (variant = 'mobile') => {
+        const isDesktop = variant === 'desktop';
+        const urlField = isDesktop ? 'desktopMediaUrl' : 'mediaUrl';
+        const typeField = isDesktop ? 'desktopMediaType' : 'mediaType';
+        const targetUrl = currentSlide[urlField];
+        const targetType = currentSlide[typeField];
+        if (!targetUrl || targetType === 'video') return;
+
+        if (isDesktop) {
+            setOptimizingDesktop(true);
+            setDesktopCompressionStats(null);
+        } else {
+            setOptimizing(true);
+            setCompressionStats(null);
+        }
         setErrorMsg('');
-        setCompressionStats(null);
         try {
             const res = await fetch('/api/upload/optimize', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    url: currentSlide.mediaUrl,
-                    folder: 'ecom-v2/hero',
+                    url: targetUrl,
+                    folder: isDesktop ? 'ecom-v2/hero/desktop' : 'ecom-v2/hero',
                     bucket: 'website-assets',
-                    maxDimension: 1200,
-                    quality: currentSlide.mediaType === 'gif' ? 70 : 78
+                    maxDimension: 1280,
+                    quality: targetType === 'gif' ? 70 : 78
                 })
             });
             const json = await res.json();
             if (!json.success) throw new Error(json.error || 'Failed to optimize');
 
-            if (json.url && json.url !== currentSlide.mediaUrl) {
-                updateCurrentSlide('mediaUrl', json.url);
+            if (json.url && json.url !== targetUrl) {
+                updateCurrentSlide(urlField, json.url);
             }
-            setCompressionStats({
+            const statPayload = {
                 slideIndex: activeSlideIndex,
                 text: json.optimized
                     ? `Compressed: ${formatBytes(json.originalBytes)} → ${formatBytes(json.compressedBytes)} (-${json.savedPercent}%) — click Save Changes!`
                     : `Already optimal (${formatBytes(json.originalBytes)})`
-            });
+            };
+            if (isDesktop) setDesktopCompressionStats(statPayload);
+            else setCompressionStats(statPayload);
         } catch (err) {
             setErrorMsg(`Optimization failed: ${err.message}`);
         } finally {
-            setOptimizing(false);
+            if (isDesktop) setOptimizingDesktop(false);
+            else setOptimizing(false);
         }
     };
 
@@ -752,12 +788,12 @@ export default function EcomV2HeroSettings({ onBack }) {
                         }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#6338f5', marginBottom: 4 }}>
                                 <Info size={14} />
-                                <span>Full-Bleed Hero Banner Guidelines</span>
+                                <span>Mobile Full-Bleed Hero Banner Guidelines</span>
                             </div>
                             <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5 }}>
-                                <li><strong>Recommended Canvas:</strong> 1200 × 960 px (5:4) or 1080 × 900 px full artwork with baked-in text/offers.</li>
-                                <li><strong>Top Safe Zone:</strong> Keep the top ~32% clean/solid color so the floating Logo, Location &amp; Search Bar stay crisp.</li>
-                                <li><strong>Auto-Compression:</strong> Images &amp; animated GIFs are automatically compressed to fast WebP (~120–400 KB) on upload for instant <code>/v2</code> loading.</li>
+                                <li><strong>Recommended Mobile Canvas:</strong> 1200 × 960 px (5:4) or 1080 × 900 px full artwork with baked-in text/offers.</li>
+                                <li><strong>Top Safe Zone (Mobile):</strong> Keep the top ~32% clean/solid color so the floating Logo, Location, Call &amp; Search Bar stay crisp.</li>
+                                <li><strong>Auto-Compression:</strong> Images &amp; animated GIFs are automatically compressed to fast WebP (~120–400 KB) on upload.</li>
                                 <li><strong>Max Sizes:</strong> PNG/WebP/GIF up to 8 MB • MP4/WebM video up to 15 MB (muted).</li>
                             </ul>
                         </div>
@@ -767,7 +803,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                                 ref={fileInputRef}
                                 type="file"
                                 accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"
-                                onChange={handleFileUpload}
+                                onChange={(e) => handleFileUpload(e, 'mobile')}
                                 style={{ display: 'none' }}
                             />
                             <button
@@ -794,7 +830,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                                     </>
                                 ) : (
                                     <>
-                                        <Upload size={14} /> Upload GIF, Video or Image
+                                        <Upload size={14} /> Upload Mobile Media
                                     </>
                                 )}
                             </button>
@@ -802,7 +838,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                             {currentSlide.mediaUrl && currentSlide.mediaType !== 'video' && (
                                 <button
                                     type="button"
-                                    onClick={handleOptimizeExisting}
+                                    onClick={() => handleOptimizeExisting('mobile')}
                                     disabled={optimizing || uploading}
                                     style={{
                                         display: 'inline-flex',
@@ -866,6 +902,183 @@ export default function EcomV2HeroSettings({ onBack }) {
                                 fontFamily: 'monospace'
                             }}
                         />
+
+                        {/* Desktop Media Override (2-Column Desktop Hero) */}
+                        <div style={{
+                            marginTop: 14,
+                            paddingTop: 14,
+                            borderTop: '1px dashed var(--border-primary)'
+                        }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <Monitor size={15} color="#0ea5e9" />
+                                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                                        Desktop Hero Media (2-Column Right Banner)
+                                    </strong>
+                                </div>
+                                <div style={{ display: 'flex', gap: 6 }}>
+                                    {['image', 'gif', 'video'].map(type => (
+                                        <button
+                                            key={type}
+                                            type="button"
+                                            onClick={() => updateCurrentSlide('desktopMediaType', type)}
+                                            style={{
+                                                padding: '3px 7px',
+                                                borderRadius: 6,
+                                                border: currentSlide.desktopMediaType === type ? '1.5px solid #0ea5e9' : '1px solid var(--border-primary)',
+                                                backgroundColor: currentSlide.desktopMediaType === type ? 'rgba(14,165,233,0.1)' : 'transparent',
+                                                color: currentSlide.desktopMediaType === type ? '#0ea5e9' : 'var(--text-secondary)',
+                                                fontSize: 11,
+                                                fontWeight: 600,
+                                                textTransform: 'uppercase',
+                                                cursor: 'pointer'
+                                            }}
+                                        >
+                                            {type}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div style={{
+                                padding: '10px 12px',
+                                borderRadius: 10,
+                                backgroundColor: 'rgba(14, 165, 233, 0.06)',
+                                border: '1px solid rgba(14, 165, 233, 0.22)',
+                                marginBottom: 10,
+                                fontSize: 11.5,
+                                color: 'var(--text-secondary)',
+                                lineHeight: 1.45
+                            }}>
+                                <strong style={{ color: '#0284c7', display: 'block', marginBottom: 3 }}>
+                                    Desktop 2-Column Hero Guidelines (16:9 Landscape):
+                                </strong>
+                                <ul style={{ margin: '2px 0 0 16px', padding: 0 }}>
+                                    <li><strong>Recommended Canvas:</strong> <code>1200 × 675 px</code> (16:9) or <code>1280 × 720 px</code>.</li>
+                                    <li><strong>Full Frame (No Top Padding):</strong> Desktop places the header <em>above</em> the 2-column grid, so you do not need top 32% safe-zone padding — use the entire canvas cleanly!</li>
+                                    <li><strong>Fallback:</strong> Leave blank to reuse Mobile media on desktop.</li>
+                                </ul>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                                <input
+                                    ref={desktopFileInputRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"
+                                    onChange={(e) => handleFileUpload(e, 'desktop')}
+                                    style={{ display: 'none' }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => desktopFileInputRef.current?.click()}
+                                    disabled={uploadingDesktop}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 7,
+                                        padding: '8px 14px',
+                                        borderRadius: 8,
+                                        border: '1px solid #0284c7',
+                                        backgroundColor: '#0284c7',
+                                        color: '#ffffff',
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        cursor: uploadingDesktop ? 'not-allowed' : 'pointer'
+                                    }}
+                                >
+                                    {uploadingDesktop ? (
+                                        <>
+                                            <RefreshCw size={13} className="animate-spin" /> Uploading...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Upload size={13} /> Upload Desktop Media
+                                        </>
+                                    )}
+                                </button>
+
+                                {currentSlide.desktopMediaUrl && currentSlide.desktopMediaType !== 'video' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleOptimizeExisting('desktop')}
+                                        disabled={optimizingDesktop || uploadingDesktop}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            padding: '8px 12px',
+                                            borderRadius: 8,
+                                            border: '1px solid rgba(16,185,129,0.45)',
+                                            backgroundColor: 'rgba(16,185,129,0.1)',
+                                            color: '#10b981',
+                                            fontSize: 11.5,
+                                            fontWeight: 700,
+                                            cursor: (optimizingDesktop || uploadingDesktop) ? 'not-allowed' : 'pointer'
+                                        }}
+                                    >
+                                        {optimizingDesktop ? (
+                                            <>
+                                                <RefreshCw size={12} className="animate-spin" /> Compressing...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Sparkles size={12} /> Compress
+                                            </>
+                                        )}
+                                    </button>
+                                )}
+
+                                {currentSlide.desktopMediaUrl && (
+                                    <button
+                                        type="button"
+                                        onClick={() => updateCurrentSlide('desktopMediaUrl', '')}
+                                        style={{
+                                            padding: '7px 10px',
+                                            borderRadius: 8,
+                                            border: '1px solid var(--border-primary)',
+                                            backgroundColor: 'transparent',
+                                            color: 'var(--text-secondary)',
+                                            fontSize: 11.5,
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                            </div>
+
+                            {desktopCompressionStats && desktopCompressionStats.slideIndex === activeSlideIndex && (
+                                <div style={{
+                                    padding: '7px 10px',
+                                    borderRadius: 8,
+                                    backgroundColor: 'rgba(16,185,129,0.12)',
+                                    border: '1px solid rgba(16,185,129,0.35)',
+                                    color: '#10b981',
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    marginBottom: 8
+                                }}>
+                                    ✓ {desktopCompressionStats.text}
+                                </div>
+                            )}
+
+                            <input
+                                type="text"
+                                value={currentSlide.desktopMediaUrl || ''}
+                                onChange={(e) => updateCurrentSlide('desktopMediaUrl', e.target.value)}
+                                placeholder="Optional 16:9 Desktop URL (leave blank to use Mobile media)"
+                                style={{
+                                    width: '100%',
+                                    padding: '8px 12px',
+                                    borderRadius: 8,
+                                    border: '1px solid var(--border-primary)',
+                                    backgroundColor: 'var(--bg-elevated)',
+                                    color: 'var(--text-primary)',
+                                    fontSize: 12,
+                                    fontFamily: 'monospace'
+                                }}
+                            />
+                        </div>
                     </div>
 
                     {/* 2. Optional CTA Button Text + CTA Destination Link */}
@@ -1242,12 +1455,37 @@ export default function EcomV2HeroSettings({ onBack }) {
                         height: previewDevice === 'mobile' ? 325 : 260,
                         userSelect: 'none'
                     }}>
-                        {/* Full-Bleed Slide Media */}
-                        {currentSlide.mediaUrl ? (
-                            currentSlide.mediaType === 'video' ? (
+                        {/* Full-Bleed Slide Media (switches to desktopMediaUrl when previewing Desktop) */}
+                        {(() => {
+                            const previewUrl = (previewDevice === 'desktop' && currentSlide.desktopMediaUrl)
+                                ? currentSlide.desktopMediaUrl
+                                : currentSlide.mediaUrl;
+                            const previewType = (previewDevice === 'desktop' && currentSlide.desktopMediaUrl)
+                                ? (currentSlide.desktopMediaType || 'image')
+                                : currentSlide.mediaType;
+
+                            if (!previewUrl) {
+                                return (
+                                    <div style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        color: 'rgba(255,255,255,0.7)',
+                                        fontSize: 12
+                                    }}>
+                                        <ImageIcon size={32} style={{ opacity: 0.6, marginBottom: 6 }} />
+                                        <span>No Slide Media Uploaded</span>
+                                    </div>
+                                );
+                            }
+
+                            return previewType === 'video' ? (
                                 <video
-                                    key={currentSlide.mediaUrl}
-                                    src={currentSlide.mediaUrl}
+                                    key={previewUrl}
+                                    src={previewUrl}
                                     autoPlay
                                     loop
                                     muted
@@ -1263,8 +1501,8 @@ export default function EcomV2HeroSettings({ onBack }) {
                                 />
                             ) : (
                                 <img
-                                    key={currentSlide.mediaUrl}
-                                    src={currentSlide.mediaUrl}
+                                    key={previewUrl}
+                                    src={previewUrl}
                                     alt="Hero slide preview"
                                     draggable={false}
                                     style={{
@@ -1276,22 +1514,8 @@ export default function EcomV2HeroSettings({ onBack }) {
                                         display: 'block'
                                     }}
                                 />
-                            )
-                        ) : (
-                            <div style={{
-                                position: 'absolute',
-                                inset: 0,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: 'rgba(255,255,255,0.7)',
-                                fontSize: 12
-                            }}>
-                                <ImageIcon size={32} style={{ opacity: 0.6, marginBottom: 6 }} />
-                                <span>No Slide Media Uploaded</span>
-                            </div>
-                        )}
+                            );
+                        })()}
 
                         {/* Subtle Top Scrim & Fixed Floating Header in Mobile Mode */}
                         {previewDevice === 'mobile' && (

@@ -35,7 +35,9 @@ import {
     Pencil,
     RotateCcw,
     Layout,
-    Link2
+    Link2,
+    Monitor,
+    Smartphone
 } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
@@ -82,10 +84,12 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
     const [uploading, setUploading] = useState(false);
     const heroFileInputRef = useRef(null);
     const slideFileInputRef = useRef(null);
+    const desktopSlideFileInputRef = useRef(null);
     const techFileInputRef = useRef(null);
     const stepFileInputRef = useRef(null);
     const [uploadingStepIdx, setUploadingStepIdx] = useState(null);
     const [uploadingSlideIdx, setUploadingSlideIdx] = useState(null);
+    const [uploadingDesktopSlideIdx, setUploadingDesktopSlideIdx] = useState(null);
     const [adminPreviewIdx, setAdminPreviewIdx] = useState(0);
 
     // Fetch all category pages & Our Process templates on mount
@@ -981,10 +985,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                         <span>Category Top Media &amp; GIF Banner Guidelines</span>
                                     </div>
                                     <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5, lineHeight: 1.5 }}>
-                                        <li><strong>Recommended Canvas:</strong> <code>1200 × 800 px</code> (<code>3:2</code> ratio) or <code>1080 × 720 px</code> — matches the mobile <code>390 × 260 px</code> hero without cropping edges.</li>
-                                        <li><strong>Top Safe Zone (~24% / top 190 px):</strong> Keep the top band clean/dark so the floating Back button, Logo, Locality selector &amp; Call button remain legible.</li>
-                                        <li><strong>Side &amp; Bottom Safe Zones:</strong> Keep baked-in text/CTAs at least <strong>7% (~80 px)</strong> from left/right edges (prevents clipping on narrow 360px phones) and clear of the <strong>bottom ~8% (~65 px)</strong> story progress bars.</li>
-                                        <li><strong>Animated GIF / Image / Video:</strong> Upload JPG/PNG/WebP/GIF under Image (keep GIFs crisp under 4–8 MB at 10–15 fps), or MP4/WebM muted video under 15 MB.</li>
+                                        <li><strong>Mobile Canvas (<code>3:2</code>):</strong> <code>1200 × 800 px</code> or <code>1080 × 720 px</code> — keep top <strong>~24% (190 px)</strong> clean for floating Back arrow, Logo, Locality &amp; Call row, sides <strong>~7% (80 px)</strong> &amp; bottom <strong>~8% (65 px)</strong> clear for story bars.</li>
+                                        <li><strong>Desktop Canvas (<code>2:1</code> / <code>16:9</code>):</strong> <code>1600 × 800 px</code> (<code>2:1</code>) or <code>1280 × 720 px</code> — spans Center + Right columns with <strong>no top 24% safe-zone padding needed</strong> (header sits above the 3-column grid).</li>
+                                        <li><strong>Animated GIF / Image / Video:</strong> Upload JPG/PNG/WebP/GIF under Image / GIF (GIFs under 4–8 MB), or MP4/WebM muted video under 15 MB.</li>
                                     </ul>
                                 </div>
 
@@ -1030,11 +1033,14 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                 </select>
                                             </div>
 
-                                            {/* Sub-row 2: URL input + Upload + Delete */}
+                                            {/* Sub-row 2: Mobile URL input + Upload + Delete */}
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '2 1 240px', minWidth: 0, width: '100%' }}>
+                                                <span title="Mobile Media (3:2)" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, color: '#6338f5', flexShrink: 0 }}>
+                                                    <Smartphone size={12} /> Mob
+                                                </span>
                                                 <input
                                                     type="text"
-                                                    placeholder="Media URL"
+                                                    placeholder="Mobile Media URL (1200×800)"
                                                     value={slide.mediaUrl || ''}
                                                     onChange={(e) => {
                                                         const newSlides = [...pageConfig.hero.slides];
@@ -1095,6 +1101,108 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                 >
                                                     <Trash2 size={16} />
                                                 </button>
+                                            </div>
+
+                                            {/* Sub-row 3: Desktop Media Override (2:1 / 16:9, No Top Safe Zone) */}
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', paddingTop: 8, borderTop: '1px dashed var(--border-primary)', flexWrap: 'wrap' }}>
+                                                <span title="Desktop Media (2:1 / 16:9)" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, fontWeight: 700, color: '#0284c7', flexShrink: 0 }}>
+                                                    <Monitor size={12} /> Desk
+                                                </span>
+
+                                                <select
+                                                    value={slide.desktopMediaType || 'image'}
+                                                    onChange={(e) => {
+                                                        const newSlides = [...pageConfig.hero.slides];
+                                                        newSlides[idx].desktopMediaType = e.target.value;
+                                                        setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                    }}
+                                                    style={{
+                                                        padding: '5px 7px',
+                                                        borderRadius: 6,
+                                                        border: '1px solid var(--border-primary)',
+                                                        backgroundColor: 'var(--bg-elevated)',
+                                                        color: 'var(--text-primary)',
+                                                        fontSize: 11,
+                                                        flexShrink: 0
+                                                    }}
+                                                >
+                                                    <option value="image">Image / GIF</option>
+                                                    <option value="video">Video</option>
+                                                </select>
+
+                                                <input
+                                                    type="text"
+                                                    placeholder="Desktop URL (1600×800 or 1280×720 — optional, defaults to Mobile)"
+                                                    value={slide.desktopMediaUrl || ''}
+                                                    onChange={(e) => {
+                                                        const newSlides = [...pageConfig.hero.slides];
+                                                        newSlides[idx].desktopMediaUrl = e.target.value;
+                                                        setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                    }}
+                                                    style={{
+                                                        flex: 1,
+                                                        minWidth: 160,
+                                                        padding: '6px 10px',
+                                                        borderRadius: 6,
+                                                        border: '1px solid var(--border-primary)',
+                                                        backgroundColor: 'var(--bg-elevated)',
+                                                        color: 'var(--text-primary)',
+                                                        fontSize: 11.5
+                                                    }}
+                                                />
+
+                                                <button
+                                                    type="button"
+                                                    disabled={uploading}
+                                                    onClick={() => {
+                                                        setUploadingDesktopSlideIdx(idx);
+                                                        desktopSlideFileInputRef.current?.click();
+                                                    }}
+                                                    style={{
+                                                        padding: '6px 10px',
+                                                        borderRadius: 6,
+                                                        border: '1px solid rgba(14,165,233,0.45)',
+                                                        backgroundColor: 'rgba(14,165,233,0.08)',
+                                                        color: '#0284c7',
+                                                        cursor: uploading ? 'not-allowed' : 'pointer',
+                                                        fontSize: 11,
+                                                        fontWeight: 600,
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 4,
+                                                        flexShrink: 0,
+                                                        opacity: uploading ? 0.7 : 1
+                                                    }}
+                                                >
+                                                    {uploading && uploadingDesktopSlideIdx === idx ? (
+                                                        <RefreshCw size={12} className="spin" />
+                                                    ) : (
+                                                        <Upload size={12} />
+                                                    )}
+                                                    {uploading && uploadingDesktopSlideIdx === idx ? 'Uploading...' : 'Upload Desktop'}
+                                                </button>
+
+                                                {slide.desktopMediaUrl && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const newSlides = [...pageConfig.hero.slides];
+                                                            newSlides[idx].desktopMediaUrl = '';
+                                                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                        }}
+                                                        style={{
+                                                            padding: '5px 8px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid var(--border-primary)',
+                                                            background: 'transparent',
+                                                            color: 'var(--text-secondary)',
+                                                            fontSize: 11,
+                                                            cursor: 'pointer'
+                                                        }}
+                                                    >
+                                                        Clear
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
                                     ))}
@@ -1833,7 +1941,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                 </div>
             )}
 
-            {/* Hidden Slide File Input */}
+            {/* Hidden Slide File Inputs (Mobile & Desktop) */}
             <input
                 ref={slideFileInputRef}
                 type="file"
@@ -1859,6 +1967,36 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                         } finally {
                             setUploading(false);
                             setUploadingSlideIdx(null);
+                        }
+                    }
+                    e.target.value = '';
+                }}
+            />
+            <input
+                ref={desktopSlideFileInputRef}
+                type="file"
+                accept="image/*,video/*"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file && uploadingDesktopSlideIdx !== null && pageConfig?.hero?.slides) {
+                        setUploading(true);
+                        setErrorMessage('');
+                        try {
+                            const url = await uploadFile(file, 'ecom-v2/categories/hero/desktop');
+                            const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name || '');
+                            const newSlides = [...pageConfig.hero.slides];
+                            newSlides[uploadingDesktopSlideIdx] = {
+                                ...newSlides[uploadingDesktopSlideIdx],
+                                desktopMediaUrl: url,
+                                desktopMediaType: isVid ? 'video' : 'image'
+                            };
+                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                        } catch (err) {
+                            setErrorMessage('Desktop slide upload failed: ' + err.message);
+                        } finally {
+                            setUploading(false);
+                            setUploadingDesktopSlideIdx(null);
                         }
                     }
                     e.target.value = '';

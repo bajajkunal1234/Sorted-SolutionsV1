@@ -15,6 +15,8 @@ function normalizeSlide(s = {}, idx = 0) {
         id: s.id || `slide-${idx + 1}`,
         mediaType: ['image', 'gif', 'video'].includes(s.mediaType) ? s.mediaType : 'image',
         mediaUrl: String(s.mediaUrl || '').trim(),
+        desktopMediaType: ['image', 'gif', 'video'].includes(s.desktopMediaType) ? s.desktopMediaType : 'image',
+        desktopMediaUrl: String(s.desktopMediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
         ctaLink: String(s.ctaLink || '/v2/services').trim(),
         slideClickable: s.slideClickable !== false,
@@ -214,16 +216,13 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
             >
                 {/* Preload & crossfade all image/GIF slides for instant 0ms slide switching */}
                 {activeSlides.map((slide, idx) => {
-                    if (slide.mediaType === 'video' && slide.mediaUrl) return null;
                     const isActive = idx === safeIndex;
+                    const hasDesktopOverride = Boolean(slide.desktopMediaUrl);
+                    const desktopType = slide.desktopMediaType || 'image';
+
                     return (
-                        <img
+                        <div
                             key={slide.id || slide.mediaUrl || idx}
-                            src={slide.mediaUrl || '/images/banners/banner_speed_90_mins.png'}
-                            alt="Featured offer"
-                            loading="eager"
-                            decoding="async"
-                            className="v2-hero-media-el"
                             style={{
                                 position: 'absolute',
                                 inset: 0,
@@ -232,14 +231,46 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                                 transition: 'opacity 0.35s ease',
                                 pointerEvents: 'none'
                             }}
-                        />
+                        >
+                            {/* Mobile / Default Image or GIF */}
+                            {slide.mediaType !== 'video' && (
+                                <img
+                                    src={slide.mediaUrl || '/images/banners/banner_speed_90_mins.png'}
+                                    alt="Featured offer"
+                                    loading="eager"
+                                    decoding="async"
+                                    className={`v2-hero-media-el ${hasDesktopOverride ? 'v2-hero-mobile-only' : ''}`}
+                                    style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        pointerEvents: 'none'
+                                    }}
+                                />
+                            )}
+
+                            {/* Desktop Image or GIF override (when configured) */}
+                            {hasDesktopOverride && desktopType !== 'video' && (
+                                <img
+                                    src={slide.desktopMediaUrl}
+                                    alt="Featured offer"
+                                    loading="eager"
+                                    decoding="async"
+                                    className="v2-hero-media-el v2-hero-desktop-only"
+                                    style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        pointerEvents: 'none'
+                                    }}
+                                />
+                            )}
+                        </div>
                     );
                 })}
 
                 {currentSlide.mediaType === 'video' && currentSlide.mediaUrl && (
                     <video
                         ref={videoRef}
-                        key={currentSlide.mediaUrl}
+                        key={`mob-${currentSlide.mediaUrl}`}
                         src={currentSlide.mediaUrl}
                         autoPlay
                         muted
@@ -247,7 +278,22 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                         preload="auto"
                         loop={!enableVideoAdvance}
                         onEnded={enableVideoAdvance ? nextSlide : undefined}
-                        className="v2-hero-media-el"
+                        className={`v2-hero-media-el ${currentSlide.desktopMediaUrl ? 'v2-hero-mobile-only' : ''}`}
+                        style={{ position: 'absolute', inset: 0, zIndex: 2 }}
+                    />
+                )}
+
+                {currentSlide.desktopMediaUrl && (currentSlide.desktopMediaType || 'image') === 'video' && (
+                    <video
+                        key={`desk-${currentSlide.desktopMediaUrl}`}
+                        src={currentSlide.desktopMediaUrl}
+                        autoPlay
+                        muted
+                        playsInline
+                        preload="auto"
+                        loop={!enableVideoAdvance}
+                        onEnded={enableVideoAdvance ? nextSlide : undefined}
+                        className="v2-hero-media-el v2-hero-desktop-only"
                         style={{ position: 'absolute', inset: 0, zIndex: 2 }}
                     />
                 )}

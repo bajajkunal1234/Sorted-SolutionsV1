@@ -22,103 +22,108 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
 
     return (
         <div>
-            {/* ── Urban Company Style Full-Bleed Hero with Floating Controls ── */}
-            <section className="v2-hero-wrap">
-                <HeroCarousel
-                    initialSlides={initialHeroSlides}
-                    floatingHeader={
-                        <>
-                            {/* Top Floating Row: Brand Logo (Left) | Location Selector + Floating Call Pill (Right) */}
-                            <HeroTopHeaderBar
-                                initialLogos={initialLogos}
-                                phoneNumber={callAssist?.phoneNumber}
-                                showBackButton={false}
-                            />
+            {/* ── Top Band: Full-bleed Stack on Mobile | 2 Equal Columns on Desktop (UC Style) ── */}
+            <div className="v2-home-top-band">
+                {/* ── Hero Carousel ── */}
+                <section className="v2-hero-wrap">
+                    <HeroCarousel
+                        initialSlides={initialHeroSlides}
+                        floatingHeader={
+                            <>
+                                {/* Top Floating Row: Brand Logo (Left) | Location Selector + Floating Call Pill (Right) */}
+                                <HeroTopHeaderBar
+                                    initialLogos={initialLogos}
+                                    phoneNumber={callAssist?.phoneNumber}
+                                    showBackButton={false}
+                                />
 
-                            {/* Floating Search Bar */}
-                            <div className="v2-hero-floating-search">
-                                <ServiceSearchBox variant="mobile-hero" placeholder="Search for a service" />
-                            </div>
-                        </>
-                    }
-                />
-            </section>
-
-            {/* ── White 4-Col (Mobile) / 6-Col (Desktop) Category Grid ── */}
-            <section className="v2-surface-sheet">
-                <div className="v2-container">
-                    <div className="v2-section-head">
-                        <h2>Appliance Services</h2>
-                        <Link
-                            href="/v2/services"
-                            style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
-                        >
-                            Explore all →
-                        </Link>
-                    </div>
-
-                    <div className="v2-cat-grid">
-                        {activeCategories.map(cat => (
-                            <Link
-                                key={cat.slug}
-                                href={`/v2/services/${cat.slug}`}
-                                prefetch={true}
-                                className="v2-cat-tile"
-                                style={{
-                                    textDecoration: 'none',
-                                    color: 'inherit',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    textAlign: 'center',
-                                    padding: 0,
-                                    fontFamily: 'inherit'
-                                }}
-                            >
-                                <div className="v2-cat-icon-box" style={{ background: cat.accent, overflow: 'hidden', position: 'relative' }}>
-                                    <SlidingThumbnail
-                                        slides={cat.thumbnailSlides}
-                                        fallbackUrl={cat.icon}
-                                        alt={cat.name}
-                                        interval={cat.thumbnailInterval || 3500}
-                                        directionCycle={
-                                            cat.thumbnailDirection === 'vertical'
-                                                ? ['from-top', 'from-bottom']
-                                                : cat.thumbnailDirection === 'horizontal'
-                                                ? ['from-right', 'from-left']
-                                                : ['from-top', 'from-right', 'from-bottom', 'from-left']
-                                        }
-                                        width="100%"
-                                        height="100%"
-                                        objectFit="contain"
-                                    />
+                                {/* Floating Search Bar */}
+                                <div className="v2-hero-floating-search">
+                                    <ServiceSearchBox variant="mobile-hero" placeholder="Search for a service" />
                                 </div>
-                                <span className="v2-cat-label">{cat.mobileLabel || cat.name}</span>
+                            </>
+                        }
+                    />
+                </section>
+
+                {/* ── Category Grid (4x2 inside bordered Left Card on Desktop, full sheet on Mobile) ── */}
+                <section className="v2-surface-sheet">
+                    <div className="v2-container">
+                        <div className="v2-section-head">
+                            <h2>Appliance Services</h2>
+                            <Link
+                                href="/v2/services"
+                                style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
+                            >
+                                Explore all →
                             </Link>
-                        ))}
+                        </div>
 
-                        {/* 2 Utility Tiles to complete balanced 4x2 mobile grid */}
-                        <Link href="/v2/customer?tab=plans" className="v2-cat-tile">
-                            <div className="v2-cat-icon-box" style={{ background: '#f5f3ff' }}>
-                                <ShieldCheck size={32} color="#6338f5" />
-                            </div>
-                            <span className="v2-cat-label">AMC & Care Plans</span>
-                        </Link>
+                        <div className="v2-cat-grid">
+                            {activeCategories.map(cat => (
+                                <Link
+                                    key={cat.slug}
+                                    href={`/v2/services/${cat.slug}`}
+                                    prefetch={true}
+                                    className="v2-cat-tile"
+                                    style={{
+                                        textDecoration: 'none',
+                                        color: 'inherit',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        textAlign: 'center',
+                                        padding: 0,
+                                        fontFamily: 'inherit'
+                                    }}
+                                >
+                                    <div className="v2-cat-icon-box" style={{ background: cat.accent, overflow: 'hidden', position: 'relative' }}>
+                                        <SlidingThumbnail
+                                            slides={cat.thumbnailSlides}
+                                            fallbackUrl={cat.icon}
+                                            alt={cat.name}
+                                            interval={cat.thumbnailInterval || 3500}
+                                            directionCycle={
+                                                cat.thumbnailDirection === 'vertical'
+                                                    ? ['from-top', 'from-bottom']
+                                                    : cat.thumbnailDirection === 'horizontal'
+                                                    ? ['from-right', 'from-left']
+                                                    : ['from-top', 'from-right', 'from-bottom', 'from-left']
+                                            }
+                                            width="100%"
+                                            height="100%"
+                                            objectFit="contain"
+                                        />
+                                    </div>
+                                    <span className="v2-cat-label">{cat.mobileLabel || cat.name}</span>
+                                </Link>
+                            ))}
 
-                        <Link href="/v2/customer" className="v2-cat-tile">
-                            <div className="v2-cat-icon-box" style={{ background: '#f8fafc' }}>
-                                <FileText size={32} color="#0f172a" />
-                            </div>
-                            <span className="v2-cat-label">My Bookings & Bills</span>
-                        </Link>
+                            {/* 2 Utility Tiles to complete balanced 4x2 grid */}
+                            <Link href="/v2/customer?tab=plans" className="v2-cat-tile">
+                                <div className="v2-cat-icon-box" style={{ background: '#f5f3ff' }}>
+                                    <ShieldCheck size={32} color="#6338f5" />
+                                </div>
+                                <span className="v2-cat-label">AMC & Care Plans</span>
+                            </Link>
+
+                            <Link href="/v2/customer" className="v2-cat-tile">
+                                <div className="v2-cat-icon-box" style={{ background: '#f8fafc' }}>
+                                    <FileText size={32} color="#0f172a" />
+                                </div>
+                                <span className="v2-cat-label">My Bookings & Bills</span>
+                            </Link>
+                        </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* ── "Not sure what's wrong?" Call & WhatsApp Strip (Top Placement) ── */}
-            {(!callAssist || callAssist.position !== 'after_sections') && (
-                <CallAssistStrip config={callAssist} />
-            )}
+                {/* ── "Not sure what's wrong?" Call & WhatsApp Strip (Top Placement / Desktop Right Column below Hero) ── */}
+                {(!callAssist || callAssist.position !== 'after_sections') && (
+                    <div className="v2-home-top-assist">
+                        <CallAssistStrip config={callAssist} />
+                    </div>
+                )}
+            </div>
 
             {/* ── Admin-Designed Homepage Sections OR Default Most Booked Fallback ── */}
             {Array.isArray(homepageSections) && homepageSections.length > 0 ? (

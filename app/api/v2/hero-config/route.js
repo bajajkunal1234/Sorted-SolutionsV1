@@ -15,6 +15,8 @@ export function normalizeHeroSlide(s = {}, idx = 0) {
         id: s.id || `slide-${idx + 1}-${Date.now().toString(36)}`,
         mediaType: ['image', 'gif', 'video'].includes(s.mediaType) ? s.mediaType : 'image',
         mediaUrl: String(s.mediaUrl || '').trim(),
+        desktopMediaType: ['image', 'gif', 'video'].includes(s.desktopMediaType) ? s.desktopMediaType : 'image',
+        desktopMediaUrl: String(s.desktopMediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
         ctaLink: String(s.ctaLink || '/v2/services').trim(),
         slideClickable: s.slideClickable !== false,

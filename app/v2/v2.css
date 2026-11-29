@@ -3401,3 +3401,202 @@
     font-weight: 700;
     box-shadow: 0 4px 12px rgba(99, 56, 245, 0.25);
 }
+
+/* ── Dual Mobile / Desktop Media Helpers & UC-Style Desktop Layouts ── */
+.v2-hero-desktop-only {
+    display: none !important;
+}
+
+.v2-cat-mobile-pad {
+    padding: 16px 16px 0;
+}
+
+.v2-subcat-desktop-sidebar {
+    display: none;
+}
+
+@media (min-width: 900px) {
+    .v2-hero-mobile-only {
+        display: none !important;
+    }
+
+    .v2-hero-desktop-only {
+        display: block !important;
+    }
+
+    /* Homepage Desktop: 2 Equal Columns (Left = 4x2 Services Card | Right = Hero + Call Assist) */
+    .v2-home-top-band {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 24px 20px 14px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 18px 28px;
+        align-items: start;
+    }
+
+    .v2-home-top-band .v2-surface-sheet {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        border: 1px solid var(--v2-line);
+        border-radius: 16px;
+        padding: 22px 24px;
+        box-shadow: 0 2px 14px rgba(15, 23, 42, 0.03);
+    }
+
+    .v2-home-top-band .v2-surface-sheet > .v2-container {
+        padding: 0;
+        max-width: none;
+    }
+
+    .v2-home-top-band .v2-cat-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px 12px;
+    }
+
+    .v2-home-top-band .v2-hero-wrap {
+        grid-column: 2;
+        grid-row: 1;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    .v2-home-top-band .v2-hero-carousel-wrap {
+        height: auto !important;
+        aspect-ratio: 16 / 9;
+        max-height: 360px;
+    }
+
+    .v2-home-top-band .v2-home-top-assist {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    .v2-home-top-band .v2-call-assist-section {
+        padding: 0;
+    }
+
+    .v2-home-top-band .v2-call-assist-section > .v2-container {
+        padding: 0;
+        max-width: none;
+    }
+}
+
+@media (min-width: 960px) {
+    /* Category Pages Desktop: 3 Columns (Hero spans Center + Right columns) */
+    .v2-cat-page-shell {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 24px 20px 44px;
+        display: grid;
+        grid-template-columns: 320px minmax(0, 1fr) 300px;
+        gap: 24px 28px;
+        align-items: start;
+    }
+
+    .v2-cat-mobile-pad {
+        padding: 0;
+    }
+
+    .v2-cat-mobile-divider {
+        display: none;
+    }
+
+    .v2-cat-left-col {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        position: sticky;
+        top: 88px;
+        min-width: 0;
+    }
+
+    .v2-cat-hero-section {
+        grid-column: 2 / 4;
+        grid-row: 1;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    .v2-cat-hero-stage {
+        height: auto !important;
+        aspect-ratio: 2 / 1;
+        max-height: 410px !important;
+    }
+
+    .v2-cat-center-col {
+        grid-column: 2;
+        grid-row: 2;
+        min-width: 0;
+    }
+
+    .v2-cat-page-shell .v2-subcat-desktop-sidebar {
+        display: block !important;
+        grid-column: 3;
+        grid-row: 2;
+        position: sticky;
+        top: 88px;
+    }
+
+    .v2-cat-left-col .v2-cat-appliance-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 16px;
+        background: #ffffff;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
+        margin-bottom: 0 !important;
+    }
+
+    .v2-cat-left-col .v2-cat-appliance-subtitle {
+        font-size: 12px !important;
+    }
+
+    .v2-cat-left-col .v2-appliance-types-track {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        overflow: visible !important;
+        padding: 4px 0 0 !important;
+    }
+
+    .v2-cat-left-col .v2-appliance-type-card {
+        width: 100% !important;
+        min-width: 0 !important;
+        flex: none !important;
+        padding: 8px 6px !important;
+        border-radius: 10px !important;
+    }
+
+    .v2-cat-left-col .v2-cat-appliance-thumb {
+        height: 58px !important;
+        margin-bottom: 6px !important;
+    }
+
+    .v2-cat-left-col .v2-cat-appliance-desc,
+    .v2-cat-left-col .v2-cat-appliance-select {
+        display: none !important;
+    }
+
+    .v2-cat-desktop-hide-arrow {
+        display: none !important;
+    }
+
+    .v2-cat-center-col .v2-cat-services-track {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)) !important;
+        gap: 14px !important;
+        overflow: visible !important;
+        padding: 4px 0 !important;
+    }
+
+    .v2-cat-center-col .v2-cat-service-card {
+        width: auto !important;
+        min-width: 0 !important;
+        flex: none !important;
+    }
+
+    .v2-mobile-bottom-cart-bar {
+        display: none !important;
+    }
+}
