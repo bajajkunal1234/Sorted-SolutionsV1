@@ -12,8 +12,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional', // 'multidirectional' | 'vertical' | 'horizontal'
         slides: [
             { id: 'ac-1', url: '/images/services/ac_3d.png', title: 'AC 3D View' },
-            { id: 'ac-2', url: '/images/services/ac_foam_jet_3d.png', title: 'Foam-Jet AC Service' },
-            { id: 'ac-3', url: '/images/services/ac_cassette_3d.png', title: 'Cassette & Inverter AC' }
+            { id: 'ac-2', url: '/images/services/ac_foam_jet_2d.png', title: 'Foam-Jet AC Service' },
+            { id: 'ac-3', url: '/images/services/ac_gas_cooling_2d.png', title: 'Gas Refill & Cooling' }
         ]
     },
     'washing-machine-repair': {
@@ -23,8 +23,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'wm-1', url: '/images/services/washing_machine_3d.png', title: 'Washing Machine 3D' },
-            { id: 'wm-2', url: '/images/services/wm_topload_3d.png', title: 'Top-Load & Tub Clean' },
-            { id: 'wm-3', url: '/images/services/wm_semi_auto_3d.png', title: 'Semi-Automatic Care' }
+            { id: 'wm-2', url: '/images/services/wm_drum_clean_2d.png', title: 'Drum & Tub Wash' },
+            { id: 'wm-3', url: '/images/services/wm_motor_repair_2d.png', title: 'Motor & Spin Repair' }
         ]
     },
     'refrigerator-repair': {
@@ -34,8 +34,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'fr-1', url: '/images/services/fridge_3d.png', title: 'Refrigerator 3D' },
-            { id: 'fr-2', url: '/images/services/fridge_frost_free_3d.png', title: 'Frost-Free Cooling' },
-            { id: 'fr-3', url: '/images/services/fridge_single_door_3d.png', title: 'Single-Door & Gas Fix' }
+            { id: 'fr-2', url: '/images/services/fridge_frost_free_2d.png', title: 'Frost-Free Freezer' },
+            { id: 'fr-3', url: '/images/services/fridge_cooling_fix_2d.png', title: 'Cooling & Gas Check' }
         ]
     },
     'oven-repair': {
@@ -45,8 +45,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'ov-1', url: '/images/services/oven_3d.png', title: 'Microwave 3D' },
-            { id: 'ov-2', url: '/images/services/oven_convection_3d.png', title: 'Convection & Grill' },
-            { id: 'ov-3', url: '/images/services/oven_otg_3d.png', title: 'OTG & Baking Oven' }
+            { id: 'ov-2', url: '/images/services/oven_microwave_heat_2d.png', title: 'Heating & Magnetron' },
+            { id: 'ov-3', url: '/images/services/oven_otg_grill_2d.png', title: 'OTG & Grill Bake' }
         ]
     },
     'water-purifier-repair': {
@@ -56,8 +56,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'wp-1', url: '/images/services/water_purifier_3d.png', title: 'RO Purifier 3D' },
-            { id: 'wp-2', url: '/images/services/wp_ro_tank_3d.png', title: 'RO Filter & Membrane' },
-            { id: 'wp-3', url: '/images/services/wp_uv_silver_3d.png', title: 'UV & TDS Purifier' }
+            { id: 'wp-2', url: '/images/services/wp_ro_filters_2d.png', title: 'RO Filter & Membrane' },
+            { id: 'wp-3', url: '/images/services/wp_pure_tds_2d.png', title: 'Pure Water & TDS' }
         ]
     },
     'hob-repair': {
@@ -67,8 +67,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'hb-1', url: '/images/services/hob_3d.png', title: 'Hob & Chimney 3D' },
-            { id: 'hb-2', url: '/images/services/hob_chimney_3d.png', title: 'Chimney Suction Care' },
-            { id: 'hb-3', url: '/images/services/hob_burner_3d.png', title: 'Brass Burner & Ignition' }
+            { id: 'hb-2', url: '/images/services/hob_chimney_clean_2d.png', title: 'Chimney Suction Care' },
+            { id: 'hb-3', url: '/images/services/hob_burner_flame_2d.png', title: 'Brass Burner & Flame' }
         ]
     }
 };
