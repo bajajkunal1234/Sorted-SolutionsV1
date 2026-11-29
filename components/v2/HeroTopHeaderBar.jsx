@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, MapPin, ChevronDown, Phone } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 
@@ -15,7 +16,8 @@ export default function HeroTopHeaderBar({
     backHref = '/v2',
     backTitle = 'Back to Home'
 }) {
-    const { location, setLocationModalOpen, brandLogos, callPhoneNumber } = useV2Cart();
+    const router = useRouter();
+    const { location, setLocationModalOpen, brandLogos, callPhoneNumber, prevPath } = useV2Cart();
 
     const effectiveLogos = brandLogos || initialLogos;
     const heroDarkLogo = effectiveLogos?.darkModeLogo || effectiveLogos?.dayModeLogo || '/images/logos/logo-dark.png';
@@ -32,9 +34,16 @@ export default function HeroTopHeaderBar({
                 {showBackButton && (
                     <Link
                         href={backHref}
+                        prefetch={true}
                         className="v2-hero-back-btn"
                         aria-label={backTitle}
                         title={backTitle}
+                        onClick={(e) => {
+                            if (prevPath === backHref) {
+                                e.preventDefault();
+                                router.back();
+                            }
+                        }}
                     >
                         <ArrowLeft size={17} />
                     </Link>
@@ -42,6 +51,7 @@ export default function HeroTopHeaderBar({
 
                 <Link
                     href="/v2"
+                    prefetch={true}
                     aria-label={effectiveLogos?.altText || 'Sorted Solutions'}
                     className="v2-hero-floating-logo"
                 >

@@ -19,7 +19,7 @@ export default function FloatingBottomDock() {
 
     return (
         <nav className="v2-bottom-dock" aria-label="Mobile Navigation">
-            <Link href="/v2" className={`v2-dock-item ${isHome ? 'active' : ''}`}>
+            <Link href="/v2" prefetch={true} className={`v2-dock-item ${isHome ? 'active' : ''}`}>
                 <Home size={20} strokeWidth={isHome ? 2.4 : 1.9} />
                 <span>Sorted</span>
             </Link>

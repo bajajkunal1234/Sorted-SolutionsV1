@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { calculateCartTotals } from '@/lib/v2/catalogConfig';
 
 const CART_STORAGE_KEY = 'sorted_v2_cart';
@@ -9,6 +10,9 @@ const LOCATION_STORAGE_KEY = 'sorted_v2_location';
 const CartContext = createContext(null);
 
 export function CartProvider({ children, initialLogos = null, initialCallPhone = null }) {
+    const pathname = usePathname();
+    const historyStackRef = useRef([]);
+    const [prevPath, setPrevPath] = useState(null);
     const [items, setItems] = useState([]);
     const [hydrated, setHydrated] = useState(false);
     const [cartOpen, setCartOpen] = useState(false);
@@ -28,6 +32,20 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
             altText: 'Sorted Solutions'
         }
     );
+
+    useEffect(() => {
+        if (!pathname) return;
+        const stack = historyStackRef.current;
+        const top = stack[stack.length - 1];
+        if (top !== pathname) {
+            if (stack.length >= 2 && stack[stack.length - 2] === pathname) {
+                stack.pop();
+            } else {
+                stack.push(pathname);
+            }
+            setPrevPath(stack.length >= 2 ? stack[stack.length - 2] : null);
+        }
+    }, [pathname]);
 
     useEffect(() => {
         if (!initialLogos || !initialCallPhone) {
@@ -209,6 +227,7 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
             setBrandLogos,
             callPhoneNumber,
             setCallPhoneNumber,
+            prevPath,
         }),
         [
             items,
@@ -230,6 +249,7 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
             getItemQty,
             brandLogos,
             callPhoneNumber,
+            prevPath,
         ]
     );
 
