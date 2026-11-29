@@ -45,7 +45,7 @@ export default function HeroTopHeaderBar({
                             }
                         }}
                     >
-                        <ArrowLeft size={17} />
+                        <ArrowLeft size={21} strokeWidth={2.8} />
                     </Link>
                 )}
 
