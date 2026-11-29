@@ -1,7 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { DEFAULT_CATEGORY_THUMBNAILS } from '../thumbnails-config/route';
-import { sanitizeHomepageSection } from '@/lib/v2/homepageSectionsConfig';
+import { sanitizeHomepageSection, sanitizeCallAssist, DEFAULT_CALL_ASSIST } from '@/lib/v2/homepageSectionsConfig';
 import { invalidateServerCatalogCache } from '@/lib/v2/serverCatalog';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,8 @@ export async function GET() {
                 data: {
                     logos: DEFAULT_LOGOS,
                     categories: DEFAULT_CATEGORY_THUMBNAILS,
-                    sections: []
+                    sections: [],
+                    callAssist: DEFAULT_CALL_ASSIST
                 },
                 isFallback: true
             });
@@ -40,7 +41,8 @@ export async function GET() {
                 data: {
                     logos: DEFAULT_LOGOS,
                     categories: DEFAULT_CATEGORY_THUMBNAILS,
-                    sections: []
+                    sections: [],
+                    callAssist: DEFAULT_CALL_ASSIST
                 },
                 isFallback: true
             });
@@ -55,6 +57,7 @@ export async function GET() {
             ? homepageRow.extra_config.sections
             : [];
         const sanitizedSections = rawSections.map((s, idx) => sanitizeHomepageSection(s, idx));
+        const callAssist = sanitizeCallAssist(homepageRow?.extra_config?.callAssist || DEFAULT_CALL_ASSIST);
 
         // Merge saved categories with defaults
         const mergedCategories = { ...DEFAULT_CATEGORY_THUMBNAILS };
@@ -79,7 +82,8 @@ export async function GET() {
                     altText: savedLogos.altText || DEFAULT_LOGOS.altText
                 },
                 categories: mergedCategories,
-                sections: sanitizedSections
+                sections: sanitizedSections,
+                callAssist
             },
             updatedAt: homepageRow?.updated_at || thumbnailsRow?.updated_at || null
         });
@@ -108,6 +112,7 @@ export async function POST(request) {
         const incomingLogos = body.logos || null;
         const incomingCategories = body.categories || null;
         const hasIncomingSections = Array.isArray(body.sections);
+        const hasIncomingCallAssist = body.callAssist && typeof body.callAssist === 'object';
 
         // Fetch existing homepage config so we preserve untouched keys
         const { data: existingRow } = await supabase
@@ -159,11 +164,17 @@ export async function POST(request) {
             ? body.sections.map((s, idx) => sanitizeHomepageSection(s, idx))
             : (Array.isArray(currentConfig.sections) ? currentConfig.sections : []);
 
+        // Clean & sanitize callAssist if passed (or preserve existing)
+        const sanitizedCallAssist = hasIncomingCallAssist
+            ? sanitizeCallAssist(body.callAssist)
+            : sanitizeCallAssist(currentConfig.callAssist || DEFAULT_CALL_ASSIST);
+
         const payload = {
             ...currentConfig,
             logos: sanitizedLogos,
             ...(sanitizedCategories ? { categories: sanitizedCategories } : {}),
             sections: sanitizedSections,
+            callAssist: sanitizedCallAssist,
             updated_at: new Date().toISOString()
         };
 
@@ -198,7 +209,8 @@ export async function POST(request) {
             data: {
                 logos: sanitizedLogos,
                 categories: sanitizedCategories || currentConfig.categories || DEFAULT_CATEGORY_THUMBNAILS,
-                sections: sanitizedSections
+                sections: sanitizedSections,
+                callAssist: sanitizedCallAssist
             },
             updatedAt: data?.updated_at
         });

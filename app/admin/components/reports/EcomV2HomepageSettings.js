@@ -23,12 +23,16 @@ import {
     Sun,
     Moon,
     Layout,
-    Sliders
+    Sliders,
+    Phone
 } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
+import { DEFAULT_CALL_ASSIST, sanitizeCallAssist } from '@/lib/v2/homepageSectionsConfig';
+import CallAssistStrip from '@/components/v2/CallAssistStrip';
 import EcomV2HomepageSectionsBuilder from './EcomV2HomepageSectionsBuilder';
+import '@/app/v2/v2.css';
 
 const DIRECTION_STYLES = [
     { id: 'multidirectional', label: '4-Way Cycle (Top → Right → Bottom → Left) [Recommended]', desc: 'Each transition enters from a different side sequentially' },
@@ -41,11 +45,14 @@ const DIRECTION_STYLES = [
 ];
 
 export default function EcomV2HomepageSettings({ onBack }) {
-    // Main Section Tab: 'sections' | 'logos' | 'thumbnails'
+    // Main Section Tab: 'sections' | 'call-assist' | 'logos' | 'thumbnails'
     const [activeSection, setActiveSection] = useState('sections');
 
     // Homepage Sections Builder State
     const [sections, setSections] = useState([]);
+
+    // Call & WhatsApp Assist Card State
+    const [callAssist, setCallAssist] = useState(DEFAULT_CALL_ASSIST);
 
     // Logos State
     const [logos, setLogos] = useState({
@@ -96,6 +103,9 @@ export default function EcomV2HomepageSettings({ onBack }) {
                 if (Array.isArray(json.data.sections)) {
                     setSections(json.data.sections);
                 }
+                if (json.data.callAssist) {
+                    setCallAssist(sanitizeCallAssist(json.data.callAssist));
+                }
             } else {
                 setErrorMessage(json.error || 'Failed to load homepage config');
             }
@@ -128,7 +138,8 @@ export default function EcomV2HomepageSettings({ onBack }) {
                 body: JSON.stringify({
                     logos,
                     categories: configs,
-                    sections
+                    sections,
+                    callAssist
                 })
             });
             const json = await res.json();
@@ -442,16 +453,16 @@ export default function EcomV2HomepageSettings({ onBack }) {
             )}
 
             {/* Full-Width Mobile-Fit Segmented Tabs (Zero Horizontal Scrollbar) */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: 6,
-                marginBottom: 14,
-                padding: 4,
-                borderRadius: 10,
-                backgroundColor: 'var(--bg-elevated)',
-                border: '1px solid var(--border-primary)'
-            }}>
+            <div
+                className="ecom-v2-tab-grid-4"
+                style={{
+                    marginBottom: 14,
+                    padding: 4,
+                    borderRadius: 10,
+                    backgroundColor: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-primary)'
+                }}
+            >
                 <button
                     type="button"
                     onClick={() => setActiveSection('sections')}
@@ -476,6 +487,32 @@ export default function EcomV2HomepageSettings({ onBack }) {
                 >
                     <Layers size={14} style={{ flexShrink: 0 }} />
                     <span>Sections ({sections.length})</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => setActiveSection('call-assist')}
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        padding: '8px 6px',
+                        border: 'none',
+                        borderRadius: 7,
+                        backgroundColor: activeSection === 'call-assist' ? '#3b82f6' : 'transparent',
+                        color: activeSection === 'call-assist' ? '#ffffff' : 'var(--text-secondary)',
+                        fontSize: 12,
+                        fontWeight: activeSection === 'call-assist' ? 700 : 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                    }}
+                >
+                    <Phone size={14} style={{ flexShrink: 0 }} />
+                    <span>Call &amp; WA</span>
                 </button>
 
                 <button
@@ -536,6 +573,207 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     sections={sections}
                     onChange={setSections}
                 />
+            )}
+
+            {activeSection === 'call-assist' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {/* Live Preview Box */}
+                    <div style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderRadius: 14,
+                        border: '1px solid var(--border-primary)',
+                        padding: 16
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                            <strong style={{ fontSize: 13.5, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <Eye size={15} color="#6338f5" />
+                                <span>Live Storefront Preview</span>
+                            </strong>
+                            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                                {callAssist.enabled ? 'Active on /v2' : 'Hidden on /v2'}
+                            </span>
+                        </div>
+                        <div style={{ maxWidth: 420, margin: '0 auto', borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border-primary)' }}>
+                            <div className="v2-root" style={{ minHeight: 'auto', paddingBottom: 10 }}>
+                                <CallAssistStrip config={callAssist} preview={true} />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Settings Form */}
+                    <div style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderRadius: 14,
+                        border: '1px solid var(--border-primary)',
+                        padding: 18,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 14
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--border-primary)' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                                    &quot;Not sure what&apos;s wrong?&quot; Call &amp; WhatsApp Card
+                                </h3>
+                                <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                                    Configure copy, phone/WhatsApp targets, placement, and the ringing Call button shake animation.
+                                </p>
+                            </div>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: callAssist.enabled ? '#10b981' : '#ef4444' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={callAssist.enabled !== false}
+                                    onChange={(e) => setCallAssist(prev => ({ ...prev, enabled: e.target.checked }))}
+                                    style={{ accentColor: '#10b981', width: 16, height: 16 }}
+                                />
+                                <span>{callAssist.enabled !== false ? 'Enabled on /v2' : 'Hidden'}</span>
+                            </label>
+                        </div>
+
+                        <div className="ecom-v2-form-grid-2col">
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                    Heading Text
+                                </label>
+                                <input
+                                    type="text"
+                                    value={callAssist.title}
+                                    onChange={(e) => setCallAssist(prev => ({ ...prev, title: e.target.value }))}
+                                    placeholder="Not sure what's wrong?"
+                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600 }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                    Subheading Text
+                                </label>
+                                <input
+                                    type="text"
+                                    value={callAssist.subtitle}
+                                    onChange={(e) => setCallAssist(prev => ({ ...prev, subtitle: e.target.value }))}
+                                    placeholder="Book a technician in 60s"
+                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13 }}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="ecom-v2-form-grid-2col">
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                    Call Button Label
+                                </label>
+                                <input
+                                    type="text"
+                                    value={callAssist.callText}
+                                    onChange={(e) => setCallAssist(prev => ({ ...prev, callText: e.target.value }))}
+                                    placeholder="Call Now"
+                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13 }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                    Phone Number (for Call Now)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={callAssist.phoneNumber}
+                                    onChange={(e) => setCallAssist(prev => ({ ...prev, phoneNumber: e.target.value }))}
+                                    placeholder="+918928895590"
+                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'monospace' }}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="ecom-v2-form-grid-2col">
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                    Placement on /v2 Homepage
+                                </label>
+                                <select
+                                    value={callAssist.position}
+                                    onChange={(e) => setCallAssist(prev => ({ ...prev, position: e.target.value }))}
+                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13 }}
+                                >
+                                    <option value="after_categories">Below Appliance Categories (Recommended)</option>
+                                    <option value="after_sections">Bottom (After Homepage Carousels)</option>
+                                    <option value="both">Both (Below Categories &amp; Bottom)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                    Ringing Shake Animation
+                                </label>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer', color: 'var(--text-primary)' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={callAssist.shakeEnabled !== false}
+                                            onChange={(e) => setCallAssist(prev => ({ ...prev, shakeEnabled: e.target.checked }))}
+                                            style={{ accentColor: '#6338f5' }}
+                                        />
+                                        <span>Shake Call Button</span>
+                                    </label>
+                                    {callAssist.shakeEnabled !== false && (
+                                        <select
+                                            value={callAssist.shakeIntensity || 'medium'}
+                                            onChange={(e) => setCallAssist(prev => ({ ...prev, shakeIntensity: e.target.value }))}
+                                            style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 12 }}
+                                        >
+                                            <option value="gentle">Gentle Ring</option>
+                                            <option value="medium">Medium Ring (Recommended)</option>
+                                            <option value="strong">Strong Ring</option>
+                                        </select>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>WhatsApp Button Settings</strong>
+                                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', color: 'var(--text-secondary)' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={callAssist.showWhatsapp !== false}
+                                        onChange={(e) => setCallAssist(prev => ({ ...prev, showWhatsapp: e.target.checked }))}
+                                        style={{ accentColor: '#16a34a' }}
+                                    />
+                                    <span>Show WhatsApp button</span>
+                                </label>
+                            </div>
+
+                            {callAssist.showWhatsapp !== false && (
+                                <div className="ecom-v2-form-grid-2col">
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                            WhatsApp Number (with country code, digits only)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={callAssist.whatsappNumber}
+                                            onChange={(e) => setCallAssist(prev => ({ ...prev, whatsappNumber: e.target.value }))}
+                                            placeholder="918928895590"
+                                            style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 12.5, fontFamily: 'monospace' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                            Prefilled WhatsApp Message
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={callAssist.whatsappMessage}
+                                            onChange={(e) => setCallAssist(prev => ({ ...prev, whatsappMessage: e.target.value }))}
+                                            placeholder="Hello Sorted Solutions..."
+                                            style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 12.5 }}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
             )}
 
             {/* ══════════════════════════════════════════════════════════════════════════════ */}

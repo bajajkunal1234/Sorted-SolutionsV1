@@ -10,8 +10,9 @@ import ServiceCard from './ServiceCard';
 import HeroCarousel from './HeroCarousel';
 import SlidingThumbnail from './SlidingThumbnail';
 import HomepageSections from './HomepageSections';
+import CallAssistStrip from './CallAssistStrip';
 
-export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [] }) {
+export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null }) {
     const { location, setLocationModalOpen, brandLogos } = useV2Cart();
 
     const activeCategories = Array.isArray(categories) && categories.length > 0
@@ -163,6 +164,11 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                 </div>
             </section>
 
+            {/* ── "Not sure what's wrong?" Call & WhatsApp Strip (Top Placement) ── */}
+            {(!callAssist || callAssist.position !== 'after_sections') && (
+                <CallAssistStrip config={callAssist} />
+            )}
+
             {/* ── Admin-Designed Homepage Sections OR Default Most Booked Fallback ── */}
             {Array.isArray(homepageSections) && homepageSections.length > 0 ? (
                 <HomepageSections sections={homepageSections} services={services} />
@@ -242,6 +248,11 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                         )}
                     </div>
                 </section>
+            )}
+
+            {/* ── "Not sure what's wrong?" Call & WhatsApp Strip (Bottom Placement) ── */}
+            {(callAssist?.position === 'after_sections' || callAssist?.position === 'both') && (
+                <CallAssistStrip config={callAssist} />
             )}
         </div>
     );
