@@ -27,6 +27,7 @@ import { formatINR } from '@/lib/v2/catalogConfig';
 import CartSummaryBody from './CartSummaryBody';
 import SlidingThumbnail from './SlidingThumbnail';
 import WebServiceModal from './WebServiceModal';
+import HeroTopHeaderBar from './HeroTopHeaderBar';
 
 export default function CategoryStorefront({
     category = null,
@@ -257,6 +258,18 @@ export default function CategoryStorefront({
 
     return (
         <div style={{ backgroundColor: '#ffffff', minHeight: '100vh', paddingBottom: 80 }}>
+            {/* Fallback Mobile Header when category hero banner is disabled */}
+            {hero.enabled === false && (
+                <div className="v2-cat-fallback-header">
+                    <HeroTopHeaderBar
+                        initialLogos={initialLogos}
+                        showBackButton={true}
+                        backHref="/v2"
+                        backTitle="Back to Home"
+                    />
+                </div>
+            )}
+
             {/* ══════════════ 1. TOP MEDIA & HERO BANNER (URBAN COMPANY STORIES STYLE) ══════════════ */}
             {hero.enabled !== false && (
                 <section
@@ -323,69 +336,14 @@ export default function CategoryStorefront({
                             }}
                         />
 
-                        {/* Top Header Floating Bar: Back Button (Left) + Clean Logo (Right) */}
-                        <div
-                            style={{
-                                position: 'absolute',
-                                top: 14,
-                                left: 16,
-                                right: 16,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                zIndex: 12
-                            }}
-                        >
-                            {/* Back Button */}
-                            <Link
-                                href="/v2"
-                                style={{
-                                    width: 38,
-                                    height: 38,
-                                    borderRadius: '50%',
-                                    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: '#0f172a',
-                                    boxShadow: '0 2px 10px rgba(0,0,0,0.25)',
-                                    textDecoration: 'none',
-                                    flexShrink: 0,
-                                    transition: 'transform 0.1s ease'
-                                }}
-                                title="Back to Home"
-                            >
-                                <ArrowLeft size={19} />
-                            </Link>
-
-                            {/* Right Aligned: Brand Logo (Clean, No Pill, No Text) */}
-                            <Link
-                                href="/v2"
-                                aria-label={effectiveLogos?.altText || "Sorted Solutions"}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'flex-end',
-                                    textDecoration: 'none',
-                                    flexShrink: 0
-                                }}
-                            >
-                                <img
-                                    src={effectiveLogos?.darkModeLogo || effectiveLogos?.dayModeLogo || '/images/logos/logo-dark.png'}
-                                    alt={effectiveLogos?.altText || "Sorted Solutions"}
-                                    suppressHydrationWarning
-                                    style={{
-                                        height: 34,
-                                        maxHeight: 38,
-                                        width: 'auto',
-                                        maxWidth: 130,
-                                        objectFit: 'contain',
-                                        display: 'block',
-                                        filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.35))'
-                                    }}
-                                    onError={(e) => { e.currentTarget.src = '/images/logos/logo-dark.png'; }}
-                                />
-                            </Link>
+                        {/* Top Header Floating Bar: Back Button + Common Floating Logo | Locality + Call Button */}
+                        <div className="v2-cat-floating-top">
+                            <HeroTopHeaderBar
+                                initialLogos={initialLogos}
+                                showBackButton={true}
+                                backHref="/v2"
+                                backTitle="Back to Home"
+                            />
                         </div>
 
                         {/* Desktop Navigation Arrows (Prev / Next) */}

@@ -2,32 +2,21 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { MapPin, ChevronDown, ShieldCheck, Sparkles, Wrench, FileText, Phone } from 'lucide-react';
+import { ShieldCheck, Sparkles, Wrench, FileText } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
-import { useV2Cart } from './CartContext';
 import ServiceSearchBox from './ServiceSearchBox';
 import ServiceCard from './ServiceCard';
 import HeroCarousel from './HeroCarousel';
+import HeroTopHeaderBar from './HeroTopHeaderBar';
 import SlidingThumbnail from './SlidingThumbnail';
 import HomepageSections from './HomepageSections';
 import CallAssistStrip from './CallAssistStrip';
 import { TrustedInMumbaiSection, ServingAcrossMumbaiSection } from './TrustedAndAreasSections';
 
 export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null }) {
-    const { location, setLocationModalOpen, brandLogos } = useV2Cart();
-
     const activeCategories = Array.isArray(categories) && categories.length > 0
         ? categories
         : V2_CATEGORIES;
-
-    const effectiveLogos = brandLogos || initialLogos;
-    const heroDarkLogo = effectiveLogos?.darkModeLogo || effectiveLogos?.dayModeLogo || '/images/logos/logo-dark.png';
-
-    const primaryAddressTitle = location.flat && location.building
-        ? `${location.flat}, ${location.building}`
-        : (location.locality || 'Select Locality');
-
-    const cleanCallTel = (callAssist?.phoneNumber || '+918928895590').replace(/[^+\d]/g, '');
 
     const popularServices = services.slice(0, 6);
 
@@ -40,62 +29,11 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                     floatingHeader={
                         <>
                             {/* Top Floating Row: Brand Logo (Left) | Location Selector + Floating Call Pill (Right) */}
-                            <div className="v2-hero-top-meta">
-                                <div className="v2-hero-top-brand-loc">
-                                    <Link
-                                        href="/v2"
-                                        aria-label={effectiveLogos?.altText || 'Sorted Solutions'}
-                                        className="v2-hero-floating-logo"
-                                    >
-                                        <img
-                                            src={heroDarkLogo}
-                                            alt={effectiveLogos?.altText || 'Sorted Solutions'}
-                                            suppressHydrationWarning
-                                            onError={(e) => {
-                                                if (effectiveLogos?.dayModeLogo && e.currentTarget.src !== effectiveLogos.dayModeLogo) {
-                                                    e.currentTarget.src = effectiveLogos.dayModeLogo;
-                                                } else {
-                                                    e.currentTarget.src = '/images/logos/logo-dark.png';
-                                                }
-                                            }}
-                                        />
-                                    </Link>
-
-                                    <span className="v2-hero-top-divider" aria-hidden="true" />
-
-                                    <button
-                                        type="button"
-                                        className="v2-mobile-loc-btn"
-                                        onClick={() => setLocationModalOpen(true)}
-                                        suppressHydrationWarning
-                                    >
-                                        <span className="v2-mobile-loc-left">
-                                            <MapPin size={15} style={{ flexShrink: 0, color: '#ffffff' }} />
-                                            <span className="v2-mobile-loc-title" suppressHydrationWarning>
-                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    {primaryAddressTitle}
-                                                </span>
-                                                <ChevronDown size={13} style={{ flexShrink: 0, opacity: 0.9 }} />
-                                            </span>
-                                        </span>
-                                    </button>
-                                </div>
-
-                                <a
-                                    href={`tel:${cleanCallTel}`}
-                                    aria-label="Call Sorted Solutions"
-                                    className="v2-hero-header-call-btn"
-                                    onClick={() => {
-                                        if (typeof window !== 'undefined') {
-                                            window.dataLayer = window.dataLayer || [];
-                                            window.dataLayer.push({ event: 'custom_call_click' });
-                                        }
-                                    }}
-                                >
-                                    <Phone size={13} fill="currentColor" strokeWidth={2.2} />
-                                    <span>Call</span>
-                                </a>
-                            </div>
+                            <HeroTopHeaderBar
+                                initialLogos={initialLogos}
+                                phoneNumber={callAssist?.phoneNumber}
+                                showBackButton={false}
+                            />
 
                             {/* Floating Search Bar */}
                             <div className="v2-hero-floating-search">

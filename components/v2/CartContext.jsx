@@ -8,7 +8,7 @@ const LOCATION_STORAGE_KEY = 'sorted_v2_location';
 
 const CartContext = createContext(null);
 
-export function CartProvider({ children, initialLogos = null }) {
+export function CartProvider({ children, initialLogos = null, initialCallPhone = null }) {
     const [items, setItems] = useState([]);
     const [hydrated, setHydrated] = useState(false);
     const [cartOpen, setCartOpen] = useState(false);
@@ -20,6 +20,7 @@ export function CartProvider({ children, initialLogos = null }) {
         building: '',
     });
     const [customerSession, setCustomerSession] = useState(null);
+    const [callPhoneNumber, setCallPhoneNumber] = useState(initialCallPhone || '+918928895590');
     const [brandLogos, setBrandLogos] = useState(
         initialLogos || {
             dayModeLogo: '/images/logos/logo-day.png',
@@ -29,18 +30,21 @@ export function CartProvider({ children, initialLogos = null }) {
     );
 
     useEffect(() => {
-        if (!initialLogos) {
-            // Fetch dynamic branding/logos from homepage config only if not provided by SSR
+        if (!initialLogos || !initialCallPhone) {
+            // Fetch dynamic branding/logos & call number from homepage config if not provided by SSR
             fetch('/api/v2/homepage-config')
                 .then(res => res.json())
                 .then(json => {
-                    if (json.success && json.data?.logos) {
+                    if (json.success && json.data?.logos && !initialLogos) {
                         setBrandLogos(json.data.logos);
+                    }
+                    if (json.success && json.data?.callAssist?.phoneNumber && !initialCallPhone) {
+                        setCallPhoneNumber(json.data.callAssist.phoneNumber);
                     }
                 })
                 .catch(() => {});
         }
-    }, [initialLogos]);
+    }, [initialLogos, initialCallPhone]);
 
     useEffect(() => {
         try {
@@ -203,6 +207,8 @@ export function CartProvider({ children, initialLogos = null }) {
             getItemQty,
             brandLogos,
             setBrandLogos,
+            callPhoneNumber,
+            setCallPhoneNumber,
         }),
         [
             items,
@@ -223,6 +229,7 @@ export function CartProvider({ children, initialLogos = null }) {
             clearCart,
             getItemQty,
             brandLogos,
+            callPhoneNumber,
         ]
     );
 

@@ -349,6 +349,48 @@
     min-width: 0;
 }
 
+.v2-hero-top-meta.has-back-btn .v2-hero-top-brand-loc {
+    gap: 8px;
+}
+
+.v2-hero-back-btn {
+    pointer-events: auto;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.95);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #0f172a;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    text-decoration: none;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+}
+
+.v2-hero-back-btn:active {
+    transform: scale(0.94);
+}
+
+.v2-cat-floating-top {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    z-index: 15;
+    pointer-events: none;
+}
+
+.v2-cat-fallback-header {
+    background: linear-gradient(135deg, #1d1042 0%, #321b70 100%);
+    padding: 12px 16px;
+}
+
+.v2-cat-fallback-header .v2-hero-top-meta {
+    margin-bottom: 0;
+}
+
 .v2-hero-floating-logo {
     pointer-events: auto;
     display: inline-flex;
@@ -594,6 +636,14 @@
     .v2-hero-floating-top,
     .v2-hero-top-scrim,
     .v2-hero-profile-btn {
+        display: none;
+    }
+    .v2-cat-floating-top .v2-hero-floating-logo,
+    .v2-cat-floating-top .v2-hero-top-divider,
+    .v2-cat-floating-top .v2-mobile-loc-btn {
+        display: none;
+    }
+    .v2-cat-fallback-header {
         display: none;
     }
     .v2-hero-overlay-bounds {

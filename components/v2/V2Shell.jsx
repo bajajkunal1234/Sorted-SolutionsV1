@@ -8,9 +8,9 @@ import CartDrawer from './CartDrawer';
 import LocationModal from './LocationModal';
 import V2Footer from './V2Footer';
 
-export default function V2Shell({ children, initialLogos = null }) {
+export default function V2Shell({ children, initialLogos = null, initialCallPhone = null }) {
     return (
-        <CartProvider initialLogos={initialLogos}>
+        <CartProvider initialLogos={initialLogos} initialCallPhone={initialCallPhone}>
             <div className="v2-root">
                 <DesktopHeader />
                 <main className="v2-main">{children}</main>

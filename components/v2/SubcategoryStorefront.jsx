@@ -28,6 +28,7 @@ import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
 import CartSummaryBody from './CartSummaryBody';
 import WebServiceModal from './WebServiceModal';
+import HeroTopHeaderBar from './HeroTopHeaderBar';
 
 export default function SubcategoryStorefront({
     category = null,
@@ -257,66 +258,13 @@ export default function SubcategoryStorefront({
                             zIndex: 5
                         }} />
 
-                        {/* Top Floating Controls: Circular Back Button (Left) + Sorted Solutions Brand (Right) */}
-                        <div style={{
-                            position: 'absolute',
-                            top: 14,
-                            left: 14,
-                            right: 14,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            zIndex: 10
-                        }}>
-                            {/* Circular Back Button (Matching Urban Company) */}
-                            <Link
-                                href="/v2"
-                                style={{
-                                    width: 38,
-                                    height: 38,
-                                    borderRadius: '50%',
-                                    backgroundColor: '#ffffff',
-                                    boxShadow: '0 2px 10px rgba(0,0,0,0.25)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: '#0f172a',
-                                    textDecoration: 'none',
-                                    flexShrink: 0,
-                                    transition: 'transform 0.1s ease'
-                                }}
-                                title="Back to Services"
-                            >
-                                <ArrowLeft size={19} />
-                            </Link>
-
-                            {/* Right Aligned: Brand Logo (Clean, No Pill, No Text) */}
-                            <Link
-                                href="/v2"
-                                aria-label={brandLogos?.altText || "Sorted Solutions"}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'flex-end',
-                                    textDecoration: 'none',
-                                    flexShrink: 0
-                                }}
-                            >
-                                <img
-                                    src={brandLogos?.darkModeLogo || brandLogos?.dayModeLogo || '/images/logos/logo-dark.png'}
-                                    alt={brandLogos?.altText || "Sorted Solutions"}
-                                    style={{
-                                        height: 34,
-                                        maxHeight: 38,
-                                        width: 'auto',
-                                        maxWidth: 130,
-                                        objectFit: 'contain',
-                                        display: 'block',
-                                        filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.35))'
-                                    }}
-                                    onError={(e) => { e.currentTarget.src = '/images/logos/logo-dark.png'; }}
-                                />
-                            </Link>
+                        {/* Top Floating Controls: Circular Back Button + Common Floating Logo | Locality + Call Button */}
+                        <div className="v2-cat-floating-top">
+                            <HeroTopHeaderBar
+                                showBackButton={true}
+                                backHref="/v2"
+                                backTitle="Back to Services"
+                            />
                         </div>
 
                         {/* Desktop Navigation Arrows (Prev / Next) */}
