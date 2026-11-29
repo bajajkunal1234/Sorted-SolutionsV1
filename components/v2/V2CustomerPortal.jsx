@@ -234,7 +234,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                     <div style={{ fontSize: 12, color: '#fde68a', fontWeight: 700 }}>
                         Sorted Care Account
                     </div>
-                    <h1 style={{ margin: '2px 0 4px', fontSize: 21 }}>
+                    <h1 style={{ margin: '2px 0 4px', fontSize: 21, color: '#ffffff' }}>
                         Hi, {customerSession.name || 'Customer'}
                     </h1>
                     <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.8)' }}>
