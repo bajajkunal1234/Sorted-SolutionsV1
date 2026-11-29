@@ -12,8 +12,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional', // 'multidirectional' | 'vertical' | 'horizontal'
         slides: [
             { id: 'ac-1', url: '/images/services/ac_3d.png', title: 'AC 3D View' },
-            { id: 'ac-2', url: '/images/banners/banner_speed_90_mins.png', title: '90-Min Arrival' },
-            { id: 'ac-3', url: '/images/banners/banner_expertise_v3.png', title: 'Certified Tech' }
+            { id: 'ac-2', url: '/images/services/ac_foam_jet_3d.png', title: 'Foam-Jet AC Service' },
+            { id: 'ac-3', url: '/images/services/ac_cassette_3d.png', title: 'Cassette & Inverter AC' }
         ]
     },
     'washing-machine-repair': {
@@ -23,8 +23,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'wm-1', url: '/images/services/washing_machine_3d.png', title: 'Washing Machine 3D' },
-            { id: 'wm-2', url: '/images/banners/banner_expertise_v3.png', title: 'Certified Pros' },
-            { id: 'wm-3', url: '/images/banners/banner_30_day_warranty.png', title: '30-Day Warranty' }
+            { id: 'wm-2', url: '/images/services/wm_topload_3d.png', title: 'Top-Load & Tub Clean' },
+            { id: 'wm-3', url: '/images/services/wm_semi_auto_3d.png', title: 'Semi-Automatic Care' }
         ]
     },
     'refrigerator-repair': {
@@ -34,8 +34,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'fr-1', url: '/images/services/fridge_3d.png', title: 'Refrigerator 3D' },
-            { id: 'fr-2', url: '/images/banners/banner_problem_solved_expert.png', title: 'Cooling Fix' },
-            { id: 'fr-3', url: '/images/banners/banner_location_v3.png', title: 'Across Mumbai' }
+            { id: 'fr-2', url: '/images/services/fridge_frost_free_3d.png', title: 'Frost-Free Cooling' },
+            { id: 'fr-3', url: '/images/services/fridge_single_door_3d.png', title: 'Single-Door & Gas Fix' }
         ]
     },
     'oven-repair': {
@@ -45,8 +45,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'ov-1', url: '/images/services/oven_3d.png', title: 'Microwave 3D' },
-            { id: 'ov-2', url: '/images/banners/banner_all_in_one_v3.png', title: 'Heating Specialists' },
-            { id: 'ov-3', url: '/images/banners/banner_speed_90_mins.png', title: 'Quick Repair' }
+            { id: 'ov-2', url: '/images/services/oven_convection_3d.png', title: 'Convection & Grill' },
+            { id: 'ov-3', url: '/images/services/oven_otg_3d.png', title: 'OTG & Baking Oven' }
         ]
     },
     'water-purifier-repair': {
@@ -56,8 +56,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'wp-1', url: '/images/services/water_purifier_3d.png', title: 'RO Purifier 3D' },
-            { id: 'wp-2', url: '/images/banners/banner_location_v3.png', title: 'TDS & Filter Test' },
-            { id: 'wp-3', url: '/images/banners/banner_problem_solved_expert.png', title: 'Genuine Parts' }
+            { id: 'wp-2', url: '/images/services/wp_ro_tank_3d.png', title: 'RO Filter & Membrane' },
+            { id: 'wp-3', url: '/images/services/wp_uv_silver_3d.png', title: 'UV & TDS Purifier' }
         ]
     },
     'hob-repair': {
@@ -67,8 +67,8 @@ export const DEFAULT_CATEGORY_THUMBNAILS = {
         directionStyle: 'multidirectional',
         slides: [
             { id: 'hb-1', url: '/images/services/hob_3d.png', title: 'Hob & Chimney 3D' },
-            { id: 'hb-2', url: '/images/banners/banner_all_in_one.png', title: 'Burner & Chimney Service' },
-            { id: 'hb-3', url: '/images/banners/banner_speed_v3.png', title: 'Doorstep Tech' }
+            { id: 'hb-2', url: '/images/services/hob_chimney_3d.png', title: 'Chimney Suction Care' },
+            { id: 'hb-3', url: '/images/services/hob_burner_3d.png', title: 'Brass Burner & Ignition' }
         ]
     }
 };
