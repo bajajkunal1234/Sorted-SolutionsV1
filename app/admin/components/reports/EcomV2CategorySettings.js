@@ -969,6 +969,25 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                     </button>
                                 </div>
 
+                                <div style={{
+                                    padding: '10px 14px',
+                                    borderRadius: 10,
+                                    backgroundColor: 'rgba(99,56,245,0.08)',
+                                    border: '1px solid rgba(99,56,245,0.28)',
+                                    marginBottom: 14
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#6338f5', fontSize: 12, marginBottom: 4 }}>
+                                        <Info size={14} />
+                                        <span>Category Top Media &amp; GIF Banner Guidelines</span>
+                                    </div>
+                                    <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5, lineHeight: 1.5 }}>
+                                        <li><strong>Recommended Canvas:</strong> <code>1200 × 800 px</code> (<code>3:2</code> ratio) or <code>1080 × 720 px</code> — matches the mobile <code>390 × 260 px</code> hero without cropping edges.</li>
+                                        <li><strong>Top Safe Zone (~24% / top 190 px):</strong> Keep the top band clean/dark so the floating Back button, Logo, Locality selector &amp; Call button remain legible.</li>
+                                        <li><strong>Side &amp; Bottom Safe Zones:</strong> Keep baked-in text/CTAs at least <strong>7% (~80 px)</strong> from left/right edges (prevents clipping on narrow 360px phones) and clear of the <strong>bottom ~8% (~65 px)</strong> story progress bars.</li>
+                                        <li><strong>Animated GIF / Image / Video:</strong> Upload JPG/PNG/WebP/GIF under Image (keep GIFs crisp under 4–8 MB at 10–15 fps), or MP4/WebM muted video under 15 MB.</li>
+                                    </ul>
+                                </div>
+
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                                     {(pageConfig.hero?.slides || []).map((slide, idx) => (
                                         <div
@@ -1006,7 +1025,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         flexShrink: 0
                                                     }}
                                                 >
-                                                    <option value="image">Image (JPG/PNG/WebP)</option>
+                                                    <option value="image">Image / GIF (JPG/PNG/WebP/GIF)</option>
                                                     <option value="video">Video (MP4/WebM)</option>
                                                 </select>
                                             </div>
