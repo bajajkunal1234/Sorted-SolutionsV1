@@ -94,6 +94,8 @@ export default function EcomV2HeroSettings({ onBack }) {
     const [previewDevice, setPreviewDevice] = useState('mobile'); // 'mobile' | 'desktop'
     const [uploading, setUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [optimizing, setOptimizing] = useState(false);
+    const [compressionStats, setCompressionStats] = useState(null);
     const [draggingTarget, setDraggingTarget] = useState(null); // 'profile' | 'cta' | null
 
     const fileInputRef = useRef(null);
@@ -256,12 +258,18 @@ export default function EcomV2HeroSettings({ onBack }) {
         setActiveSlideIndex(toIndex);
     };
 
+    const formatBytes = (bytes) => {
+        const n = Number(bytes) || 0;
+        if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+        return `${Math.max(1, Math.round(n / 1024))} KB`;
+    };
+
     const handleFileUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
         const isVideo = file.type.startsWith('video/');
-        const isGif = file.type === 'image/gif';
+        const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
         const maxSizeBytes = isVideo ? 15 * 1024 * 1024 : 8 * 1024 * 1024;
 
         if (file.size > maxSizeBytes) {
@@ -272,13 +280,21 @@ export default function EcomV2HeroSettings({ onBack }) {
         setUploading(true);
         setUploadProgress(20);
         setErrorMsg('');
+        setCompressionStats(null);
 
         try {
             setUploadProgress(40);
+            let statsCaptured = null;
             const url = await uploadClientMedia(file, {
                 folder: 'ecom-v2/hero',
                 bucket: 'website-assets',
-                preserveFormat: true
+                preserveFormat: false,
+                compressGif: true,
+                maxSizeMB: 0.22,
+                maxWidthOrHeight: 1200,
+                onStats: (stats) => {
+                    statsCaptured = stats;
+                }
             });
 
             let detectedType = 'image';
@@ -287,6 +303,12 @@ export default function EcomV2HeroSettings({ onBack }) {
 
             updateCurrentSlide('mediaUrl', url);
             updateCurrentSlide('mediaType', detectedType);
+            if (statsCaptured && statsCaptured.originalBytes) {
+                setCompressionStats({
+                    slideIndex: activeSlideIndex,
+                    text: `Compressed: ${formatBytes(statsCaptured.originalBytes)} → ${formatBytes(statsCaptured.compressedBytes)} (${statsCaptured.savedPercent > 0 ? `-${statsCaptured.savedPercent}%` : 'optimized'})`
+                });
+            }
             setUploadProgress(100);
         } catch (err) {
             console.error('Upload failed:', err);
@@ -294,6 +316,42 @@ export default function EcomV2HeroSettings({ onBack }) {
         } finally {
             setUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+    };
+
+    const handleOptimizeExisting = async () => {
+        if (!currentSlide.mediaUrl || currentSlide.mediaType === 'video') return;
+        setOptimizing(true);
+        setErrorMsg('');
+        setCompressionStats(null);
+        try {
+            const res = await fetch('/api/upload/optimize', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    url: currentSlide.mediaUrl,
+                    folder: 'ecom-v2/hero',
+                    bucket: 'website-assets',
+                    maxDimension: 1200,
+                    quality: currentSlide.mediaType === 'gif' ? 70 : 78
+                })
+            });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.error || 'Failed to optimize');
+
+            if (json.url && json.url !== currentSlide.mediaUrl) {
+                updateCurrentSlide('mediaUrl', json.url);
+            }
+            setCompressionStats({
+                slideIndex: activeSlideIndex,
+                text: json.optimized
+                    ? `Compressed: ${formatBytes(json.originalBytes)} → ${formatBytes(json.compressedBytes)} (-${json.savedPercent}%) — click Save Changes!`
+                    : `Already optimal (${formatBytes(json.originalBytes)})`
+            });
+        } catch (err) {
+            setErrorMsg(`Optimization failed: ${err.message}`);
+        } finally {
+            setOptimizing(false);
         }
     };
 
@@ -699,6 +757,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                             <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5 }}>
                                 <li><strong>Recommended Canvas:</strong> 1200 × 960 px (5:4) or 1080 × 900 px full artwork with baked-in text/offers.</li>
                                 <li><strong>Top Safe Zone:</strong> Keep the top ~32% clean/solid color so the floating Logo, Location &amp; Search Bar stay crisp.</li>
+                                <li><strong>Auto-Compression:</strong> Images &amp; animated GIFs are automatically compressed to fast WebP (~120–400 KB) on upload for instant <code>/v2</code> loading.</li>
                                 <li><strong>Max Sizes:</strong> PNG/WebP/GIF up to 8 MB • MP4/WebM video up to 15 MB (muted).</li>
                             </ul>
                         </div>
@@ -740,10 +799,56 @@ export default function EcomV2HeroSettings({ onBack }) {
                                 )}
                             </button>
 
+                            {currentSlide.mediaUrl && currentSlide.mediaType !== 'video' && (
+                                <button
+                                    type="button"
+                                    onClick={handleOptimizeExisting}
+                                    disabled={optimizing || uploading}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        padding: '9px 13px',
+                                        borderRadius: 8,
+                                        border: '1px solid rgba(16,185,129,0.45)',
+                                        backgroundColor: 'rgba(16,185,129,0.1)',
+                                        color: '#10b981',
+                                        fontSize: 12,
+                                        fontWeight: 700,
+                                        cursor: (optimizing || uploading) ? 'not-allowed' : 'pointer'
+                                    }}
+                                >
+                                    {optimizing ? (
+                                        <>
+                                            <RefreshCw size={13} className="animate-spin" /> Compressing...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Sparkles size={13} /> Compress Existing
+                                        </>
+                                    )}
+                                </button>
+                            )}
+
                             <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                                 or enter URL below
                             </span>
                         </div>
+
+                        {compressionStats && compressionStats.slideIndex === activeSlideIndex && (
+                            <div style={{
+                                padding: '7px 10px',
+                                borderRadius: 8,
+                                backgroundColor: 'rgba(16,185,129,0.12)',
+                                border: '1px solid rgba(16,185,129,0.35)',
+                                color: '#10b981',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                marginBottom: 8
+                            }}>
+                                ✓ {compressionStats.text}
+                            </div>
+                        )}
 
                         <input
                             type="text"

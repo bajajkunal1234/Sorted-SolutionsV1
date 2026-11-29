@@ -212,7 +212,31 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                 }}
                 style={{ cursor: isSlideClickable ? 'pointer' : 'default' }}
             >
-                {currentSlide.mediaType === 'video' && currentSlide.mediaUrl ? (
+                {/* Preload & crossfade all image/GIF slides for instant 0ms slide switching */}
+                {activeSlides.map((slide, idx) => {
+                    if (slide.mediaType === 'video' && slide.mediaUrl) return null;
+                    const isActive = idx === safeIndex;
+                    return (
+                        <img
+                            key={slide.id || slide.mediaUrl || idx}
+                            src={slide.mediaUrl || '/images/banners/banner_speed_90_mins.png'}
+                            alt="Featured offer"
+                            loading="eager"
+                            decoding="async"
+                            className="v2-hero-media-el"
+                            style={{
+                                position: 'absolute',
+                                inset: 0,
+                                opacity: isActive ? 1 : 0,
+                                zIndex: isActive ? 1 : 0,
+                                transition: 'opacity 0.35s ease',
+                                pointerEvents: 'none'
+                            }}
+                        />
+                    );
+                })}
+
+                {currentSlide.mediaType === 'video' && currentSlide.mediaUrl && (
                     <video
                         ref={videoRef}
                         key={currentSlide.mediaUrl}
@@ -220,16 +244,11 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                         autoPlay
                         muted
                         playsInline
+                        preload="auto"
                         loop={!enableVideoAdvance}
                         onEnded={enableVideoAdvance ? nextSlide : undefined}
                         className="v2-hero-media-el"
-                    />
-                ) : (
-                    <img
-                        key={currentSlide.mediaUrl || safeIndex}
-                        src={currentSlide.mediaUrl || '/images/banners/banner_speed_90_mins.png'}
-                        alt="Featured offer"
-                        className="v2-hero-media-el"
+                        style={{ position: 'absolute', inset: 0, zIndex: 2 }}
                     />
                 )}
 
