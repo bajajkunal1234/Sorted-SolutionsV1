@@ -359,10 +359,10 @@
 }
 
 .v2-hero-floating-logo img {
-    height: 24px;
-    max-height: 28px;
+    height: 29px;
+    max-height: 34px;
     width: auto;
-    max-width: 96px;
+    max-width: 116px;
     object-fit: contain;
     display: block;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
@@ -370,7 +370,7 @@
 
 .v2-hero-top-divider {
     width: 1px;
-    height: 18px;
+    height: 21px;
     background: rgba(255, 255, 255, 0.38);
     flex-shrink: 0;
 }
@@ -3195,6 +3195,10 @@
     scroll-snap-type: x mandatory;
     padding-bottom: 6px;
     scrollbar-width: none;
+}
+
+.v2-reviews-track.is-auto-scrolling {
+    scroll-snap-type: none;
 }
 
 .v2-reviews-track::-webkit-scrollbar {

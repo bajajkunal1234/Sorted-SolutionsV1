@@ -32,10 +32,10 @@ export default function DesktopHeader() {
                         src={headerLogo}
                         alt={brandLogos?.altText || "Sorted Solutions"}
                         style={{
-                            height: 38,
-                            maxHeight: 44,
+                            height: 46,
+                            maxHeight: 53,
                             width: 'auto',
-                            maxWidth: 160,
+                            maxWidth: 192,
                             objectFit: 'contain',
                             display: 'block'
                         }}

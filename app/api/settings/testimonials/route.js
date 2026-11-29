@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { NextResponse } from 'next/server';
+import { invalidateServerCatalogCache } from '@/lib/v2/serverCatalog';
 
 export async function GET(request) {
     try {
@@ -35,6 +36,7 @@ export async function POST(request) {
             .single();
 
         if (error) throw error;
+        invalidateServerCatalogCache();
         return NextResponse.json({ success: true, data });
     } catch (error) {
         console.error('Error creating testimonial:', error);
@@ -54,6 +56,7 @@ export async function PUT(request) {
             .single();
 
         if (error) throw error;
+        invalidateServerCatalogCache();
         return NextResponse.json({ success: true, data });
     } catch (error) {
         console.error('Error updating testimonial:', error);
@@ -72,6 +75,7 @@ export async function DELETE(request) {
             .eq('id', id);
 
         if (error) throw error;
+        invalidateServerCatalogCache();
         return NextResponse.json({ success: true });
     } catch (error) {
         console.error('Error deleting testimonial:', error);

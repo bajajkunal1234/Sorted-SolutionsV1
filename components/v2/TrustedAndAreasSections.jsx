@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import {
     DEFAULT_TRUSTED_REVIEWS,
@@ -11,18 +11,62 @@ import {
 
 export function TrustedInMumbaiSection({ config = null, reviews = null, preview = false }) {
     const trackRef = useRef(null);
+    const pauseUntilRef = useRef(0);
+    const isHoveringRef = useRef(false);
+    const isTouchingRef = useRef(false);
     const cfg = sanitizeTrustedReviews(config || DEFAULT_TRUSTED_REVIEWS);
-
-    if (!preview && cfg.enabled === false) return null;
 
     const list = Array.isArray(reviews) && reviews.length > 0
         ? reviews
         : cfg.reviews;
 
+    const shouldAutoScroll = Boolean(cfg.autoScroll !== false && list && list.length > 1);
+    const renderedList = shouldAutoScroll ? [...list, ...list] : (list || []);
+
+    useEffect(() => {
+        if (!shouldAutoScroll) return;
+        const el = trackRef.current;
+        if (!el) return;
+
+        let rafId = 0;
+        let lastTime = performance.now();
+        let floatPos = el.scrollLeft;
+        const speedLevel = Math.max(1, Math.min(10, Number(cfg.autoScrollSpeed) || 4));
+        const pxPerSec = 10 + (speedLevel * 9); // 19 px/s (slowest) to 100 px/s (fastest)
+
+        const tick = (now) => {
+            const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+            lastTime = now;
+
+            const isPaused = isHoveringRef.current || isTouchingRef.current || now < pauseUntilRef.current;
+            if (!isPaused && el.scrollWidth > el.clientWidth + 4) {
+                // Sync floatPos if user manually scrolled since last frame
+                if (Math.abs(el.scrollLeft - floatPos) > 3) {
+                    floatPos = el.scrollLeft;
+                }
+                floatPos += pxPerSec * dt;
+                const halfWidth = el.scrollWidth / 2;
+                if (halfWidth > 0 && floatPos >= halfWidth) {
+                    floatPos -= halfWidth;
+                }
+                el.scrollLeft = floatPos;
+            } else {
+                floatPos = el.scrollLeft;
+            }
+
+            rafId = requestAnimationFrame(tick);
+        };
+
+        rafId = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(rafId);
+    }, [shouldAutoScroll, cfg.autoScrollSpeed, list?.length]);
+
+    if (!preview && cfg.enabled === false) return null;
     if (!list || list.length === 0) return null;
 
     const scrollByCard = (dir) => {
         if (!trackRef.current) return;
+        pauseUntilRef.current = performance.now() + 3500;
         trackRef.current.scrollBy({ left: dir * 300, behavior: 'smooth' });
     };
 
@@ -39,13 +83,33 @@ export function TrustedInMumbaiSection({ config = null, reviews = null, preview 
                     )}
                 </div>
 
-                <div style={{ position: 'relative' }}>
-                    <div ref={trackRef} className="v2-reviews-track">
-                        {list.map((rev, idx) => {
+                <div
+                    style={{ position: 'relative' }}
+                    onMouseEnter={() => { isHoveringRef.current = true; }}
+                    onMouseLeave={() => { isHoveringRef.current = false; }}
+                >
+                    <div
+                        ref={trackRef}
+                        className={`v2-reviews-track ${shouldAutoScroll ? 'is-auto-scrolling' : ''}`}
+                        onTouchStart={() => { isTouchingRef.current = true; }}
+                        onTouchEnd={() => {
+                            isTouchingRef.current = false;
+                            pauseUntilRef.current = performance.now() + 3000;
+                        }}
+                        onPointerDown={() => {
+                            pauseUntilRef.current = performance.now() + 3000;
+                        }}
+                    >
+                        {renderedList.map((rev, idx) => {
                             const metaLine = [rev.location, rev.dateLabel].filter(Boolean).join(' • ');
                             const isGoogle = /google/i.test(rev.source || 'Google Review');
+                            const isDuplicate = shouldAutoScroll && idx >= list.length;
                             return (
-                                <article key={rev.id || idx} className="v2-review-card">
+                                <article
+                                    key={`${rev.id || idx}-${idx}`}
+                                    className="v2-review-card"
+                                    aria-hidden={isDuplicate ? 'true' : undefined}
+                                >
                                     <div className="v2-review-top">
                                         <div style={{ minWidth: 0 }}>
                                             <strong className="v2-review-name">{rev.customerName}</strong>
