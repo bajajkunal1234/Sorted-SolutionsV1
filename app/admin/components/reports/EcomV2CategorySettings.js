@@ -991,218 +991,294 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                     </ul>
                                 </div>
 
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                                     {(pageConfig.hero?.slides || []).map((slide, idx) => (
                                         <div
                                             key={slide.id || idx}
-                                            className="ecom-v2-hero-slide-row"
+                                            style={{
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: 12,
+                                                padding: 14,
+                                                borderRadius: 12,
+                                                backgroundColor: 'var(--bg-secondary)',
+                                                border: '1px solid var(--border-primary)'
+                                            }}
                                         >
-                                            {/* Sub-row 1: Badge + Thumbnail + MediaType selector */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 auto', minWidth: 0 }}>
-                                                <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-tertiary)', width: 22, flexShrink: 0 }}>
-                                                    #{idx + 1}
+                                            {/* Slide Card Header */}
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                                <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                                                    Slide #{idx + 1}
                                                 </span>
-
-                                                <div style={{ width: 56, height: 40, borderRadius: 6, backgroundColor: '#000', overflow: 'hidden', flexShrink: 0 }}>
-                                                    {slide.mediaType === 'video' ? (
-                                                        <video src={slide.mediaUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                                    ) : (
-                                                        <img src={slide.mediaUrl} alt="Slide" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                                    )}
-                                                </div>
-
-                                                <select
-                                                    value={slide.mediaType || 'image'}
-                                                    onChange={(e) => {
-                                                        const newSlides = [...pageConfig.hero.slides];
-                                                        newSlides[idx].mediaType = e.target.value;
-                                                        setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
-                                                    }}
-                                                    style={{
-                                                        padding: '6px 8px',
-                                                        borderRadius: 6,
-                                                        border: '1px solid var(--border-primary)',
-                                                        backgroundColor: 'var(--bg-elevated)',
-                                                        color: 'var(--text-primary)',
-                                                        fontSize: 11,
-                                                        flexShrink: 0
-                                                    }}
-                                                >
-                                                    <option value="image">Image / GIF (JPG/PNG/WebP/GIF)</option>
-                                                    <option value="video">Video (MP4/WebM)</option>
-                                                </select>
-                                            </div>
-
-                                            {/* Sub-row 2: Mobile URL input + Upload + Delete */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '2 1 240px', minWidth: 0, width: '100%' }}>
-                                                <span title="Mobile Media (3:2)" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, color: '#6338f5', flexShrink: 0 }}>
-                                                    <Smartphone size={12} /> Mob
-                                                </span>
-                                                <input
-                                                    type="text"
-                                                    placeholder="Mobile Media URL (1200×800)"
-                                                    value={slide.mediaUrl || ''}
-                                                    onChange={(e) => {
-                                                        const newSlides = [...pageConfig.hero.slides];
-                                                        newSlides[idx].mediaUrl = e.target.value;
-                                                        setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
-                                                    }}
-                                                    style={{
-                                                        flex: 1,
-                                                        minWidth: 0,
-                                                        padding: '7px 10px',
-                                                        borderRadius: 6,
-                                                        border: '1px solid var(--border-primary)',
-                                                        backgroundColor: 'var(--bg-elevated)',
-                                                        color: 'var(--text-primary)',
-                                                        fontSize: 12
-                                                    }}
-                                                />
-
-                                                <button
-                                                    type="button"
-                                                    disabled={uploading}
-                                                    onClick={() => {
-                                                        setUploadingSlideIdx(idx);
-                                                        slideFileInputRef.current?.click();
-                                                    }}
-                                                    style={{
-                                                        padding: '7px 12px',
-                                                        borderRadius: 6,
-                                                        border: '1px solid var(--border-primary)',
-                                                        backgroundColor: 'var(--bg-elevated)',
-                                                        color: uploading && uploadingSlideIdx === idx ? '#6338f5' : 'var(--text-secondary)',
-                                                        cursor: uploading ? 'not-allowed' : 'pointer',
-                                                        fontSize: 11,
-                                                        fontWeight: 600,
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: 4,
-                                                        flexShrink: 0,
-                                                        opacity: uploading ? 0.7 : 1
-                                                    }}
-                                                >
-                                                    {uploading && uploadingSlideIdx === idx ? (
-                                                        <RefreshCw size={12} className="spin" />
-                                                    ) : (
-                                                        <Upload size={12} />
-                                                    )}
-                                                    {uploading && uploadingSlideIdx === idx ? 'Uploading...' : 'Upload'}
-                                                </button>
-
                                                 <button
                                                     type="button"
                                                     onClick={() => {
                                                         const newSlides = pageConfig.hero.slides.filter((_, i) => i !== idx);
                                                         setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
                                                     }}
-                                                    style={{ padding: '6px', borderRadius: 6, border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', flexShrink: 0 }}
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 5,
+                                                        padding: '5px 10px',
+                                                        borderRadius: 6,
+                                                        border: '1px solid rgba(239,68,68,0.3)',
+                                                        backgroundColor: 'rgba(239,68,68,0.08)',
+                                                        color: '#ef4444',
+                                                        fontSize: 11.5,
+                                                        fontWeight: 600,
+                                                        cursor: 'pointer'
+                                                    }}
                                                     title="Delete slide"
                                                 >
-                                                    <Trash2 size={16} />
+                                                    <Trash2 size={13} /> Delete Slide
                                                 </button>
                                             </div>
 
-                                            {/* Sub-row 3: Desktop Media Override (2:1 / 16:9, No Top Safe Zone) */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', paddingTop: 8, borderTop: '1px dashed var(--border-primary)', flexWrap: 'wrap' }}>
-                                                <span title="Desktop Media (2:1 / 16:9)" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, fontWeight: 700, color: '#0284c7', flexShrink: 0 }}>
-                                                    <Monitor size={12} /> Desk
-                                                </span>
+                                            {/* 1. MOBILE BANNER SECTION */}
+                                            <div style={{
+                                                padding: 12,
+                                                borderRadius: 10,
+                                                backgroundColor: 'var(--bg-elevated)',
+                                                border: '1px solid rgba(99,56,245,0.28)',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: 8
+                                            }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#6338f5' }}>
+                                                        <Smartphone size={14} /> Mobile Hero Media
+                                                    </span>
+                                                    <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                                        1200 × 800 px (3:2) • Keep top ~24% clean for floating header
+                                                    </span>
+                                                </div>
 
-                                                <select
-                                                    value={slide.desktopMediaType || 'image'}
-                                                    onChange={(e) => {
-                                                        const newSlides = [...pageConfig.hero.slides];
-                                                        newSlides[idx].desktopMediaType = e.target.value;
-                                                        setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
-                                                    }}
-                                                    style={{
-                                                        padding: '5px 7px',
-                                                        borderRadius: 6,
-                                                        border: '1px solid var(--border-primary)',
-                                                        backgroundColor: 'var(--bg-elevated)',
-                                                        color: 'var(--text-primary)',
-                                                        fontSize: 11,
-                                                        flexShrink: 0
-                                                    }}
-                                                >
-                                                    <option value="image">Image / GIF</option>
-                                                    <option value="video">Video</option>
-                                                </select>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                    <div style={{ width: 64, height: 42, borderRadius: 6, backgroundColor: '#000', overflow: 'hidden', flexShrink: 0, border: '1px solid var(--border-primary)' }}>
+                                                        {slide.mediaType === 'video' ? (
+                                                            <video src={slide.mediaUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                        ) : (
+                                                            <img src={slide.mediaUrl} alt={`Mobile slide ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                        )}
+                                                    </div>
 
-                                                <input
-                                                    type="text"
-                                                    placeholder="Desktop URL (1600×800 or 1280×720 — optional, defaults to Mobile)"
-                                                    value={slide.desktopMediaUrl || ''}
-                                                    onChange={(e) => {
-                                                        const newSlides = [...pageConfig.hero.slides];
-                                                        newSlides[idx].desktopMediaUrl = e.target.value;
-                                                        setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
-                                                    }}
-                                                    style={{
-                                                        flex: 1,
-                                                        minWidth: 160,
-                                                        padding: '6px 10px',
-                                                        borderRadius: 6,
-                                                        border: '1px solid var(--border-primary)',
-                                                        backgroundColor: 'var(--bg-elevated)',
-                                                        color: 'var(--text-primary)',
-                                                        fontSize: 11.5
-                                                    }}
-                                                />
-
-                                                <button
-                                                    type="button"
-                                                    disabled={uploading}
-                                                    onClick={() => {
-                                                        setUploadingDesktopSlideIdx(idx);
-                                                        desktopSlideFileInputRef.current?.click();
-                                                    }}
-                                                    style={{
-                                                        padding: '6px 10px',
-                                                        borderRadius: 6,
-                                                        border: '1px solid rgba(14,165,233,0.45)',
-                                                        backgroundColor: 'rgba(14,165,233,0.08)',
-                                                        color: '#0284c7',
-                                                        cursor: uploading ? 'not-allowed' : 'pointer',
-                                                        fontSize: 11,
-                                                        fontWeight: 600,
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: 4,
-                                                        flexShrink: 0,
-                                                        opacity: uploading ? 0.7 : 1
-                                                    }}
-                                                >
-                                                    {uploading && uploadingDesktopSlideIdx === idx ? (
-                                                        <RefreshCw size={12} className="spin" />
-                                                    ) : (
-                                                        <Upload size={12} />
-                                                    )}
-                                                    {uploading && uploadingDesktopSlideIdx === idx ? 'Uploading...' : 'Upload Desktop'}
-                                                </button>
-
-                                                {slide.desktopMediaUrl && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
+                                                    <select
+                                                        value={slide.mediaType || 'image'}
+                                                        onChange={(e) => {
                                                             const newSlides = [...pageConfig.hero.slides];
-                                                            newSlides[idx].desktopMediaUrl = '';
+                                                            newSlides[idx].mediaType = e.target.value;
                                                             setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
                                                         }}
                                                         style={{
-                                                            padding: '5px 8px',
+                                                            padding: '7px 10px',
                                                             borderRadius: 6,
                                                             border: '1px solid var(--border-primary)',
-                                                            background: 'transparent',
-                                                            color: 'var(--text-secondary)',
-                                                            fontSize: 11,
-                                                            cursor: 'pointer'
+                                                            backgroundColor: 'var(--bg-secondary)',
+                                                            color: 'var(--text-primary)',
+                                                            fontSize: 12,
+                                                            flexShrink: 0
                                                         }}
                                                     >
-                                                        Clear
+                                                        <option value="image">Image / GIF</option>
+                                                        <option value="video">Video (MP4/WebM)</option>
+                                                    </select>
+
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Mobile Media URL (1200×800 px)"
+                                                        value={slide.mediaUrl || ''}
+                                                        onChange={(e) => {
+                                                            const newSlides = [...pageConfig.hero.slides];
+                                                            newSlides[idx].mediaUrl = e.target.value;
+                                                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                        }}
+                                                        style={{
+                                                            flex: '1 1 200px',
+                                                            minWidth: 0,
+                                                            padding: '7px 10px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid var(--border-primary)',
+                                                            backgroundColor: 'var(--bg-secondary)',
+                                                            color: 'var(--text-primary)',
+                                                            fontSize: 12
+                                                        }}
+                                                    />
+
+                                                    <button
+                                                        type="button"
+                                                        disabled={uploading}
+                                                        onClick={() => {
+                                                            setUploadingSlideIdx(idx);
+                                                            slideFileInputRef.current?.click();
+                                                        }}
+                                                        style={{
+                                                            padding: '7px 13px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid #6338f5',
+                                                            backgroundColor: '#6338f5',
+                                                            color: '#ffffff',
+                                                            cursor: uploading ? 'not-allowed' : 'pointer',
+                                                            fontSize: 11.5,
+                                                            fontWeight: 700,
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 5,
+                                                            flexShrink: 0,
+                                                            opacity: uploading ? 0.7 : 1
+                                                        }}
+                                                    >
+                                                        {uploading && uploadingSlideIdx === idx ? (
+                                                            <RefreshCw size={12} className="spin" />
+                                                        ) : (
+                                                            <Upload size={12} />
+                                                        )}
+                                                        {uploading && uploadingSlideIdx === idx ? 'Uploading...' : 'Upload Mobile'}
                                                     </button>
-                                                )}
+                                                </div>
+                                            </div>
+
+                                            {/* 2. DESKTOP BANNER SECTION */}
+                                            <div style={{
+                                                padding: 12,
+                                                borderRadius: 10,
+                                                backgroundColor: 'var(--bg-elevated)',
+                                                border: '1px solid rgba(14,165,233,0.32)',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: 8
+                                            }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#0284c7' }}>
+                                                        <Monitor size={14} /> Desktop Hero Media (Optional — defaults to Mobile)
+                                                    </span>
+                                                    <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                                        1600 × 800 px (2:1) or 1280 × 720 px • No top padding needed
+                                                    </span>
+                                                </div>
+
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                    <div style={{
+                                                        width: 72,
+                                                        height: 38,
+                                                        borderRadius: 6,
+                                                        backgroundColor: slide.desktopMediaUrl ? '#000' : 'var(--bg-secondary)',
+                                                        overflow: 'hidden',
+                                                        flexShrink: 0,
+                                                        border: '1px solid var(--border-primary)',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        fontSize: 9.5,
+                                                        color: 'var(--text-tertiary)',
+                                                        textAlign: 'center'
+                                                    }}>
+                                                        {slide.desktopMediaUrl ? (
+                                                            (slide.desktopMediaType || 'image') === 'video' ? (
+                                                                <video src={slide.desktopMediaUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                            ) : (
+                                                                <img src={slide.desktopMediaUrl} alt={`Desktop slide ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                            )
+                                                        ) : (
+                                                            <span>Same as Mobile</span>
+                                                        )}
+                                                    </div>
+
+                                                    <select
+                                                        value={slide.desktopMediaType || 'image'}
+                                                        onChange={(e) => {
+                                                            const newSlides = [...pageConfig.hero.slides];
+                                                            newSlides[idx].desktopMediaType = e.target.value;
+                                                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                        }}
+                                                        style={{
+                                                            padding: '7px 10px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid var(--border-primary)',
+                                                            backgroundColor: 'var(--bg-secondary)',
+                                                            color: 'var(--text-primary)',
+                                                            fontSize: 12,
+                                                            flexShrink: 0
+                                                        }}
+                                                    >
+                                                        <option value="image">Image / GIF</option>
+                                                        <option value="video">Video (MP4/WebM)</option>
+                                                    </select>
+
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Desktop Media URL (1600×800 or 1280×720 — leave blank to reuse Mobile)"
+                                                        value={slide.desktopMediaUrl || ''}
+                                                        onChange={(e) => {
+                                                            const newSlides = [...pageConfig.hero.slides];
+                                                            newSlides[idx].desktopMediaUrl = e.target.value;
+                                                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                        }}
+                                                        style={{
+                                                            flex: '1 1 200px',
+                                                            minWidth: 0,
+                                                            padding: '7px 10px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid var(--border-primary)',
+                                                            backgroundColor: 'var(--bg-secondary)',
+                                                            color: 'var(--text-primary)',
+                                                            fontSize: 12
+                                                        }}
+                                                    />
+
+                                                    <button
+                                                        type="button"
+                                                        disabled={uploading}
+                                                        onClick={() => {
+                                                            setUploadingDesktopSlideIdx(idx);
+                                                            desktopSlideFileInputRef.current?.click();
+                                                        }}
+                                                        style={{
+                                                            padding: '7px 13px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid #0284c7',
+                                                            backgroundColor: '#0284c7',
+                                                            color: '#ffffff',
+                                                            cursor: uploading ? 'not-allowed' : 'pointer',
+                                                            fontSize: 11.5,
+                                                            fontWeight: 700,
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 5,
+                                                            flexShrink: 0,
+                                                            opacity: uploading ? 0.7 : 1
+                                                        }}
+                                                    >
+                                                        {uploading && uploadingDesktopSlideIdx === idx ? (
+                                                            <RefreshCw size={12} className="spin" />
+                                                        ) : (
+                                                            <Upload size={12} />
+                                                        )}
+                                                        {uploading && uploadingDesktopSlideIdx === idx ? 'Uploading...' : 'Upload Desktop'}
+                                                    </button>
+
+                                                    {slide.desktopMediaUrl && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const newSlides = [...pageConfig.hero.slides];
+                                                                newSlides[idx].desktopMediaUrl = '';
+                                                                setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
+                                                            }}
+                                                            style={{
+                                                                padding: '7px 10px',
+                                                                borderRadius: 6,
+                                                                border: '1px solid var(--border-primary)',
+                                                                background: 'transparent',
+                                                                color: 'var(--text-secondary)',
+                                                                fontSize: 11.5,
+                                                                cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            Clear
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
                                     ))}
