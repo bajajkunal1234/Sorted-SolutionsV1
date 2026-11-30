@@ -20,7 +20,9 @@ import {
     Layout,
     Layers,
     Video,
-    Sparkles
+    Sparkles,
+    Link2,
+    ExternalLink
 } from 'lucide-react';
 import { V2_CATEGORIES, formatINR } from '@/lib/v2/catalogConfig';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
@@ -29,7 +31,11 @@ import {
     SECTION_THEMES,
     getLayoutsForType,
     getLayoutMeta,
-    sanitizeHomepageSection
+    sanitizeHomepageSection,
+    slugifyHomepageSection,
+    resolveSectionSlug,
+    buildHomepageSectionSitelinkPath,
+    buildHomepageSectionSitelinkUrl
 } from '@/lib/v2/homepageSectionsConfig';
 import HomepageSections from '@/components/v2/HomepageSections';
 import '@/app/v2/v2.css';
@@ -196,6 +202,22 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
     const [serviceCategoryFilter, setServiceCategoryFilter] = useState('all');
     const [previewDevice, setPreviewDevice] = useState('mobile');
     const [uploadingKey, setUploadingKey] = useState(null); // 'banner' | `item-${idx}`
+    const [copiedSectionKey, setCopiedSectionKey] = useState(null);
+
+    const copySectionSitelink = async (url, key) => {
+        try {
+            await navigator.clipboard.writeText(url);
+        } catch {
+            const inp = document.createElement('input');
+            inp.value = url;
+            document.body.appendChild(inp);
+            inp.select();
+            document.execCommand('copy');
+            document.body.removeChild(inp);
+        }
+        setCopiedSectionKey(key);
+        setTimeout(() => setCopiedSectionKey(null), 2000);
+    };
 
     const bannerInputRef = useRef(null);
     const itemInputRef = useRef(null);
@@ -510,7 +532,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                         No Custom Homepage Sections Added Yet
                     </h3>
                     <p style={{ margin: '0 auto 18px', maxWidth: 500, fontSize: 13 }}>
-                        Right now <code>/v2</code> shows the default &quot;Most Booked Packages&quot; grid below the category tiles. Add your first Horizontal Carousel, Vertical Carousel, Banner, or Video section above to build a custom homepage!
+                        Right now the homepage shows the default &quot;Most Booked Packages&quot; grid below the category tiles. Add your first Horizontal Carousel, Vertical Carousel, Banner, or Video section above to build a custom homepage!
                     </p>
                 </div>
             ) : (
@@ -562,6 +584,23 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                     <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                                         {layoutMeta?.name}
                                         {(sec.type === 'horizontal_carousel' || sec.type === 'vertical_carousel') && ` · ${(sec.items || []).length} items`}
+                                    </div>
+                                    <div
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 6, padding: '4px 7px', borderRadius: 6, background: 'var(--bg-elevated)', border: '1px solid var(--border-primary)' }}
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <span style={{ fontSize: 10.5, fontFamily: 'monospace', color: '#818cf8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            {buildHomepageSectionSitelinkPath(sec, idx)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            title="Copy Google Ads Sitelink URL"
+                                            onClick={() => copySectionSitelink(buildHomepageSectionSitelinkUrl(sec, idx), `side-${sec.id || idx}`)}
+                                            style={{ border: 'none', background: 'transparent', color: copiedSectionKey === `side-${sec.id || idx}` ? '#10b981' : 'var(--text-secondary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, padding: 0, flexShrink: 0 }}
+                                        >
+                                            {copiedSectionKey === `side-${sec.id || idx}` ? <Check size={11} /> : <Copy size={11} />}
+                                            <span>{copiedSectionKey === `side-${sec.id || idx}` ? 'Copied' : 'Copy'}</span>
+                                        </button>
                                     </div>
 
                                     <div
@@ -636,7 +675,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                 onChange={(e) => updateCurrentSection({ enabled: e.target.checked })}
                                                 style={{ accentColor: '#10b981' }}
                                             />
-                                            <span>{currentSection.enabled !== false ? 'Visible on /v2' : 'Hidden'}</span>
+                                            <span>{currentSection.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
                                         </label>
                                     </div>
                                 </div>
@@ -749,6 +788,136 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Google Ads Sitelink & Section Slug */}
+                                {(() => {
+                                    const autoSlug = slugifyHomepageSection(currentSection.title) || slugifyHomepageSection(currentSection.id) || `section-${safeIdx + 1}`;
+                                    const sitelinkPath = buildHomepageSectionSitelinkPath(currentSection, safeIdx);
+                                    const sitelinkUrl = buildHomepageSectionSitelinkUrl(currentSection, safeIdx);
+                                    const editorCopyKey = `editor-${currentSection.id || safeIdx}`;
+                                    return (
+                                        <div style={{
+                                            padding: '12px 14px',
+                                            borderRadius: 10,
+                                            border: '1px solid rgba(99, 102, 241, 0.35)',
+                                            background: 'rgba(99, 102, 241, 0.06)',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: 10
+                                        }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                                                    <Link2 size={15} color="#818cf8" />
+                                                    <span>Google Ads Sitelink &amp; Section Slug</span>
+                                                </div>
+                                                <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                                    Auto-scrolls directly to this section on homepage
+                                                </span>
+                                            </div>
+
+                                            <div className="ecom-v2-form-grid-2col">
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                                        Section URL Slug <span style={{ fontWeight: 400 }}>(optional — auto from title)</span>
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={currentSection.slug || ''}
+                                                        onChange={(e) => {
+                                                            const clean = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '');
+                                                            updateCurrentSection({ slug: clean });
+                                                        }}
+                                                        onBlur={(e) => updateCurrentSection({ slug: slugifyHomepageSection(e.target.value) })}
+                                                        placeholder={autoSlug}
+                                                        style={{
+                                                            width: '100%',
+                                                            padding: '8px 10px',
+                                                            borderRadius: 8,
+                                                            border: '1px solid var(--border-primary)',
+                                                            background: 'var(--bg-primary)',
+                                                            color: 'var(--text-primary)',
+                                                            fontSize: 12,
+                                                            fontFamily: 'monospace'
+                                                        }}
+                                                    />
+                                                </div>
+
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                                                        Live Google Ads Sitelink URL
+                                                    </label>
+                                                    <div style={{ display: 'flex', gap: 6, alignItems: 'stretch' }}>
+                                                        <input
+                                                            type="text"
+                                                            readOnly
+                                                            value={sitelinkUrl}
+                                                            onClick={(e) => e.target.select()}
+                                                            style={{
+                                                                flex: 1,
+                                                                minWidth: 0,
+                                                                padding: '8px 10px',
+                                                                borderRadius: 8,
+                                                                border: '1px solid var(--border-primary)',
+                                                                background: 'var(--bg-primary)',
+                                                                color: '#818cf8',
+                                                                fontSize: 12,
+                                                                fontFamily: 'monospace'
+                                                            }}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copySectionSitelink(sitelinkUrl, editorCopyKey)}
+                                                            style={{
+                                                                padding: '7px 11px',
+                                                                borderRadius: 8,
+                                                                border: 'none',
+                                                                background: copiedSectionKey === editorCopyKey ? '#10b981' : '#6338f5',
+                                                                color: '#fff',
+                                                                fontSize: 11.5,
+                                                                fontWeight: 700,
+                                                                cursor: 'pointer',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: 4,
+                                                                whiteSpace: 'nowrap'
+                                                            }}
+                                                        >
+                                                            {copiedSectionKey === editorCopyKey ? <Check size={13} /> : <Copy size={13} />}
+                                                            {copiedSectionKey === editorCopyKey ? 'Copied!' : 'Copy'}
+                                                        </button>
+                                                        <a
+                                                            href={sitelinkPath}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            style={{
+                                                                padding: '7px 10px',
+                                                                borderRadius: 8,
+                                                                border: '1px solid var(--border-primary)',
+                                                                background: 'var(--bg-primary)',
+                                                                color: 'var(--text-secondary)',
+                                                                fontSize: 11.5,
+                                                                fontWeight: 600,
+                                                                textDecoration: 'none',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: 4,
+                                                                whiteSpace: 'nowrap'
+                                                            }}
+                                                            title="Test section sitelink in new tab"
+                                                        >
+                                                            <ExternalLink size={13} />
+                                                            Test
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                                                Remember to click <strong>Save Changes</strong> after setting a custom slug. In Google Ads, put UTMs in <strong>Final URL suffix</strong> (without leading <code>?</code>), not in Tracking template.
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
                                 {/* Layout Picker Grid */}
                                 <div>

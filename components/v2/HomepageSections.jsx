@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useMemo, useRef, createContext, useContext } from 'react';
+import { useState, useMemo, useRef, useEffect, Suspense, createContext, useContext } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
     ArrowRight,
     ChevronLeft,
@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 import { formatINR, normalizeStorefrontHref } from '@/lib/v2/catalogConfig';
-import { SECTION_THEMES } from '@/lib/v2/homepageSectionsConfig';
+import {
+    SECTION_THEMES,
+    resolveSectionSlug,
+    slugifyHomepageSection,
+} from '@/lib/v2/homepageSectionsConfig';
+import { pushDataLayerEvent } from '@/lib/v2/trackClick';
 import WebServiceModal from './WebServiceModal';
 
 const PreviewModeContext = createContext(false);
@@ -1027,6 +1032,73 @@ function VideoBannerSection({ section, isDark }) {
     );
 }
 
+function HomepageSectionDeepLinkHandler({ sections = [] }) {
+    const searchParams = useSearchParams();
+    const lastTrackedRef = useRef('');
+
+    useEffect(() => {
+        if (!sections || sections.length === 0) return;
+
+        const paramSection = searchParams?.get('section') || '';
+        const hashSection = typeof window !== 'undefined'
+            ? window.location.hash.replace(/^#/, '')
+            : '';
+        const rawTarget = (paramSection || hashSection).trim();
+        if (!rawTarget) return;
+
+        const normTarget = slugifyHomepageSection(rawTarget) || rawTarget.toLowerCase();
+        let matchedIdx = -1;
+        let matchedSec = null;
+
+        sections.forEach((sec, idx) => {
+            if (matchedSec) return;
+            const secSlug = resolveSectionSlug(sec, idx);
+            const titleSlug = slugifyHomepageSection(sec.title);
+            const idSlug = slugifyHomepageSection(sec.id);
+            if (
+                secSlug === normTarget ||
+                String(sec.id || '').toLowerCase() === rawTarget.toLowerCase() ||
+                (titleSlug && titleSlug === normTarget) ||
+                (idSlug && idSlug === normTarget)
+            ) {
+                matchedSec = sec;
+                matchedIdx = idx;
+            }
+        });
+
+        if (!matchedSec) return;
+
+        const targetDomId = resolveSectionSlug(matchedSec, matchedIdx);
+        const scrollToSection = () => {
+            const el = document.getElementById(targetDomId);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return true;
+            }
+            return false;
+        };
+
+        const t1 = setTimeout(scrollToSection, 120);
+        const t2 = setTimeout(scrollToSection, 480);
+
+        if (lastTrackedRef.current !== targetDomId) {
+            lastTrackedRef.current = targetDomId;
+            pushDataLayerEvent('view_homepage_section', {
+                section_slug: targetDomId,
+                section_title: matchedSec.title || targetDomId,
+                section_type: matchedSec.type,
+            });
+        }
+
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+        };
+    }, [sections, searchParams]);
+
+    return null;
+}
+
 export default function HomepageSections({ sections = [], services = [], preview = false }) {
     const [activeModalService, setActiveModalService] = useState(null);
 
@@ -1051,7 +1123,13 @@ export default function HomepageSections({ sections = [], services = [], preview
 
     return (
         <PreviewModeContext.Provider value={preview}>
-            {visibleSections.map((section) => {
+            {!preview && (
+                <Suspense fallback={null}>
+                    <HomepageSectionDeepLinkHandler sections={visibleSections} />
+                </Suspense>
+            )}
+            {visibleSections.map((section, idx) => {
+                const sectionSlug = resolveSectionSlug(section, idx);
                 const themeObj = SECTION_THEMES.find(t => t.id === section.theme) || SECTION_THEMES[0];
                 const isDark = themeObj.id === 'dark' || themeObj.id === 'violet';
                 const isFullBleed =
@@ -1070,10 +1148,13 @@ export default function HomepageSections({ sections = [], services = [], preview
                 return (
                     <section
                         key={section.id}
+                        id={preview ? undefined : sectionSlug}
+                        data-section-slug={sectionSlug}
                         className="v2-hs-section"
                         style={{
                             backgroundColor: themeObj.bg,
-                            color: themeObj.text
+                            color: themeObj.text,
+                            scrollMarginTop: 88,
                         }}
                     >
                         {!embedsCopy && (

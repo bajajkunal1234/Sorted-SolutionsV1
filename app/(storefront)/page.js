@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import {
     fetchPublishedWebServices,
     fetchHeroSlidesConfig,
@@ -100,17 +101,19 @@ export default async function HomePage() {
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(LOCAL_BUSINESS_SCHEMA) }}
             />
-            <V2HomeClient
-                services={services}
-                categories={categories}
-                initialLogos={logos}
-                initialHeroSlides={heroSlides}
-                homepageSections={homepageSections}
-                callAssist={callAssist}
-                trustedReviews={trustAndSeo?.trustedReviews || null}
-                liveReviews={trustAndSeo?.liveReviews || null}
-                servingAreas={trustAndSeo?.servingAreas || null}
-            />
+            <Suspense fallback={null}>
+                <V2HomeClient
+                    services={services}
+                    categories={categories}
+                    initialLogos={logos}
+                    initialHeroSlides={heroSlides}
+                    homepageSections={homepageSections}
+                    callAssist={callAssist}
+                    trustedReviews={trustAndSeo?.trustedReviews || null}
+                    liveReviews={trustAndSeo?.liveReviews || null}
+                    servingAreas={trustAndSeo?.servingAreas || null}
+                />
+            </Suspense>
         </>
     );
 }
