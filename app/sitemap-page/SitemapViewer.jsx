@@ -14,9 +14,10 @@ export default function SitemapViewer({ staticLinks, categories, subcategories, 
                 .smap-card.amber:hover  { background:#2d1f00; border-color:#f59e0b; }
                 .smap-card.pink:hover   { background:#2d0a1f; border-color:#ec4899; }
                 .smap-card.sky:hover    { background:#082030; border-color:#0ea5e9; }
-                .smap-card-label { font-size:13px; font-weight:600; color:#e2e8f0; margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                .smap-card-label { font-size:13px; font-weight:600; color:#f1f5f9; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
                 .smap-card-label.sm { font-size:12px; }
-                .smap-card-url { font-size:11px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                .smap-card-url { font-size:11.5px; color:#94a3b8; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                .smap-card:hover .smap-card-url { color:#e2e8f0; }
                 .smap-section { margin-bottom:40px; }
                 .smap-section-header { display:flex; align-items:center; gap:10px; margin-bottom:16px; padding-bottom:12px; border-bottom:2px solid rgba(255,255,255,0.06); }
                 .smap-grid { display:grid; gap:8px; }
@@ -39,7 +40,7 @@ export default function SitemapViewer({ staticLinks, categories, subcategories, 
                         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                             <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '10px 18px', textAlign: 'center' }}>
                                 <div style={{ fontSize: 22, fontWeight: 800, color: '#6366f1' }}>{totalUrls}</div>
-                                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Total Indexed Pages</div>
+                                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Total Indexed Pages</div>
                             </div>
                             <a href="/sitemap.xml" target="_blank" rel="noreferrer" style={{ background: '#6366f1', color: '#fff', borderRadius: 10, padding: '10px 18px', textDecoration: 'none', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
                                 📄 XML Sitemap
