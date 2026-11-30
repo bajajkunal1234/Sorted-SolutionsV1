@@ -33,7 +33,7 @@ export async function GET() {
                 sectionId: `ecom-v2-cat-${cat.slug}`,
                 categorySlug: cat.slug,
                 categoryName: cat.name,
-                url: `/v2/services/${cat.slug}`,
+                url: `/services/${cat.slug}`,
                 cleanUrl: `/${cat.slug}`,
                 icon: cat.icon,
                 accent: cat.accent,

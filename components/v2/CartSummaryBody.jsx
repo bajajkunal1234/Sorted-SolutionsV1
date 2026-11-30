@@ -163,7 +163,7 @@ export default function CartSummaryBody({ onCheckoutClick, compact = false }) {
             </div>
 
             <Link
-                href="/v2/checkout"
+                href="/checkout"
                 onClick={onCheckoutClick}
                 className="v2-primary-btn"
             >

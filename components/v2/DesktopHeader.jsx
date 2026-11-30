@@ -27,7 +27,7 @@ export default function DesktopHeader() {
     return (
         <header className="v2-desktop-header">
             <div className="v2-container v2-header-inner">
-                <Link href="/v2" className="v2-brand-link" aria-label={brandLogos?.altText || "Sorted Solutions"} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <Link href="/" className="v2-brand-link" aria-label={brandLogos?.altText || "Sorted Solutions"} style={{ display: 'inline-flex', alignItems: 'center' }}>
                     <img
                         src={headerLogo}
                         alt={brandLogos?.altText || "Sorted Solutions"}
@@ -60,14 +60,14 @@ export default function DesktopHeader() {
 
                 <nav className="v2-header-actions" aria-label="Main navigation">
                     <Link
-                        href="/v2/services"
-                        className={`v2-nav-link ${pathname?.startsWith('/v2/services') ? 'active' : ''}`}
+                        href="/services"
+                        className={`v2-nav-link ${pathname?.startsWith('/services') ? 'active' : ''}`}
                     >
                         Services
                     </Link>
                     <Link
-                        href="/v2/customer?tab=plans"
-                        className={`v2-nav-link ${pathname === '/v2/customer' ? 'active' : ''}`}
+                        href="/customer?tab=plans"
+                        className={`v2-nav-link ${pathname === '/customer' ? 'active' : ''}`}
                     >
                         AMC & Rentals
                     </Link>
@@ -86,7 +86,7 @@ export default function DesktopHeader() {
                         </span>
                     </button>
 
-                    <Link href="/v2/customer" className="v2-icon-btn" suppressHydrationWarning>
+                    <Link href="/customer" className="v2-icon-btn" suppressHydrationWarning>
                         <User size={16} />
                         <span suppressHydrationWarning>{customerSession?.name?.split(' ')[0] || 'Account'}</span>
                     </Link>

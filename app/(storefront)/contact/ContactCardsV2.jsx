@@ -1,13 +1,7 @@
 'use client';
 
 import { Phone, Mail, MessageSquare, Clock } from 'lucide-react';
-
-function pushGtm(event) {
-    if (typeof window !== 'undefined') {
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({ event });
-    }
-}
+import { trackStorefrontClick } from '@/lib/v2/trackClick';
 
 export default function ContactCardsV2() {
     return (
@@ -16,7 +10,7 @@ export default function ContactCardsV2() {
             <a
                 href="tel:+918928895590"
                 className="v2-contact-item-card"
-                onClick={() => pushGtm('custom_call_click')}
+                onClick={() => trackStorefrontClick('call')}
             >
                 <div className="v2-contact-icon-bubble" style={{ background: '#eff6ff', color: '#2563eb' }}>
                     <Phone size={20} />
@@ -45,7 +39,7 @@ export default function ContactCardsV2() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="v2-contact-item-card"
-                onClick={() => pushGtm('custom_whatsapp_click')}
+                onClick={() => trackStorefrontClick('whatsapp')}
             >
                 <div className="v2-contact-icon-bubble" style={{ background: '#f0fdf4', color: '#16a34a' }}>
                     <MessageSquare size={20} />

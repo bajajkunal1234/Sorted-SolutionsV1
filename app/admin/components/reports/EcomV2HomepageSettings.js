@@ -380,7 +380,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <a
-                        href="/v2"
+                        href="/"
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{
@@ -398,7 +398,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                             whiteSpace: 'nowrap'
                         }}
                     >
-                        <Eye size={14} /> Preview /v2
+                        <Eye size={14} /> Preview Live
                     </a>
 
                     <button
@@ -469,7 +469,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     alignItems: 'center',
                     gap: 8
                 }}>
-                    <CheckCircle2 size={16} /> Homepage settings saved! Changes are live on /v2.
+                    <CheckCircle2 size={16} /> Homepage settings saved! Changes are live on the website.
                 </div>
             )}
 

@@ -1,5 +1,6 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { invalidateServerCatalogCache } from '@/lib/v2/serverCatalog';
+import { normalizeStorefrontHref } from '@/lib/v2/catalogConfig';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export function normalizeHeroSlide(s = {}, idx = 0) {
         desktopMediaType: ['image', 'gif', 'video'].includes(s.desktopMediaType) ? s.desktopMediaType : 'image',
         desktopMediaUrl: String(s.desktopMediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
-        ctaLink: String(s.ctaLink || '/v2/services').trim(),
+        ctaLink: normalizeStorefrontHref(s.ctaLink, '/services'),
         slideClickable: s.slideClickable !== false,
         profilePos: {
             x: clampPercent(s.profilePos?.x, 98),
@@ -41,7 +42,7 @@ export const DEFAULT_HERO_SLIDES = [
         mediaType: 'image',
         mediaUrl: '/images/banners/banner_speed_90_mins.png',
         ctaText: '',
-        ctaLink: '/v2/services/ac-repair',
+        ctaLink: '/services/ac-repair',
         slideClickable: true,
         profilePos: { x: 98, y: 46, visible: true },
         ctaPos: { x: 6, y: 88, visible: true },
@@ -53,7 +54,7 @@ export const DEFAULT_HERO_SLIDES = [
         mediaType: 'image',
         mediaUrl: '/images/banners/banner_30_day_warranty.png',
         ctaText: '',
-        ctaLink: '/v2/services/washing-machine-repair',
+        ctaLink: '/services/washing-machine-repair',
         slideClickable: true,
         profilePos: { x: 98, y: 46, visible: true },
         ctaPos: { x: 6, y: 88, visible: true },
@@ -65,7 +66,7 @@ export const DEFAULT_HERO_SLIDES = [
         mediaType: 'image',
         mediaUrl: '/images/banners/banner_pan_mumbai.png',
         ctaText: '',
-        ctaLink: '/v2/services/water-purifier-repair',
+        ctaLink: '/services/water-purifier-repair',
         slideClickable: true,
         profilePos: { x: 98, y: 46, visible: true },
         ctaPos: { x: 6, y: 88, visible: true },

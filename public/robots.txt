@@ -12,7 +12,9 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /technician
 Disallow: /technician/
-Disallow: /customer/dashboard
+Disallow: /customer
+Disallow: /customer/
+Disallow: /checkout
 Disallow: /tech
 
 # Google Search & Google Ads Crawlers
@@ -23,7 +25,9 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /technician
 Disallow: /technician/
-Disallow: /customer/dashboard
+Disallow: /customer
+Disallow: /customer/
+Disallow: /checkout
 Disallow: /tech
 
 User-agent: AdsBot-Google
@@ -33,7 +37,9 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /technician
 Disallow: /technician/
-Disallow: /customer/dashboard
+Disallow: /customer
+Disallow: /customer/
+Disallow: /checkout
 Disallow: /tech
 
 User-agent: AdsBot-Google-Mobile
@@ -43,7 +49,9 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /technician
 Disallow: /technician/
-Disallow: /customer/dashboard
+Disallow: /customer
+Disallow: /customer/
+Disallow: /checkout
 Disallow: /tech
 
 User-agent: Mediapartners-Google
@@ -53,28 +61,34 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /technician
 Disallow: /technician/
-Disallow: /customer/dashboard
+Disallow: /customer
+Disallow: /customer/
+Disallow: /checkout
 Disallow: /tech
 
 # All Other Web Crawlers
 User-agent: *
 Allow: /
 
-# Block admin panel, private APIs, and portals from all crawlers
+# Block admin panel, private APIs, checkout, and portals from all crawlers
 Disallow: /admin
 Disallow: /admin/
 Disallow: /api/
 Disallow: /technician
 Disallow: /technician/
-Disallow: /customer/dashboard
+Disallow: /customer
+Disallow: /customer/
+Disallow: /checkout
 Disallow: /tech
 
 # Explicitly allow indexing of public customer service & location pages
+Allow: /services
 Allow: /services/
 Allow: /location/
 Allow: /booking
 Allow: /contact
 Allow: /privacy
 Allow: /terms
+Allow: /accessibility
 
 Sitemap: https://sortedsolutions.in/sitemap.xml

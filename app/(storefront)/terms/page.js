@@ -1,21 +1,21 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ShieldAlert, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText } from 'lucide-react';
 
 export const metadata = {
     title: 'Terms, Cancellations & Warranty | Sorted Solutions Mumbai',
     description: 'Read the Terms, Cancellations & Warranty conditions for using Sorted Solutions doorstep appliance repair services in Mumbai.',
-    alternates: { canonical: '/v2/terms' },
+    alternates: { canonical: '/terms' },
 };
 
 const EFFECTIVE_DATE = 'March 1, 2025';
 
-export default function V2TermsPage() {
+export default function TermsPage() {
     return (
         <div className="v2-policy-wrap">
             <div className="v2-policy-container">
                 {/* Mobile Top Navigation */}
                 <div className="v2-policy-mobile-nav">
-                    <Link href="/v2" className="v2-policy-back-btn" aria-label="Back to home">
+                    <Link href="/" className="v2-policy-back-btn" aria-label="Back to home">
                         <ArrowLeft size={18} />
                     </Link>
                     <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)' }}>Terms &amp; Warranty</span>
@@ -24,7 +24,7 @@ export default function V2TermsPage() {
 
                 {/* Desktop Breadcrumbs */}
                 <nav className="v2-policy-breadcrumbs" aria-label="Breadcrumb">
-                    <Link href="/v2">Home</Link>
+                    <Link href="/">Home</Link>
                     <span>/</span>
                     <span className="current">Terms, Cancellations &amp; Warranty</span>
                 </nav>
@@ -79,7 +79,7 @@ export default function V2TermsPage() {
                     <div className="v2-policy-card-body">
                         <ul>
                             <li>Bookings can be scheduled via our website, customer app portal, or phone/WhatsApp support.</li>
-                            <li>A visiting/diagnosing inspection fee of <strong>₹199</strong> is charged at the time of the technician's visit, regardless of whether a repair is carried out.</li>
+                            <li>A visiting/diagnosing inspection fee of <strong>₹199</strong> is charged at the time of the technician&apos;s visit, regardless of whether a repair is carried out.</li>
                             <li>The visiting fee is non-refundable once the technician has arrived at your premises.</li>
                             <li>We aim to provide same-day or next-day service, subject to technician availability in your neighborhood.</li>
                         </ul>
@@ -106,8 +106,8 @@ export default function V2TermsPage() {
                         <ul>
                             <li>All repair services carried out by Sorted Solutions come with a standard <strong>30-day service warranty</strong> on labor.</li>
                             <li>This warranty covers the specific fault repaired and does not extend to new, unrelated issues or pre-existing damage.</li>
-                            <li>The warranty is immediately void if the appliance is opened, modified, or repaired by any third party after our technician's visit.</li>
-                            <li>Spare parts carry independent, itemized warranties based on the manufacturer's terms or the specific part replaced, which will be detailed on your final invoice.</li>
+                            <li>The warranty is immediately void if the appliance is opened, modified, or repaired by any third party after our technician&apos;s visit.</li>
+                            <li>Spare parts carry independent, itemized warranties based on the manufacturer&apos;s terms or the specific part replaced, which will be detailed on your final invoice.</li>
                         </ul>
                     </div>
                 </div>
@@ -131,7 +131,7 @@ export default function V2TermsPage() {
                         <ul>
                             <li>Please ensure the appliance is safely accessible and provide a clear, hazard-free working area for the technician.</li>
                             <li>Provide accurate information regarding the appliance brand, model, and symptoms when scheduling.</li>
-                            <li>Do not attempt DIY disassembly or repairs on the appliance prior to the technician's arrival.</li>
+                            <li>Do not attempt DIY disassembly or repairs on the appliance prior to the technician&apos;s arrival.</li>
                         </ul>
                     </div>
                 </div>
@@ -151,7 +151,7 @@ export default function V2TermsPage() {
                     <h2 className="v2-policy-card-title">9. Privacy &amp; Data Protection</h2>
                     <div className="v2-policy-card-body">
                         <p>
-                            Your personal information (name, phone number, address) is utilized exclusively to fulfill service bookings and technician dispatch, and is never sold to third parties. Please review our <Link href="/v2/privacy">Privacy Policy</Link> for complete details.
+                            Your personal information (name, phone number, address) is utilized exclusively to fulfill service bookings and technician dispatch, and is never sold to third parties. Please review our <Link href="/privacy">Privacy Policy</Link> for complete details.
                         </p>
                     </div>
                 </div>
@@ -188,7 +188,7 @@ export default function V2TermsPage() {
                     <p>
                         Experience transparent pricing, genuine spare parts, and verified Mumbai appliance repair technicians.
                     </p>
-                    <Link href="/v2/services" className="v2-policy-cta-btn">
+                    <Link href="/services" className="v2-policy-cta-btn">
                         <span>View Services &amp; Rates</span>
                         <ArrowRight size={16} />
                     </Link>

@@ -25,7 +25,16 @@ const LOCATIONS = [
 
 import { unstable_noStore as noStore } from 'next/cache';
 import { getFullPageData, resolveFaqs } from '@/lib/data/pageSettings';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
+
+const KNOWN_SERVICE_SLUGS = new Set([
+    'ac-repair',
+    'washing-machine-repair',
+    'refrigerator-repair',
+    'oven-repair',
+    'water-purifier-repair',
+    'hob-repair',
+]);
 
 export default async function SubLocationPage({ params }) {
     noStore(); // Opt out of caching to ensure real-time Admin updates
@@ -43,7 +52,10 @@ export default async function SubLocationPage({ params }) {
     let pageFound = false
 
     try {
-        const apiData = await getFullPageData(pageId);
+        let apiData = await getFullPageData(pageId);
+        if ((!apiData.success || !apiData.data) && loc === 'andheri' && service === 'water-purifier-repair') {
+            apiData = await getFullPageData('sloc-andheri-water-purifier-repairs');
+        }
         if (apiData.success && apiData.data) {
             pageFound = true
             const d = apiData.data;
@@ -95,8 +107,11 @@ export default async function SubLocationPage({ params }) {
         console.error('[SublocPage] Error natively fetching settings:', error.message);
     }
 
-    // 404 if no page_settings row — must be OUTSIDE try-catch so notFound() isn't swallowed
+    // If no custom sublocation page exists, redirect permanently to the live category page if known, else 404
     if (!pageFound) {
+        if (KNOWN_SERVICE_SLUGS.has(service)) {
+            permanentRedirect(`/services/${service}`);
+        }
         notFound();
     }
 

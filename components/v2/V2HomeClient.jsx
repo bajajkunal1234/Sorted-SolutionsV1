@@ -52,7 +52,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                         <div className="v2-section-head">
                             <h2>Appliance Services</h2>
                             <Link
-                                href="/v2/services"
+                                href="/services"
                                 style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
                             >
                                 Explore all →
@@ -63,7 +63,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                             {activeCategories.map(cat => (
                                 <Link
                                     key={cat.slug}
-                                    href={`/v2/services/${cat.slug}`}
+                                    href={`/services/${cat.slug}`}
                                     prefetch={true}
                                     className="v2-cat-tile"
                                     style={{
@@ -100,14 +100,14 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                             ))}
 
                             {/* 2 Utility Tiles to complete balanced 4x2 grid */}
-                            <Link href="/v2/customer?tab=plans" className="v2-cat-tile">
+                            <Link href="/customer?tab=plans" className="v2-cat-tile">
                                 <div className="v2-cat-icon-box" style={{ background: '#f5f3ff' }}>
                                     <ShieldCheck size={32} color="#6338f5" />
                                 </div>
                                 <span className="v2-cat-label">AMC & Care Plans</span>
                             </Link>
 
-                            <Link href="/v2/customer" className="v2-cat-tile">
+                            <Link href="/customer" className="v2-cat-tile">
                                 <div className="v2-cat-icon-box" style={{ background: '#f8fafc' }}>
                                     <FileText size={32} color="#0f172a" />
                                 </div>
@@ -134,7 +134,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                         <div className="v2-section-head">
                             <h2>Most Booked Packages</h2>
                             <Link
-                                href="/v2/services"
+                                href="/services"
                                 style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
                             >
                                 View catalog
@@ -192,7 +192,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                                     {V2_CATEGORIES.map(cat => (
                                         <Link
                                             key={cat.slug}
-                                            href={`/v2/services/${cat.slug}`}
+                                            href={`/services/${cat.slug}`}
                                             className="v2-cat-pill"
                                         >
                                             <Wrench size={13} />

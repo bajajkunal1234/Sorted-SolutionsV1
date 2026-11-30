@@ -59,11 +59,11 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
     const handleSubmit = (e) => {
         e.preventDefault();
         if (results[0]) {
-            handleSelect(`/v2/services/${results[0].categorySlug}`);
+            handleSelect(`/services/${results[0].categorySlug}`);
         } else if (matchingCats[0]) {
-            handleSelect(`/v2/services/${matchingCats[0].slug}`);
+            handleSelect(`/services/${matchingCats[0].slug}`);
         } else if (query.trim()) {
-            handleSelect(`/v2/services/ac-repair?q=${encodeURIComponent(query.trim())}`);
+            handleSelect(`/services/ac-repair?q=${encodeURIComponent(query.trim())}`);
         }
     };
 
@@ -96,7 +96,7 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
                             key={cat.slug}
                             type="button"
                             className="v2-search-result-btn"
-                            onClick={() => handleSelect(`/v2/services/${cat.slug}`)}
+                            onClick={() => handleSelect(`/services/${cat.slug}`)}
                         >
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                 <img
@@ -117,7 +117,7 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
                             key={svc.id}
                             type="button"
                             className="v2-search-result-btn"
-                            onClick={() => handleSelect(`/v2/services/${svc.categorySlug}?highlight=${svc.id}`)}
+                            onClick={() => handleSelect(`/services/${svc.categorySlug}?highlight=${svc.id}`)}
                         >
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                                 <Wrench size={16} color="#6338f5" style={{ flexShrink: 0 }} />

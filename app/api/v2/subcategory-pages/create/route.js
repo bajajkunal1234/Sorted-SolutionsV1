@@ -62,7 +62,7 @@ export async function POST(request) {
             success: true,
             message: `Subcategory page "${subcategoryName}" created successfully!`,
             sectionId,
-            pageUrl: `/v2/services/${categorySlug}/${subcategorySlug}`,
+            pageUrl: `/services/${categorySlug}/${subcategorySlug}`,
             categorySlug,
             subcategorySlug,
             data: payload

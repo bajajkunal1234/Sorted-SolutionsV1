@@ -13,7 +13,7 @@ import {
     Sparkles
 } from 'lucide-react';
 import { useV2Cart } from './CartContext';
-import { formatINR } from '@/lib/v2/catalogConfig';
+import { formatINR, normalizeStorefrontHref } from '@/lib/v2/catalogConfig';
 import { SECTION_THEMES } from '@/lib/v2/homepageSectionsConfig';
 import WebServiceModal from './WebServiceModal';
 
@@ -145,7 +145,7 @@ function SectionHeader({ section, isDark }) {
 
             {section.ctaText && (
                 <Link
-                    href={section.ctaLink || '/v2/services'}
+                    href={normalizeStorefrontHref(section.ctaLink, '/services')}
                     className={`v2-hs-cta-btn ${isDark ? 'dark' : ''}`}
                 >
                     <span>{section.ctaText}</span>
@@ -170,7 +170,7 @@ function resolveItems(section, servicesById) {
             mediaType: item.mediaUrl ? (item.mediaType || 'image') : 'image',
             priceText: svc ? formatINR(svc.price) : '',
             mrpText: svc && svc.mrp > svc.price ? formatINR(svc.mrp) : '',
-            href: item.linkUrl || (svc ? `/v2/services/${svc.categorySlug}?highlight=${svc.id}` : '')
+            href: item.linkUrl ? normalizeStorefrontHref(item.linkUrl, '') : (svc ? `/services/${svc.categorySlug}?highlight=${svc.id}` : '')
         };
     }).filter(i => i.mediaUrl || i.service || i.title);
 }
@@ -834,7 +834,7 @@ function MediaBannerSection({ section, isDark }) {
     if (!section.mediaUrl && !section.title) return null;
 
     const handleClick = () => {
-        if (section.ctaLink) router.push(section.ctaLink);
+        if (section.ctaLink) router.push(normalizeStorefrontHref(section.ctaLink, '/services'));
     };
 
     if (layout === 'full_bleed') {
@@ -868,7 +868,7 @@ function MediaBannerSection({ section, isDark }) {
                     {section.title && <h3>{section.title}</h3>}
                     {section.description && <p>{section.description}</p>}
                     {section.ctaText && (
-                        <Link href={section.ctaLink || '/v2/services'} className="v2-hs-solid-cta">
+                        <Link href={normalizeStorefrontHref(section.ctaLink, '/services')} className="v2-hs-solid-cta">
                             <span>{section.ctaText}</span>
                             <ArrowRight size={14} />
                         </Link>
@@ -893,7 +893,7 @@ function MediaBannerSection({ section, isDark }) {
                     {section.description && <p>{section.description}</p>}
                     {section.ctaText && (
                         <Link
-                            href={section.ctaLink || '/v2/services'}
+                            href={normalizeStorefrontHref(section.ctaLink, '/services')}
                             className="v2-hs-glass-cta"
                             onClick={(e) => e.stopPropagation()}
                         >
@@ -953,7 +953,7 @@ function VideoBannerSection({ section, isDark }) {
                                 {section.description && <span style={{ color: 'rgba(255,255,255,0.82)', fontSize: 12.5 }}>{section.description}</span>}
                             </div>
                             {section.ctaText && (
-                                <Link href={section.ctaLink || '/v2/services'} className="v2-hs-glass-cta">
+                                <Link href={normalizeStorefrontHref(section.ctaLink, '/services')} className="v2-hs-glass-cta">
                                     <span>{section.ctaText}</span>
                                     <ArrowRight size={14} />
                                 </Link>
@@ -982,7 +982,7 @@ function VideoBannerSection({ section, isDark }) {
                         {section.title && <h3>{section.title}</h3>}
                         {section.description && <p>{section.description}</p>}
                         {section.ctaText && (
-                            <Link href={section.ctaLink || '/v2/services'} className="v2-hs-solid-cta">
+                            <Link href={normalizeStorefrontHref(section.ctaLink, '/services')} className="v2-hs-solid-cta">
                                 <span>{section.ctaText}</span>
                                 <ArrowRight size={14} />
                             </Link>
@@ -1006,7 +1006,7 @@ function VideoBannerSection({ section, isDark }) {
                     {section.title && <h3>{section.title}</h3>}
                     {section.description && <p>{section.description}</p>}
                     {section.ctaText && (
-                        <Link href={section.ctaLink || '/v2/services'} className="v2-hs-solid-cta">
+                        <Link href={normalizeStorefrontHref(section.ctaLink, '/services')} className="v2-hs-solid-cta">
                             <span>{section.ctaText}</span>
                             <ArrowRight size={14} />
                         </Link>

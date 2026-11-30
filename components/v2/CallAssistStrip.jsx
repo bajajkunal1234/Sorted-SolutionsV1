@@ -2,13 +2,7 @@
 
 import { Phone } from 'lucide-react';
 import { DEFAULT_CALL_ASSIST, sanitizeCallAssist } from '@/lib/v2/homepageSectionsConfig';
-
-function pushGtm(event) {
-    if (typeof window !== 'undefined') {
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({ event });
-    }
-}
+import { trackStorefrontClick } from '@/lib/v2/trackClick';
 
 function WhatsAppGlyph() {
     return (
@@ -51,7 +45,7 @@ export default function CallAssistStrip({ config = null, preview = false }) {
                                     e.preventDefault();
                                     return;
                                 }
-                                pushGtm('custom_call_click');
+                                trackStorefrontClick('call');
                             }}
                             className={`v2-call-assist-btn ${shakeClass}`}
                         >
@@ -70,7 +64,7 @@ export default function CallAssistStrip({ config = null, preview = false }) {
                                         e.preventDefault();
                                         return;
                                     }
-                                    pushGtm('custom_whatsapp_click');
+                                    trackStorefrontClick('whatsapp');
                                 }}
                                 className="v2-whatsapp-assist-btn"
                             >

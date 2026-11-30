@@ -4,16 +4,17 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, MapPin, ChevronDown, Phone } from 'lucide-react';
 import { useV2Cart } from './CartContext';
+import { trackStorefrontClick } from '@/lib/v2/trackClick';
 
 /**
- * Common top floating header row shared across /v2 homepage and service/category pages:
+ * Common top floating header row shared across homepage and service/category pages:
  * [Optional Back Arrow] + [Floating Brand Logo] | [Locality Selector] ... [Call Button]
  */
 export default function HeroTopHeaderBar({
     initialLogos = null,
     phoneNumber = null,
     showBackButton = false,
-    backHref = '/v2',
+    backHref = '/',
     backTitle = 'Back to Home'
 }) {
     const router = useRouter();
@@ -50,7 +51,7 @@ export default function HeroTopHeaderBar({
                 )}
 
                 <Link
-                    href="/v2"
+                    href="/"
                     prefetch={true}
                     aria-label={effectiveLogos?.altText || 'Sorted Solutions'}
                     className="v2-hero-floating-logo"
@@ -93,12 +94,7 @@ export default function HeroTopHeaderBar({
                 href={`tel:${cleanCallTel}`}
                 aria-label="Call Sorted Solutions"
                 className="v2-hero-header-call-btn"
-                onClick={() => {
-                    if (typeof window !== 'undefined') {
-                        window.dataLayer = window.dataLayer || [];
-                        window.dataLayer.push({ event: 'custom_call_click' });
-                    }
-                }}
+                onClick={() => trackStorefrontClick('call')}
             >
                 <Phone size={13} fill="currentColor" strokeWidth={2.2} />
                 <span>Call</span>

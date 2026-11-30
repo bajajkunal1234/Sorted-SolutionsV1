@@ -13,8 +13,9 @@ const PHONE  = '+918928895590'
 const WA_MSG = encodeURIComponent('Hi! I want to book a repair service. Can you help me?')
 const WA_URL = `https://wa.me/${PHONE.replace('+', '')}?text=${WA_MSG}`
 
-// Routes (prefix-matched) where the buttons should NOT appear
-const HIDDEN_PREFIXES = ['/admin', '/technician', '/customer', '/login', '/sitemap-page', '/newera', '/v2']
+// Routes where the legacy floating FABs should NOT appear
+// (Storefront V2 pages have their own bottom dock, cart bar, and call/WA strip)
+const HIDDEN_PREFIXES = ['/admin', '/technician', '/customer', '/login', '/sitemap-page', '/newera', '/print', '/v2', '/services', '/checkout', '/contact', '/about', '/terms', '/privacy', '/accessibility']
 
 /* ── Inline SVGs ─────────────────────────────────────────────────────────── */
 
@@ -51,8 +52,8 @@ export default function FloatingCTA() {
         setMounted(true)
     }, [])
 
-    // Don't render on any internal/app route
-    if (HIDDEN_PREFIXES.some(prefix => pathname?.startsWith(prefix))) return null
+    // Don't render on internal/app routes or V2 storefront homepage
+    if (pathname === '/' || HIDDEN_PREFIXES.some(prefix => pathname?.startsWith(prefix))) return null
 
     // Prevent hydration mismatch by only rendering after mount
     if (!mounted) return null;

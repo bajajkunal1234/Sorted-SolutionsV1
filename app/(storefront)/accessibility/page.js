@@ -1,19 +1,19 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Eye, Mail, Phone, MessageSquare, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, Mail, Phone } from 'lucide-react';
 
 export const metadata = {
     title: 'Accessibility Statement | Sorted Solutions Mumbai',
     description: 'Sorted Solutions commitment to digital accessibility for all users of our doorstep appliance repair booking platform in Mumbai.',
-    alternates: { canonical: '/v2/accessibility' },
+    alternates: { canonical: '/accessibility' },
 };
 
-export default function V2AccessibilityPage() {
+export default function AccessibilityPage() {
     return (
         <div className="v2-policy-wrap">
             <div className="v2-policy-container">
                 {/* Mobile Top Navigation */}
                 <div className="v2-policy-mobile-nav">
-                    <Link href="/v2" className="v2-policy-back-btn" aria-label="Back to home">
+                    <Link href="/" className="v2-policy-back-btn" aria-label="Back to home">
                         <ArrowLeft size={18} />
                     </Link>
                     <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)' }}>Accessibility</span>
@@ -22,7 +22,7 @@ export default function V2AccessibilityPage() {
 
                 {/* Desktop Breadcrumbs */}
                 <nav className="v2-policy-breadcrumbs" aria-label="Breadcrumb">
-                    <Link href="/v2">Home</Link>
+                    <Link href="/">Home</Link>
                     <span>/</span>
                     <span className="current">Accessibility Statement</span>
                 </nav>
@@ -145,7 +145,7 @@ export default function V2AccessibilityPage() {
                     <p>
                         Convenient doorstep repair across Mumbai for ACs, Fridges, Washing Machines, and more.
                     </p>
-                    <Link href="/v2/services" className="v2-policy-cta-btn">
+                    <Link href="/services" className="v2-policy-cta-btn">
                         <span>Browse Catalog</span>
                         <ArrowRight size={16} />
                     </Link>

@@ -262,7 +262,7 @@ export default function SubcategoryStorefront({
                         <div className="v2-cat-floating-top">
                             <HeroTopHeaderBar
                                 showBackButton={true}
-                                backHref="/v2"
+                                backHref="/"
                                 backTitle="Back to Services"
                             />
                         </div>
@@ -1123,7 +1123,7 @@ export default function SubcategoryStorefront({
                     </div>
 
                     <Link
-                        href="/v2/checkout"
+                        href="/checkout"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',

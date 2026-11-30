@@ -30,14 +30,14 @@ import {
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
 
 const LINK_SUGGESTIONS = [
-    { label: 'All Services', url: '/v2/services' },
-    { label: 'AC Repair & Foam Jet', url: '/v2/services/ac-repair' },
-    { label: 'Washing Machine Repair', url: '/v2/services/washing-machine-repair' },
-    { label: 'Refrigerator Service', url: '/v2/services/refrigerator-repair' },
-    { label: 'Oven & Microwave Repair', url: '/v2/services/oven-repair' },
-    { label: 'Water Purifier RO Service', url: '/v2/services/water-purifier-repair' },
-    { label: 'Hob & Chimney Service', url: '/v2/services/hob-repair' },
-    { label: 'AMC & Care Plans', url: '/v2/customer?tab=plans' }
+    { label: 'All Services', url: '/services' },
+    { label: 'AC Repair & Foam Jet', url: '/services/ac-repair' },
+    { label: 'Washing Machine Repair', url: '/services/washing-machine-repair' },
+    { label: 'Refrigerator Service', url: '/services/refrigerator-repair' },
+    { label: 'Oven & Microwave Repair', url: '/services/oven-repair' },
+    { label: 'Water Purifier RO Service', url: '/services/water-purifier-repair' },
+    { label: 'Hob & Chimney Service', url: '/services/hob-repair' },
+    { label: 'AMC & Care Plans', url: '/customer?tab=plans' }
 ];
 
 const PROFILE_PRESETS = [
@@ -66,7 +66,7 @@ function normalizeSlide(s = {}, idx = 0) {
         desktopMediaType: ['image', 'gif', 'video'].includes(s.desktopMediaType) ? s.desktopMediaType : 'image',
         desktopMediaUrl: String(s.desktopMediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
-        ctaLink: String(s.ctaLink || '/v2/services').trim(),
+        ctaLink: String(s.ctaLink || '/services').trim(),
         slideClickable: s.slideClickable !== false,
         profilePos: {
             x: clampPercent(s.profilePos?.x, 98),
@@ -230,7 +230,7 @@ export default function EcomV2HeroSettings({ onBack }) {
             mediaType: 'image',
             mediaUrl: '/images/banners/banner_speed_90_mins.png',
             ctaText: '',
-            ctaLink: '/v2/services',
+            ctaLink: '/services',
             slideClickable: true,
             profilePos: { x: 98, y: 46, visible: true },
             ctaPos: { x: 6, y: 88, visible: true },
@@ -447,7 +447,7 @@ export default function EcomV2HeroSettings({ onBack }) {
 
                 <div className="ecom-v2-header-actions">
                     <a
-                        href="/v2"
+                        href="/"
                         target="_blank"
                         rel="noreferrer"
                         style={{
@@ -1132,7 +1132,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                                     type="text"
                                     value={currentSlide.ctaLink || ''}
                                     onChange={(e) => updateCurrentSlide('ctaLink', e.target.value)}
-                                    placeholder="/v2/services/ac-repair"
+                                    placeholder="/services/ac-repair"
                                     style={{
                                         flex: 1,
                                         padding: '8px 12px',
@@ -1191,7 +1191,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                         </label>
                         <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                             {currentSlide.slideClickable !== false
-                                ? `Tapping anywhere on slide opens ${currentSlide.ctaLink || '/v2/services'}`
+                                ? `Tapping anywhere on slide opens ${currentSlide.ctaLink || '/services'}`
                                 : 'Only the CTA button is clickable'}
                         </span>
                     </div>

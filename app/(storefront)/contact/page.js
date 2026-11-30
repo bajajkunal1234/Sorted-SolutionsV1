@@ -5,16 +5,16 @@ import ContactCardsV2 from './ContactCardsV2';
 export const metadata = {
     title: 'About Us / Contact Us | Sorted Solutions Mumbai',
     description: 'Learn about Sorted Solutions (A unit of Perfect Trading Company) and get in touch with our team for doorstep appliance repair across Mumbai.',
-    alternates: { canonical: '/v2/contact' },
+    alternates: { canonical: '/contact' },
 };
 
-export default function V2ContactPage() {
+export default function ContactPage() {
     return (
         <div className="v2-policy-wrap">
             <div className="v2-policy-container">
                 {/* Mobile Top Navigation */}
                 <div className="v2-policy-mobile-nav">
-                    <Link href="/v2" className="v2-policy-back-btn" aria-label="Back to home">
+                    <Link href="/" className="v2-policy-back-btn" aria-label="Back to home">
                         <ArrowLeft size={18} />
                     </Link>
                     <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)' }}>About Us / Contact</span>
@@ -23,7 +23,7 @@ export default function V2ContactPage() {
 
                 {/* Desktop Breadcrumbs */}
                 <nav className="v2-policy-breadcrumbs" aria-label="Breadcrumb">
-                    <Link href="/v2">Home</Link>
+                    <Link href="/">Home</Link>
                     <span>/</span>
                     <span className="current">About Us / Contact Us</span>
                 </nav>
@@ -162,7 +162,7 @@ export default function V2ContactPage() {
                     <p>
                         Book certified doorstep repair for ACs, Refrigerators, Washing Machines, Microwaves, and Water Purifiers with upfront GST pricing and a 30-day warranty.
                     </p>
-                    <Link href="/v2/services" className="v2-policy-cta-btn">
+                    <Link href="/services" className="v2-policy-cta-btn">
                         <span>Explore All Services</span>
                         <ArrowRight size={16} />
                     </Link>

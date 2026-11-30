@@ -244,7 +244,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
 
                 <div style={{ display: 'flex', gap: 8 }}>
                     <Link
-                        href="/v2/services"
+                        href="/services"
                         style={{
                             background: '#fff',
                             color: '#1d1042',
@@ -330,7 +330,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                                     <p style={{ margin: '0 0 16px', fontSize: 13.5, color: '#64748b' }}>
                                         Add an appliance service from the storefront to track technician dispatch live.
                                     </p>
-                                    <Link href="/v2/services" className="v2-primary-btn" style={{ width: 'auto', padding: '0 20px' }}>
+                                    <Link href="/services" className="v2-primary-btn" style={{ width: 'auto', padding: '0 20px' }}>
                                         Explore Services
                                     </Link>
                                 </div>
@@ -456,7 +456,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                                     <p style={{ margin: '0 0 16px', fontSize: 13.5, color: '#64748b' }}>
                                         Annual Maintenance Contracts protect your AC & Water Purifier with scheduled preventive visits.
                                     </p>
-                                    <Link href="/v2/services/ac-repair" className="v2-primary-btn" style={{ width: 'auto', padding: '0 20px' }}>
+                                    <Link href="/services/ac-repair" className="v2-primary-btn" style={{ width: 'auto', padding: '0 20px' }}>
                                         Explore AC Services & AMC
                                     </Link>
                                 </div>

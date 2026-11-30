@@ -6,6 +6,7 @@ import { fetchProcessTemplatesConfig } from '@/lib/v2/processTemplatesServer';
 import { resolveProcessForCategory } from '@/lib/v2/processTemplates';
 import { createServerSupabase } from '@/lib/supabase-server';
 import CategoryStorefront from '@/components/v2/CategoryStorefront';
+import ServiceSchema from '@/components/services/ServiceSchema';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,20 @@ export async function generateMetadata({ params }) {
     }
     return {
         title: `${category.name} Service & Repair in Mumbai | Sorted Solutions`,
-        description: category.tagline || `Expert ${category.name} repair and servicing across Mumbai. Upfront pricing, genuine spares & 30-day warranty.`
+        description:
+            category.tagline ||
+            `Expert ${category.name} repair and servicing across Mumbai. Upfront pricing, genuine spares & 30-day warranty.`,
+        keywords: `${category.name} repair Mumbai, ${category.shortLabel} Mumbai, ${slug.replace(/-/g, ' ')} near me`,
+        alternates: {
+            canonical: `/services/${category.slug}`,
+        },
+        openGraph: {
+            title: `${category.name} Service & Repair in Mumbai | Sorted Solutions`,
+            description:
+                category.tagline ||
+                `Expert ${category.name} repair and servicing across Mumbai. Upfront pricing, genuine spares & 30-day warranty.`,
+            url: `/services/${category.slug}`,
+        },
     };
 }
 
@@ -35,19 +49,18 @@ async function fetchCategorySectionRow(supabase, slug) {
     }
 }
 
-export default async function V2CategoryPage({ params, searchParams }) {
+export default async function CategoryPage({ params, searchParams }) {
     const slug = params.category || params.slug;
     const supabase = createServerSupabase();
 
-    // ── Ultra-Fast Single Parallel Fetch ─────────────────────────────────────
     const [dynamicCats, data, catRow, tplConfig] = await Promise.all([
         fetchDynamicCatalogConfig(supabase),
         fetchPublishedWebServices({ categorySlug: slug, supabaseClient: supabase }).catch(err => {
-            console.error('[V2CategoryPage] failed to fetch web services:', err?.message);
+            console.error('[CategoryPage] failed to fetch web services:', err?.message);
             return { services: [], categoryCounts: {} };
         }),
         fetchCategorySectionRow(supabase, slug),
-        fetchProcessTemplatesConfig(supabase).catch(() => null)
+        fetchProcessTemplatesConfig(supabase).catch(() => null),
     ]);
 
     const category = (dynamicCats || []).find(c => c.slug === slug) || getCategoryBySlug(slug);
@@ -56,7 +69,6 @@ export default async function V2CategoryPage({ params, searchParams }) {
         notFound();
     }
 
-    // Fetch saved category page config & Our Process templates
     const defaultConfig = getCategoryDefaultConfig(category.slug, category.name);
     let finalPageConfig = defaultConfig;
     const processTemplatesConfig = tplConfig;
@@ -66,7 +78,9 @@ export default async function V2CategoryPage({ params, searchParams }) {
         finalPageConfig = {
             ...defaultConfig,
             ...row.extra_config,
-            subcategories: Array.isArray(row.extra_config.subcategories) ? row.extra_config.subcategories : (category.subcategories || []),
+            subcategories: Array.isArray(row.extra_config.subcategories)
+                ? row.extra_config.subcategories
+                : (category.subcategories || []),
             hero: { ...defaultConfig.hero, ...(row.extra_config.hero || {}) },
             servicesSection: { ...defaultConfig.servicesSection, ...(row.extra_config.servicesSection || {}) },
             applianceType: { ...defaultConfig.applianceType, ...(row.extra_config.applianceType || {}) },
@@ -81,27 +95,34 @@ export default async function V2CategoryPage({ params, searchParams }) {
         };
     }
 
-    // Resolve Our Process from the linked template
     finalPageConfig = {
         ...finalPageConfig,
-        process: resolveProcessForCategory(finalPageConfig.process, processTemplatesConfig, category.slug)
+        process: resolveProcessForCategory(finalPageConfig.process, processTemplatesConfig, category.slug),
     };
 
     const finalSubcategories = (finalPageConfig.subcategories?.length > 0
         ? finalPageConfig.subcategories
-        : (category.subcategories || [])).filter(s => !s.isDeleted && s.enabled !== false);
+        : (category.subcategories || [])
+    ).filter(s => !s.isDeleted && s.enabled !== false);
 
     return (
-        <CategoryStorefront
-            category={category}
-            subcategories={finalSubcategories}
-            services={data.services || []}
-            categoryCounts={data.categoryCounts || {}}
-            highlightId={searchParams?.highlight || null}
-            initialQuery={searchParams?.q || ''}
-            initialType={searchParams?.type || null}
-            pageConfig={finalPageConfig}
-            initialLogos={data.logos || null}
-        />
+        <>
+            <CategoryStorefront
+                category={category}
+                subcategories={finalSubcategories}
+                services={data.services || []}
+                categoryCounts={data.categoryCounts || {}}
+                highlightId={searchParams?.highlight || null}
+                initialQuery={searchParams?.q || ''}
+                initialType={searchParams?.type || null}
+                pageConfig={finalPageConfig}
+                initialLogos={data.logos || null}
+            />
+            <ServiceSchema
+                serviceType={`${category.name} Repair`}
+                locationName="Mumbai"
+                services={data.services || []}
+            />
+        </>
     );
 }

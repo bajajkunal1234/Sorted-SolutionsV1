@@ -5,6 +5,10 @@ export const metadata = {
     title: 'Sorted Solutions – My Account',
     description: 'Track your Sorted Solutions bookings and service history',
     manifest: '/manifest-customer.json',
+    robots: {
+        index: false,
+        follow: false,
+    },
     appleWebApp: {
         capable: true,
         statusBarStyle: 'black-translucent',

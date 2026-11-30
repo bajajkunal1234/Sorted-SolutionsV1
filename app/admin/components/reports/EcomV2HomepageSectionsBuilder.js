@@ -35,14 +35,14 @@ import HomepageSections from '@/components/v2/HomepageSections';
 import '@/app/v2/v2.css';
 
 const LINK_PRESETS = [
-    { label: 'All Services', url: '/v2/services' },
-    { label: 'AC Repair & Foam Jet', url: '/v2/services/ac-repair' },
-    { label: 'Washing Machine Repair', url: '/v2/services/washing-machine-repair' },
-    { label: 'Refrigerator Service', url: '/v2/services/refrigerator-repair' },
-    { label: 'Oven & Microwave Repair', url: '/v2/services/oven-repair' },
-    { label: 'Water Purifier RO Service', url: '/v2/services/water-purifier-repair' },
-    { label: 'Hob & Chimney Service', url: '/v2/services/hob-repair' },
-    { label: 'AMC & Care Plans', url: '/v2/customer?tab=plans' }
+    { label: 'All Services', url: '/services' },
+    { label: 'AC Repair & Foam Jet', url: '/services/ac-repair' },
+    { label: 'Washing Machine Repair', url: '/services/washing-machine-repair' },
+    { label: 'Refrigerator Service', url: '/services/refrigerator-repair' },
+    { label: 'Oven & Microwave Repair', url: '/services/oven-repair' },
+    { label: 'Water Purifier RO Service', url: '/services/water-purifier-repair' },
+    { label: 'Hob & Chimney Service', url: '/services/hob-repair' },
+    { label: 'AMC & Care Plans', url: '/customer?tab=plans' }
 ];
 
 function LayoutSchematic({ layoutId }) {
@@ -245,7 +245,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                 : `Seasonal Offer`,
             description: '',
             ctaText: type.includes('carousel') ? 'View all' : '',
-            ctaLink: '/v2/services',
+            ctaLink: '/services',
             mediaType: type === 'video_banner' ? 'video' : 'image',
             mediaUrl: type === 'media_banner' ? '/images/banners/banner_speed_90_mins.png' : '',
             items: []
@@ -355,7 +355,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                     badge: 'NEW',
                     mediaType: 'image',
                     mediaUrl: '/images/banners/banner_speed_90_mins.png',
-                    linkUrl: '/v2/services'
+                    linkUrl: '/services'
                 }
             ]
         });
@@ -719,7 +719,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                 type="text"
                                                 value={currentSection.ctaLink}
                                                 onChange={(e) => updateCurrentSection({ ctaLink: e.target.value })}
-                                                placeholder="/v2/services/ac-repair"
+                                                placeholder="/services/ac-repair"
                                                 style={{
                                                     flex: 1,
                                                     padding: '8px 12px',
@@ -1092,7 +1092,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                                         type="text"
                                                                         value={item.linkUrl}
                                                                         onChange={(e) => handleUpdateItem(iIdx, { linkUrl: e.target.value })}
-                                                                        placeholder="Click Link e.g. /v2/services"
+                                                                        placeholder="Click Link e.g. /services"
                                                                         style={{ width: 160, padding: '6px 9px', borderRadius: 6, border: '1px solid var(--border-primary)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 11.5, fontFamily: 'monospace' }}
                                                                     />
                                                                 )}

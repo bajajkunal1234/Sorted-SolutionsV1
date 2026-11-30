@@ -12,19 +12,19 @@ export default function FloatingBottomDock() {
     const pathname = usePathname();
     const { totals, setCartOpen } = useV2Cart();
 
-    const isHome = pathname === '/v2';
-    const isServices = pathname?.startsWith('/v2/services');
-    const isCheckout = pathname === '/v2/checkout';
-    const isCustomer = pathname?.startsWith('/v2/customer');
+    const isHome = pathname === '/';
+    const isServices = pathname?.startsWith('/services');
+    const isCheckout = pathname === '/checkout';
+    const isCustomer = pathname?.startsWith('/customer');
 
     return (
         <nav className="v2-bottom-dock" aria-label="Mobile Navigation">
-            <Link href="/v2" prefetch={true} className={`v2-dock-item ${isHome ? 'active' : ''}`}>
+            <Link href="/" prefetch={true} className={`v2-dock-item ${isHome ? 'active' : ''}`}>
                 <Home size={20} strokeWidth={isHome ? 2.4 : 1.9} />
                 <span>Sorted</span>
             </Link>
 
-            <Link href="/v2/services" className={`v2-dock-item ${isServices ? 'active' : ''}`}>
+            <Link href="/services" className={`v2-dock-item ${isServices ? 'active' : ''}`}>
                 <Grid size={20} strokeWidth={isServices ? 2.4 : 1.9} />
                 <span>Services</span>
             </Link>
@@ -42,7 +42,7 @@ export default function FloatingBottomDock() {
                 <span>Cart</span>
             </button>
 
-            <Link href="/v2/customer" className={`v2-dock-item ${isCustomer ? 'active' : ''}`}>
+            <Link href="/customer" className={`v2-dock-item ${isCustomer ? 'active' : ''}`}>
                 <User size={20} strokeWidth={isCustomer ? 2.4 : 1.9} />
                 <span>Account</span>
             </Link>

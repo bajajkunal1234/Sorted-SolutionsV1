@@ -4,14 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Phone, Mail, MapPin, X, MessageSquare, CheckCircle2, Wrench } from 'lucide-react';
+import { trackStorefrontClick } from '@/lib/v2/trackClick';
 import './V2Footer.css';
-
-function pushGtm(event) {
-    if (typeof window !== 'undefined') {
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({ event });
-    }
-}
 
 export default function V2Footer() {
     const pathname = usePathname();
@@ -26,7 +20,7 @@ export default function V2Footer() {
     });
 
     // Do not show full footer on dedicated checkout funnel
-    if (pathname === '/v2/checkout') {
+    if (pathname === '/checkout') {
         return null;
     }
 
@@ -71,16 +65,16 @@ export default function V2Footer() {
                     <div className="v2-footer-col">
                         <h3>Quick Links</h3>
                         <nav className="v2-footer-links-list" aria-label="Footer navigation">
-                            <Link href="/v2/contact" className="v2-footer-link">
+                            <Link href="/contact" className="v2-footer-link">
                                 About Us / Contact Us
                             </Link>
-                            <Link href="/v2/terms" className="v2-footer-link">
+                            <Link href="/terms" className="v2-footer-link">
                                 Terms, Cancellations &amp; Warranty
                             </Link>
-                            <Link href="/v2/privacy" className="v2-footer-link">
+                            <Link href="/privacy" className="v2-footer-link">
                                 Privacy Policy
                             </Link>
-                            <Link href="/v2/accessibility" className="v2-footer-link">
+                            <Link href="/accessibility" className="v2-footer-link">
                                 Accessibility Statement
                             </Link>
                         </nav>
@@ -93,7 +87,7 @@ export default function V2Footer() {
                             <a
                                 href="tel:+918928895590"
                                 className="v2-footer-contact-item"
-                                onClick={() => pushGtm('custom_call_click')}
+                                onClick={() => trackStorefrontClick('call')}
                             >
                                 <Phone size={16} />
                                 <span>Phone: +91-8928895590</span>

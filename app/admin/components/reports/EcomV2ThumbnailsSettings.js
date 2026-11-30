@@ -279,7 +279,7 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
 
                 <div className="ecom-v2-header-actions">
                     <a
-                        href="/v2"
+                        href="/"
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{
@@ -296,7 +296,7 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                             textDecoration: 'none'
                         }}
                     >
-                        <Eye size={15} /> Preview Live /v2
+                        <Eye size={15} /> Preview Live Site
                     </a>
 
                     <button

@@ -21,6 +21,7 @@ import PhoneOtpGate from './PhoneOtpGate';
 import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
 import { loadRazorpayCheckoutScript } from '@/lib/v2/razorpayLoader';
+import { pushDataLayerEvent } from '@/lib/v2/trackClick';
 
 function formatDateTab(dateStr) {
     try {
@@ -177,6 +178,14 @@ export default function CheckoutClient() {
                         throw new Error(confirmJson.error || 'Payment verification failed');
                     }
 
+                    pushDataLayerEvent('form_submit_success', {
+                        user_phone: rawPhone,
+                        booking_id: prepared.bookingNumber,
+                        value: prepared.totals?.grandTotal || totals.grandTotal,
+                        currency: 'INR',
+                        payment_method: 'online',
+                    });
+
                     clearCart();
                     setPendingOrder(null);
                     setCompletedOrder({
@@ -287,6 +296,14 @@ export default function CheckoutClient() {
                 return;
             }
 
+            pushDataLayerEvent('form_submit_success', {
+                user_phone: rawPhone,
+                booking_id: json.bookingNumber,
+                value: json.totals?.grandTotal || totals.grandTotal,
+                currency: 'INR',
+                payment_method: paymentMethod,
+            });
+
             clearCart();
             setCompletedOrder({
                 ...json,
@@ -372,10 +389,10 @@ export default function CheckoutClient() {
                     </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
-                        <Link href="/v2/customer" className="v2-primary-btn" style={{ width: 'auto', padding: '0 22px' }}>
+                        <Link href="/customer" className="v2-primary-btn" style={{ width: 'auto', padding: '0 22px' }}>
                             Track in Customer Portal
                         </Link>
-                        <Link href="/v2" className="v2-secondary-btn">
+                        <Link href="/" className="v2-secondary-btn">
                             Back to Home
                         </Link>
                     </div>
@@ -393,7 +410,7 @@ export default function CheckoutClient() {
                     <p style={{ margin: '0 0 20px', fontSize: 14, color: '#64748b' }}>
                         Add an AC service, washing machine check-up, or RO filter package first.
                     </p>
-                    <Link href="/v2/services" className="v2-primary-btn" style={{ width: 'auto', padding: '0 22px' }}>
+                    <Link href="/services" className="v2-primary-btn" style={{ width: 'auto', padding: '0 22px' }}>
                         Browse Services
                     </Link>
                 </div>
@@ -405,7 +422,7 @@ export default function CheckoutClient() {
         <div className="v2-container" style={{ paddingTop: 22 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                 <Link
-                    href="/v2/services"
+                    href="/services"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', color: '#475569', fontSize: 13.5, fontWeight: 600 }}
                 >
                     <ArrowLeft size={16} /> Continue Browsing
@@ -451,6 +468,13 @@ export default function CheckoutClient() {
                                     className="v2-secondary-btn"
                                     style={{ height: 38 }}
                                     onClick={() => {
+                                        pushDataLayerEvent('form_submit_success', {
+                                            user_phone: phone.replace(/\D/g, '').slice(-10),
+                                            booking_id: pendingOrder.bookingNumber,
+                                            value: pendingOrder.totals?.grandTotal || totals.grandTotal,
+                                            currency: 'INR',
+                                            payment_method: 'pay_later',
+                                        });
                                         clearCart();
                                         setCompletedOrder({ ...pendingOrder, paidOnline: false });
                                         setPendingOrder(null);

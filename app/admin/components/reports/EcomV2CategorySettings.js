@@ -518,7 +518,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                         </h1>
                         <p style={{ margin: '3px 0 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
                             {activePage
-                                ? `Live URL: /v2/services/${activePage.categorySlug}`
+                                ? `Live URL: /services/${activePage.categorySlug}`
                                 : 'Configure the 6 main category pages with hero banners, services carousel, and "Select your appliance type" section.'}
                         </p>
                     </div>
@@ -527,7 +527,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                 {activePage && (
                     <div className="ecom-v2-header-actions">
                         <a
-                            href={`/v2/services/${activePage.categorySlug}`}
+                            href={`/services/${activePage.categorySlug}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             style={{
@@ -615,7 +615,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                     alignItems: 'center',
                     gap: 8
                 }}>
-                    <CheckCircle2 size={18} /> Category page saved! Changes are live on /v2/services/{activePage?.categorySlug}.
+                    <CheckCircle2 size={18} /> Category page saved! Changes are live on /services/{activePage?.categorySlug}.
                 </div>
             )}
 
@@ -760,7 +760,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                             </button>
 
                                             <a
-                                                href={`/v2/services/${page.categorySlug}`}
+                                                href={`/services/${page.categorySlug}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 style={{

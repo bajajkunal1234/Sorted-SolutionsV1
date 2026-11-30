@@ -264,7 +264,7 @@ export default function CategoryStorefront({
                     <HeroTopHeaderBar
                         initialLogos={initialLogos}
                         showBackButton={true}
-                        backHref="/v2"
+                        backHref="/"
                         backTitle="Back to Home"
                     />
                 </div>
@@ -383,7 +383,7 @@ export default function CategoryStorefront({
                             <HeroTopHeaderBar
                                 initialLogos={initialLogos}
                                 showBackButton={true}
-                                backHref="/v2"
+                                backHref="/"
                                 backTitle="Back to Home"
                             />
                         </div>
@@ -1274,7 +1274,7 @@ export default function CategoryStorefront({
                     </div>
 
                     <Link
-                        href="/v2/checkout"
+                        href="/checkout"
                         style={{
                             padding: '10px 20px',
                             borderRadius: 10,

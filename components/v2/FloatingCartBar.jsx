@@ -14,7 +14,7 @@ export default function FloatingCartBar() {
     const { totals, setCartOpen } = useV2Cart();
 
     if (totals.totalCount === 0) return null;
-    if (pathname === '/v2/checkout') return null;
+    if (pathname === '/checkout') return null;
 
     return (
         <div className="v2-floating-cart-bar">
@@ -41,7 +41,7 @@ export default function FloatingCartBar() {
             </button>
 
             <Link
-                href="/v2/checkout"
+                href="/checkout"
                 style={{
                     background: '#6338f5',
                     color: '#fff',

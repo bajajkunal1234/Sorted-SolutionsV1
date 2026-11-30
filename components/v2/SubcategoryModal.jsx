@@ -41,7 +41,7 @@ export default function SubcategoryModal({ category = null, onClose = () => {} }
 
     const handleSelectSub = (sub) => {
         onClose();
-        router.push(`/v2/services/${activeCat.slug}/${sub.slug}`);
+        router.push(`/services/${activeCat.slug}/${sub.slug}`);
     };
 
     return (

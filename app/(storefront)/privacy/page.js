@@ -1,21 +1,21 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ShieldCheck, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock } from 'lucide-react';
 
 export const metadata = {
     title: 'Privacy Policy | Sorted Solutions Mumbai',
     description: 'Learn how Sorted Solutions (Perfect Trading Company) collects, uses, and safeguards your personal information when booking appliance repair services in Mumbai.',
-    alternates: { canonical: '/v2/privacy' },
+    alternates: { canonical: '/privacy' },
 };
 
 const EFFECTIVE_DATE = 'March 1, 2025';
 
-export default function V2PrivacyPage() {
+export default function PrivacyPage() {
     return (
         <div className="v2-policy-wrap">
             <div className="v2-policy-container">
                 {/* Mobile Top Navigation */}
                 <div className="v2-policy-mobile-nav">
-                    <Link href="/v2" className="v2-policy-back-btn" aria-label="Back to home">
+                    <Link href="/" className="v2-policy-back-btn" aria-label="Back to home">
                         <ArrowLeft size={18} />
                     </Link>
                     <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)' }}>Privacy Policy</span>
@@ -24,7 +24,7 @@ export default function V2PrivacyPage() {
 
                 {/* Desktop Breadcrumbs */}
                 <nav className="v2-policy-breadcrumbs" aria-label="Breadcrumb">
-                    <Link href="/v2">Home</Link>
+                    <Link href="/">Home</Link>
                     <span>/</span>
                     <span className="current">Privacy Policy</span>
                 </nav>
@@ -161,7 +161,7 @@ export default function V2PrivacyPage() {
                     <p>
                         Upfront transparent estimates, certified field engineers, and complete data privacy across Mumbai.
                     </p>
-                    <Link href="/v2/services" className="v2-policy-cta-btn">
+                    <Link href="/services" className="v2-policy-cta-btn">
                         <span>Book an Appointment</span>
                         <ArrowRight size={16} />
                     </Link>

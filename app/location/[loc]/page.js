@@ -35,7 +35,16 @@ export default async function LocationPage({ params }) {
     let pageFound = false
 
     try {
-        const apiData = await cachedGetFullPageData(pageId);
+        let apiData;
+        try {
+            apiData = await cachedGetFullPageData(pageId);
+        } catch (primaryErr) {
+            if (loc === 'andheri') {
+                apiData = await cachedGetFullPageData('loc-andheri-v2');
+            } else {
+                throw primaryErr;
+            }
+        }
         if (apiData.success && apiData.data) {
             pageFound = true
             const d = apiData.data;

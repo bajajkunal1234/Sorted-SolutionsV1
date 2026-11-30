@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, ChevronLeft, ChevronRight, User } from 'lucide-react';
 import { useV2Cart } from './CartContext';
+import { normalizeStorefrontHref } from '@/lib/v2/catalogConfig';
 
 function normalizeSlide(s = {}, idx = 0) {
     const clamp = (val, fallback) => {
@@ -18,7 +19,7 @@ function normalizeSlide(s = {}, idx = 0) {
         desktopMediaType: ['image', 'gif', 'video'].includes(s.desktopMediaType) ? s.desktopMediaType : 'image',
         desktopMediaUrl: String(s.desktopMediaUrl || '').trim(),
         ctaText: String(s.ctaText ?? '').trim(),
-        ctaLink: String(s.ctaLink || '/v2/services').trim(),
+        ctaLink: normalizeStorefrontHref(s.ctaLink, '/services'),
         slideClickable: s.slideClickable !== false,
         profilePos: {
             x: clamp(s.profilePos?.x, 98),
@@ -40,7 +41,7 @@ const FALLBACK_SLIDES = [
         mediaType: 'image',
         mediaUrl: '/images/banners/banner_speed_90_mins.png',
         ctaText: '',
-        ctaLink: '/v2/services/ac-repair',
+        ctaLink: '/services/ac-repair',
         profilePos: { x: 98, y: 46, visible: true },
         ctaPos: { x: 6, y: 88 },
         active: true
@@ -50,7 +51,7 @@ const FALLBACK_SLIDES = [
         mediaType: 'image',
         mediaUrl: '/images/banners/banner_30_day_warranty.png',
         ctaText: '',
-        ctaLink: '/v2/services/washing-machine-repair',
+        ctaLink: '/services/washing-machine-repair',
         profilePos: { x: 98, y: 46, visible: true },
         ctaPos: { x: 6, y: 88 },
         active: true
@@ -60,7 +61,7 @@ const FALLBACK_SLIDES = [
         mediaType: 'image',
         mediaUrl: '/images/banners/banner_pan_mumbai.png',
         ctaText: '',
-        ctaLink: '/v2/services/water-purifier-repair',
+        ctaLink: '/services/water-purifier-repair',
         profilePos: { x: 98, y: 46, visible: true },
         ctaPos: { x: 6, y: 88 },
         active: true
@@ -313,7 +314,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
             <div className="v2-hero-overlay-bounds">
                 {profilePos.visible !== false && (
                     <Link
-                        href="/v2/customer"
+                        href="/customer"
                         aria-label={customerSession?.name ? `Account (${customerSession.name})` : 'Account & Profile'}
                         className="v2-hero-profile-btn"
                         suppressHydrationWarning
@@ -330,7 +331,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
 
                 {ctaPos.visible !== false && Boolean(currentSlide.ctaText) && (
                     <Link
-                        href={currentSlide.ctaLink || '/v2/services'}
+                        href={currentSlide.ctaLink || '/services'}
                         className="v2-hero-cta-pill"
                         style={{
                             left: `${ctaPos.x}%`,

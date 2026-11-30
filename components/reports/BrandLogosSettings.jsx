@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { uploadClientMedia } from '@/lib/v2/clientUpload';
 import {
     Image as ImageIcon,
     Plus,
@@ -141,18 +142,21 @@ function BrandLogosSettings({ onBack }) {
         }
     };
 
-    // ── Upload logo to Supabase Storage ──
+    // ── Compress & resize to 300x150 PNG, then upload directly to Supabase Storage ──
     const handleFileUpload = async (file, onSuccess) => {
         if (!file) return;
         setUploading(true);
         try {
-            const formData = new FormData();
-            formData.append('file', file);
-            const res = await fetch('/api/settings/upload-logo', { method: 'POST', body: formData });
-            const data = await res.json();
-            if (!data.success) throw new Error(data.error || 'Upload failed');
-            onSuccess(data.url);
-            showToast('Logo uploaded!');
+            const url = await uploadClientMedia(file, {
+                folder: 'brands',
+                bucket: 'website-assets',
+                preserveFormat: true,
+                targetWidth: 300,
+                targetHeight: 150,
+                maxSizeMB: 0.25
+            });
+            onSuccess(url);
+            showToast('Logo resized (300×150) & uploaded!');
         } catch (err) {
             showToast('Upload failed: ' + err.message, 'error');
         } finally {
