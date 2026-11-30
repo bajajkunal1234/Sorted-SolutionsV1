@@ -6,7 +6,8 @@ import {
     DEFAULT_TRUSTED_REVIEWS,
     DEFAULT_SERVING_AREAS,
     sanitizeTrustedReviews,
-    sanitizeServingAreas
+    sanitizeServingAreas,
+    resolveSectionSlug
 } from '@/lib/v2/homepageSectionsConfig';
 
 export function TrustedInMumbaiSection({ config = null, reviews = null, preview = false }) {
@@ -15,6 +16,7 @@ export function TrustedInMumbaiSection({ config = null, reviews = null, preview 
     const isHoveringRef = useRef(false);
     const isTouchingRef = useRef(false);
     const cfg = sanitizeTrustedReviews(config || DEFAULT_TRUSTED_REVIEWS);
+    const sectionSlug = resolveSectionSlug({ id: 'reviews', slug: cfg.slug, title: cfg.title }, 0);
 
     const list = Array.isArray(reviews) && reviews.length > 0
         ? reviews
@@ -71,7 +73,12 @@ export function TrustedInMumbaiSection({ config = null, reviews = null, preview 
     };
 
     return (
-        <section className="v2-trusted-section">
+        <section
+            id={preview ? undefined : sectionSlug}
+            data-section-slug={sectionSlug}
+            className="v2-trusted-section"
+            style={{ scrollMarginTop: 88 }}
+        >
             <div className="v2-container">
                 <div className="v2-trusted-head">
                     <h2>{cfg.title}</h2>
@@ -172,12 +179,19 @@ export function TrustedInMumbaiSection({ config = null, reviews = null, preview 
 
 export function ServingAcrossMumbaiSection({ config = null, preview = false }) {
     const cfg = sanitizeServingAreas(config || DEFAULT_SERVING_AREAS);
+    const sectionSlug = resolveSectionSlug({ id: 'locations', slug: cfg.slug, title: cfg.title }, 0);
 
     if (!preview && cfg.enabled === false) return null;
     if (!cfg.locations || cfg.locations.length === 0) return null;
 
     return (
-        <section className="v2-serving-section" aria-label={cfg.title}>
+        <section
+            id={preview ? undefined : sectionSlug}
+            data-section-slug={sectionSlug}
+            className="v2-serving-section"
+            aria-label={cfg.title}
+            style={{ scrollMarginTop: 88 }}
+        >
             <div className="v2-container">
                 <div className="v2-serving-card">
                     <div className="v2-serving-head">

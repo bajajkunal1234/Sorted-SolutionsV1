@@ -24,6 +24,7 @@ import {
     TrustedInMumbaiSection,
     ServingAcrossMumbaiSection
 } from '@/components/v2/TrustedAndAreasSections';
+import HomepageSectionSitelinkCard from './HomepageSectionSitelinkCard';
 
 function mapTestimonialRow(r, idx = 0) {
     return {
@@ -264,7 +265,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 Trusted in Mumbai (Reviews Carousel)
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                                Displays verified Google/customer reviews horizontally near the bottom of <code>/v2</code>.
+                                Displays verified Google/customer reviews horizontally near the bottom of the homepage.
                             </p>
                         </div>
                     </div>
@@ -276,9 +277,18 @@ export default function EcomV2HomepageReviewsSeoTab({
                             onChange={(e) => updateRevField('enabled', e.target.checked)}
                             style={{ accentColor: '#10b981', width: 16, height: 16 }}
                         />
-                        <span>{trustedReviews.enabled !== false ? 'Visible on /v2' : 'Hidden'}</span>
+                        <span>{trustedReviews.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
                     </label>
                 </div>
+
+                <HomepageSectionSitelinkCard
+                    slug={trustedReviews.slug || ''}
+                    title={trustedReviews.title || 'Trusted in Mumbai'}
+                    fallbackId="reviews"
+                    onChangeSlug={(nextSlug) => updateRevField('slug', nextSlug)}
+                    subtitle="Auto-scrolls directly to customer reviews on homepage"
+                    aliasHint="Also works with ?section=reviews."
+                />
 
                 <div className="ecom-v2-form-grid-2col">
                     <div>
@@ -738,7 +748,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 Serving Across Mumbai (SEO Locations)
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                                Non-clickable service area pills displayed on <code>/v2</code> for Google local SEO.
+                                Non-clickable service area pills displayed on the homepage for Google local SEO.
                             </p>
                         </div>
                     </div>
@@ -750,9 +760,18 @@ export default function EcomV2HomepageReviewsSeoTab({
                             onChange={(e) => updateAreaField('enabled', e.target.checked)}
                             style={{ accentColor: '#10b981', width: 16, height: 16 }}
                         />
-                        <span>{servingAreas.enabled !== false ? 'Visible on /v2' : 'Hidden'}</span>
+                        <span>{servingAreas.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
                     </label>
                 </div>
+
+                <HomepageSectionSitelinkCard
+                    slug={servingAreas.slug || ''}
+                    title={servingAreas.title || 'Serving Across Mumbai'}
+                    fallbackId="locations"
+                    onChangeSlug={(nextSlug) => updateAreaField('slug', nextSlug)}
+                    subtitle="Auto-scrolls directly to SEO serving locations on homepage"
+                    aliasHint="Also works with ?section=locations or ?section=seo-locations."
+                />
 
                 <div className="ecom-v2-form-grid-2col">
                     <div>

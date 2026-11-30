@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, Sparkles, Wrench, FileText } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
@@ -9,7 +9,7 @@ import ServiceCard from './ServiceCard';
 import HeroCarousel from './HeroCarousel';
 import HeroTopHeaderBar from './HeroTopHeaderBar';
 import SlidingThumbnail from './SlidingThumbnail';
-import HomepageSections from './HomepageSections';
+import HomepageSections, { HomepageSectionDeepLinkHandler } from './HomepageSections';
 import CallAssistStrip from './CallAssistStrip';
 import { TrustedInMumbaiSection, ServingAcrossMumbaiSection } from './TrustedAndAreasSections';
 
@@ -22,6 +22,13 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
 
     return (
         <div>
+            <Suspense fallback={null}>
+                <HomepageSectionDeepLinkHandler
+                    sections={homepageSections}
+                    trustedReviews={trustedReviews}
+                    servingAreas={servingAreas}
+                />
+            </Suspense>
             {/* ── Top Band: Full-bleed Stack on Mobile | 2 Equal Columns on Desktop (UC Style) ── */}
             <div className="v2-home-top-band">
                 {/* ── Hero Carousel ── */}

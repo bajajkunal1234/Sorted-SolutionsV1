@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef, useEffect, Suspense, createContext, useContext } from 'react';
+import { useState, useMemo, useRef, useEffect, createContext, useContext } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -16,6 +16,10 @@ import { useV2Cart } from './CartContext';
 import { formatINR, normalizeStorefrontHref } from '@/lib/v2/catalogConfig';
 import {
     SECTION_THEMES,
+    DEFAULT_TRUSTED_REVIEWS,
+    DEFAULT_SERVING_AREAS,
+    sanitizeTrustedReviews,
+    sanitizeServingAreas,
     resolveSectionSlug,
     slugifyHomepageSection,
 } from '@/lib/v2/homepageSectionsConfig';
@@ -1032,13 +1036,11 @@ function VideoBannerSection({ section, isDark }) {
     );
 }
 
-function HomepageSectionDeepLinkHandler({ sections = [] }) {
+export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews = null, servingAreas = null }) {
     const searchParams = useSearchParams();
     const lastTrackedRef = useRef('');
 
     useEffect(() => {
-        if (!sections || sections.length === 0) return;
-
         const paramSection = searchParams?.get('section') || '';
         const hashSection = typeof window !== 'undefined'
             ? window.location.hash.replace(/^#/, '')
@@ -1047,28 +1049,64 @@ function HomepageSectionDeepLinkHandler({ sections = [] }) {
         if (!rawTarget) return;
 
         const normTarget = slugifyHomepageSection(rawTarget) || rawTarget.toLowerCase();
-        let matchedIdx = -1;
-        let matchedSec = null;
+        const rawLower = rawTarget.toLowerCase();
 
-        sections.forEach((sec, idx) => {
-            if (matchedSec) return;
-            const secSlug = resolveSectionSlug(sec, idx);
-            const titleSlug = slugifyHomepageSection(sec.title);
-            const idSlug = slugifyHomepageSection(sec.id);
-            if (
-                secSlug === normTarget ||
-                String(sec.id || '').toLowerCase() === rawTarget.toLowerCase() ||
-                (titleSlug && titleSlug === normTarget) ||
-                (idSlug && idSlug === normTarget)
-            ) {
-                matchedSec = sec;
-                matchedIdx = idx;
-            }
-        });
+        // Build unified list of scroll targets: custom sections + fixed Reviews & SEO Locations sections
+        const targets = [];
 
-        if (!matchedSec) return;
+        (sections || [])
+            .filter(s => s && s.enabled !== false)
+            .forEach((sec, idx) => {
+                const domId = resolveSectionSlug(sec, idx);
+                const titleSlug = slugifyHomepageSection(sec.title);
+                const idSlug = slugifyHomepageSection(sec.id);
+                targets.push({
+                    domId,
+                    title: sec.title || domId,
+                    type: sec.type || 'custom_section',
+                    aliases: [domId, String(sec.id || '').toLowerCase(), titleSlug, idSlug].filter(Boolean)
+                });
+            });
 
-        const targetDomId = resolveSectionSlug(matchedSec, matchedIdx);
+        const revCfg = sanitizeTrustedReviews(trustedReviews || DEFAULT_TRUSTED_REVIEWS);
+        if (revCfg.enabled !== false) {
+            const revDomId = resolveSectionSlug({ id: 'reviews', slug: revCfg.slug, title: revCfg.title }, 0);
+            targets.push({
+                domId: revDomId,
+                title: revCfg.title || 'Trusted Reviews',
+                type: 'trusted_reviews',
+                aliases: [
+                    revDomId,
+                    slugifyHomepageSection(revCfg.title),
+                    'reviews',
+                    'trusted-reviews',
+                    'trusted-in-mumbai'
+                ].filter(Boolean)
+            });
+        }
+
+        const areaCfg = sanitizeServingAreas(servingAreas || DEFAULT_SERVING_AREAS);
+        if (areaCfg.enabled !== false && Array.isArray(areaCfg.locations) && areaCfg.locations.length > 0) {
+            const areaDomId = resolveSectionSlug({ id: 'locations', slug: areaCfg.slug, title: areaCfg.title }, 0);
+            targets.push({
+                domId: areaDomId,
+                title: areaCfg.title || 'Serving Locations',
+                type: 'serving_areas',
+                aliases: [
+                    areaDomId,
+                    slugifyHomepageSection(areaCfg.title),
+                    'locations',
+                    'seo-locations',
+                    'serving-areas',
+                    'serving-across-mumbai'
+                ].filter(Boolean)
+            });
+        }
+
+        const matched = targets.find(t => t.aliases.includes(normTarget) || t.aliases.includes(rawLower));
+        if (!matched) return;
+
+        const targetDomId = matched.domId;
         const scrollToSection = () => {
             const el = document.getElementById(targetDomId);
             if (el) {
@@ -1085,8 +1123,8 @@ function HomepageSectionDeepLinkHandler({ sections = [] }) {
             lastTrackedRef.current = targetDomId;
             pushDataLayerEvent('view_homepage_section', {
                 section_slug: targetDomId,
-                section_title: matchedSec.title || targetDomId,
-                section_type: matchedSec.type,
+                section_title: matched.title,
+                section_type: matched.type,
             });
         }
 
@@ -1094,7 +1132,7 @@ function HomepageSectionDeepLinkHandler({ sections = [] }) {
             clearTimeout(t1);
             clearTimeout(t2);
         };
-    }, [sections, searchParams]);
+    }, [sections, trustedReviews, servingAreas, searchParams]);
 
     return null;
 }
@@ -1123,11 +1161,6 @@ export default function HomepageSections({ sections = [], services = [], preview
 
     return (
         <PreviewModeContext.Provider value={preview}>
-            {!preview && (
-                <Suspense fallback={null}>
-                    <HomepageSectionDeepLinkHandler sections={visibleSections} />
-                </Suspense>
-            )}
             {visibleSections.map((section, idx) => {
                 const sectionSlug = resolveSectionSlug(section, idx);
                 const themeObj = SECTION_THEMES.find(t => t.id === section.theme) || SECTION_THEMES[0];
