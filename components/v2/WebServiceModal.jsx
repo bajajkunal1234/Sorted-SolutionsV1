@@ -16,7 +16,8 @@ import {
     Check
 } from 'lucide-react';
 import { useV2Cart } from './CartContext';
-import { formatINR } from '@/lib/v2/catalogConfig';
+import { formatINR, slugifyServiceName } from '@/lib/v2/catalogConfig';
+import { pushDataLayerEvent } from '@/lib/v2/trackClick';
 import { DEFAULT_WEB_DETAILS } from '@/app/admin/components/inventory/WebServiceDetailsEditor';
 
 // Module-level cache for brand logos
@@ -66,6 +67,20 @@ export default function WebServiceModal({
     useEffect(() => {
         setVisibleReviewCount(5);
     }, [service?.id]);
+
+    // Fire GTM event when a service popup opens (supports Google Ads sitelink attribution)
+    useEffect(() => {
+        if (!service) return;
+        const resolvedSlug = service.slug || slugifyServiceName(service.name) || String(service.id || '');
+        pushDataLayerEvent('view_service_modal', {
+            service_id: service.id,
+            service_slug: resolvedSlug,
+            service_name: service.name,
+            category_slug: category?.slug || service.categorySlug || '',
+            appliance_type: service.subcategory || '',
+            price: Number(service.sale_price ?? service.selling_price ?? service.price ?? 0) || 0,
+        });
+    }, [service?.id, service?.slug, service?.name, service?.subcategory, service?.categorySlug, service?.sale_price, service?.selling_price, service?.price, category?.slug]);
 
     // Lock body scroll while modal/sheet is open
     useEffect(() => {

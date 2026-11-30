@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { fetchPublishedWebServices } from '@/lib/v2/serverCatalog';
 import CategoryStorefront from '@/components/v2/CategoryStorefront';
 import ServiceSchema from '@/components/services/ServiceSchema';
@@ -29,13 +30,15 @@ export default async function AllServicesPage({ searchParams }) {
 
     return (
         <>
-            <CategoryStorefront
-                activeCategory={null}
-                services={data.services}
-                categoryCounts={data.categoryCounts}
-                highlightId={searchParams?.highlight || null}
-                initialQuery={searchParams?.q || ''}
-            />
+            <Suspense fallback={<div style={{ minHeight: '60vh', background: '#fff' }} />}>
+                <CategoryStorefront
+                    activeCategory={null}
+                    services={data.services}
+                    categoryCounts={data.categoryCounts}
+                    highlightId={searchParams?.highlight || null}
+                    initialQuery={searchParams?.q || ''}
+                />
+            </Suspense>
             <ServiceSchema
                 serviceType="Home Appliance Repair"
                 locationName="Mumbai"

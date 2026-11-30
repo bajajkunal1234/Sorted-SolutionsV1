@@ -3,9 +3,10 @@ import { X, Package, BarChart2, MessageSquare, Edit2, Save, Trash2, RefreshCcw, 
 import { formatCurrency } from '@/lib/utils/accountingHelpers';
 import { getStockStatus, getStockStatusLabel, getStockStatusColor, formatStock } from '@/lib/utils/inventoryHelpers';
 import { inventoryLogsAPI, inventoryMovementAPI, inventoryCategoriesAPI, inventoryBrandsAPI } from '@/lib/adminAPI';
-import { findCategoryForDbName, V2_CATEGORIES } from '@/lib/v2/catalogConfig';
+import { findCategoryForDbName, V2_CATEGORIES, slugifyServiceName } from '@/lib/v2/catalogConfig';
 import WebServiceDetailsEditor from './inventory/WebServiceDetailsEditor';
 import ServiceWebImageUploader from './inventory/ServiceWebImageUploader';
+import ServiceSitelinkBox from './inventory/ServiceSitelinkBox';
 
 function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories = [], brands = [] }) {
     const [activeTab, setActiveTab] = useState('details');
@@ -150,11 +151,15 @@ function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories =
             alert('Please select a Job Type (Install / Uninstall, Service / Maintenance, or Repair) for this web service/product.');
             return;
         }
+        const cleanedSlug = editedProduct.web_details?.slug
+            ? slugifyServiceName(editedProduct.web_details.slug) || null
+            : null;
         const updated = {
             ...editedProduct,
             description: editedProduct.description?.trim() || null,
-            web_details: editedProduct.web_details ? {
-                ...editedProduct.web_details,
+            web_details: (editedProduct.web_details || cleanedSlug) ? {
+                ...(editedProduct.web_details || {}),
+                slug: cleanedSlug,
                 description: editedProduct.description?.trim() || null
             } : null
         };
@@ -563,7 +568,7 @@ function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories =
 
                                     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                                         <label className="form-label">
-                                            Description {(editedProduct.subtype || 'tech') === 'web' ? '(Visible on /v2 Storefront)' : ''}
+                                            Description {(editedProduct.subtype || 'tech') === 'web' ? '(Visible on Storefront)' : ''}
                                         </label>
                                         <textarea
                                             className="form-textarea"
@@ -578,7 +583,7 @@ function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories =
                                             }}
                                             disabled={!isEditing}
                                             rows={3}
-                                            placeholder={editedProduct.type === 'service' ? 'Service description (displayed under price on /v2 popup modal)...' : 'Product description...'}
+                                            placeholder={editedProduct.type === 'service' ? 'Service description (displayed under price on storefront popup modal)...' : 'Product description...'}
                                             style={{
                                                 backgroundColor: isEditing ? 'var(--bg-primary)' : 'var(--bg-tertiary)',
                                                 width: '100%',
@@ -587,10 +592,26 @@ function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories =
                                         />
                                         {(editedProduct.subtype || 'tech') === 'web' && (
                                             <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '4px', display: 'block' }}>
-                                                This description appears prominently under the price in the service details popup modal on the /v2 storefront.
+                                                This description appears prominently under the price in the service details popup modal on the storefront.
                                             </span>
                                         )}
                                     </div>
+
+                                    {((editedProduct.subtype || 'tech') === 'web' || product.subtype === 'web') && (
+                                        <ServiceSitelinkBox
+                                            service={editedProduct}
+                                            isEditing={isEditing}
+                                            onChangeSlug={(slugVal) => {
+                                                setEditedProduct(prev => ({
+                                                    ...prev,
+                                                    web_details: {
+                                                        ...(prev.web_details || {}),
+                                                        slug: slugVal || null,
+                                                    },
+                                                }));
+                                            }}
+                                        />
+                                    )}
                                 </div>
                             </div>
 

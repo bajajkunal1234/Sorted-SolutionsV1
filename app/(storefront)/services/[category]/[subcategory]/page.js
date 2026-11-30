@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getCategoryBySlug } from '@/lib/v2/catalogConfig';
 import { fetchPublishedWebServices, fetchDynamicCatalogConfig } from '@/lib/v2/serverCatalog';
@@ -130,17 +131,19 @@ export default async function SubcategoryPage({ params, searchParams }) {
 
     return (
         <>
-            <CategoryStorefront
-                category={category}
-                subcategories={finalSubcategories}
-                services={data.services || []}
-                categoryCounts={data.categoryCounts || {}}
-                highlightId={searchParams?.highlight || null}
-                initialQuery={searchParams?.q || ''}
-                initialType={matchedSub.slug}
-                pageConfig={finalPageConfig}
-                initialLogos={data.logos || null}
-            />
+            <Suspense fallback={<div style={{ minHeight: '60vh', background: '#fff' }} />}>
+                <CategoryStorefront
+                    category={category}
+                    subcategories={finalSubcategories}
+                    services={data.services || []}
+                    categoryCounts={data.categoryCounts || {}}
+                    highlightId={searchParams?.highlight || null}
+                    initialQuery={searchParams?.q || ''}
+                    initialType={matchedSub.slug}
+                    pageConfig={finalPageConfig}
+                    initialLogos={data.logos || null}
+                />
+            </Suspense>
             <ServiceSchema
                 serviceType={`${matchedSub.name} Repair`}
                 locationName="Mumbai"

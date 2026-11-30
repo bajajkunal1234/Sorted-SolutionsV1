@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import {
     ArrowLeft,
     ShieldCheck,
@@ -23,11 +23,24 @@ import {
     Check
 } from 'lucide-react';
 import { useV2Cart } from './CartContext';
-import { formatINR } from '@/lib/v2/catalogConfig';
+import { formatINR, slugifyServiceName } from '@/lib/v2/catalogConfig';
 import CartSummaryBody from './CartSummaryBody';
 import SlidingThumbnail from './SlidingThumbnail';
 import WebServiceModal from './WebServiceModal';
 import HeroTopHeaderBar from './HeroTopHeaderBar';
+
+function findServiceByToken(list = [], token = '') {
+    const raw = String(token || '').trim();
+    if (!raw) return null;
+    const norm = raw.toLowerCase();
+    return (
+        list.find(s => String(s.slug || '').toLowerCase() === norm) ||
+        list.find(s => String(s.id) === raw) ||
+        list.find(s => String(s.sku || '').toLowerCase() === norm) ||
+        list.find(s => slugifyServiceName(s.name) === norm) ||
+        null
+    );
+}
 
 export default function CategoryStorefront({
     category = null,
@@ -42,6 +55,8 @@ export default function CategoryStorefront({
     initialLogos = null
 }) {
     const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
     const { location, setLocationModalOpen, getItemQty, addItem, incrementItem, decrementItem, totals, items: cartItems, brandLogos } = useV2Cart();
 
     const effectiveLogos = brandLogos || initialLogos;
@@ -66,8 +81,63 @@ export default function CategoryStorefront({
 
     const hasApplianceTypes = applianceTypeSection.enabled !== false && activeSubcategories.length > 0;
 
-    // Appliance type filter state (in-page subcategory filter)
-    const [selectedSubcategory, setSelectedSubcategory] = useState(initialType || null);
+    // URL query params (preserve gclid & utm_* on all updates)
+    const urlTypeParam = searchParams?.get('type') || null;
+    const urlServiceParam = searchParams?.get('service') || null;
+    const effectiveHighlightId = searchParams?.get('highlight') || highlightId || null;
+
+    // Derive selected subcategory from URL ?type=, route initialType, or deep-linked service
+    const selectedSubcategory = useMemo(() => {
+        if (urlTypeParam) {
+            const norm = urlTypeParam.toLowerCase();
+            const found = activeSubcategories.find(s => String(s.slug || '').toLowerCase() === norm);
+            if (found) return found.slug;
+        }
+        if (initialType) return initialType;
+        if (urlServiceParam) {
+            const matchedSvc = findServiceByToken(services, urlServiceParam);
+            if (matchedSvc?.subcategory) {
+                const subClean = String(matchedSvc.subcategory).toLowerCase().replace(/[^a-z0-9]/g, '');
+                const foundSub = activeSubcategories.find(s =>
+                    s.slug === matchedSvc.subcategory ||
+                    String(s.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '') === subClean ||
+                    String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === subClean
+                );
+                if (foundSub) return foundSub.slug;
+            }
+        }
+        return null;
+    }, [urlTypeParam, initialType, urlServiceParam, services, activeSubcategories]);
+
+    // Helper: update URL parameters while preserving Google Ads gclid & utm_* params
+    const updateUrl = useCallback((updates, method = 'replace', targetPath = null) => {
+        const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+        Object.entries(updates || {}).forEach(([key, value]) => {
+            if (value === null || value === undefined || value === '') {
+                params.delete(key);
+            } else {
+                params.set(key, String(value));
+            }
+        });
+        const query = params.toString();
+        const base = targetPath || pathname;
+        const targetUrl = query ? `${base}?${query}` : base;
+        if (method === 'push') {
+            router.push(targetUrl, { scroll: false });
+        } else {
+            router.replace(targetUrl, { scroll: false });
+        }
+    }, [pathname, router, searchParams]);
+
+    const handleSelectSubcategory = useCallback((nextSlug) => {
+        const isOnSubcategoryRoute = Boolean(category?.slug && initialType && pathname?.startsWith(`/services/${category.slug}/`));
+        if (isOnSubcategoryRoute) {
+            const target = nextSlug ? `/services/${category.slug}/${nextSlug}` : `/services/${category.slug}`;
+            updateUrl({ type: null, service: null, highlight: null }, 'replace', target);
+            return;
+        }
+        updateUrl({ type: nextSlug || null, service: null, highlight: null }, 'replace');
+    }, [category?.slug, initialType, pathname, updateUrl]);
 
     // Filter services based on selected appliance type
     const displayedServices = useMemo(() => {
@@ -251,8 +321,25 @@ export default function CategoryStorefront({
         el.scrollBy({ left: amount, behavior: 'smooth' });
     };
 
-    // Modal state for viewing service details
-    const [selectedServiceModal, setSelectedServiceModal] = useState(null);
+    // Modal state derived from URL (?service=<slug>) so deep-links & sitelinks auto-open
+    const selectedServiceModal = useMemo(() => {
+        if (!urlServiceParam) return null;
+        return (
+            findServiceByToken(displayedServices, urlServiceParam) ||
+            findServiceByToken(services, urlServiceParam) ||
+            null
+        );
+    }, [urlServiceParam, displayedServices, services]);
+
+    const handleOpenServiceModal = useCallback((service) => {
+        if (!service) return;
+        const token = service.slug || slugifyServiceName(service.name) || String(service.id);
+        updateUrl({ service: token, highlight: null }, 'push');
+    }, [updateUrl]);
+
+    const handleCloseServiceModal = useCallback(() => {
+        updateUrl({ service: null, highlight: null }, 'replace');
+    }, [updateUrl]);
 
     const formatPrice = (price) => formatINR(price);
 
@@ -653,9 +740,9 @@ export default function CategoryStorefront({
                                                     type="button"
                                                     onClick={() => {
                                                         if (isSelected) {
-                                                            setSelectedSubcategory(null);
+                                                            handleSelectSubcategory(null);
                                                         } else {
-                                                            setSelectedSubcategory(sub.slug);
+                                                            handleSelectSubcategory(sub.slug);
                                                             const el = document.getElementById('v2-services-section');
                                                             if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                                         }
@@ -861,7 +948,7 @@ export default function CategoryStorefront({
                                                 </span>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setSelectedSubcategory(null)}
+                                                    onClick={() => handleSelectSubcategory(null)}
                                                     style={{
                                                         fontSize: 11.5,
                                                         fontWeight: 600,
@@ -966,7 +1053,7 @@ export default function CategoryStorefront({
                                         >
                                             {displayedServices.map(service => {
                                                 const qty = getItemQty(service.id);
-                                                const isHighlighted = highlightId && service.id === highlightId;
+                                                const isHighlighted = effectiveHighlightId && String(service.id) === String(effectiveHighlightId);
                                                 const serviceImg = service.web_details?.thumbnail_image || service.image || service.images?.[0] || category?.icon || '/images/services/ac_3d.png';
 
                                                 return (
@@ -993,7 +1080,7 @@ export default function CategoryStorefront({
                                                     >
                                                         {/* Top: Image & Info (clickable for detail modal) */}
                                                         <div
-                                                            onClick={() => setSelectedServiceModal(service)}
+                                                            onClick={() => handleOpenServiceModal(service)}
                                                             style={{ cursor: 'pointer' }}
                                                         >
                                                             <div style={{
@@ -1241,7 +1328,7 @@ export default function CategoryStorefront({
                 <WebServiceModal
                     service={selectedServiceModal}
                     category={category}
-                    onClose={() => setSelectedServiceModal(null)}
+                    onClose={handleCloseServiceModal}
                 />
             )}
 
