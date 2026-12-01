@@ -1,7 +1,9 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getCategoryBySlug } from '@/lib/v2/catalogConfig';
 import { getCategoryDefaultConfig } from '@/lib/v2/categoryPageDefaults';
+import { getRateCardDefaultConfig } from '@/lib/v2/rateCardDefaults';
 import { getDefaultTemplateIdForCategory } from '@/lib/v2/processTemplates';
 import { invalidateServerCatalogCache } from '@/lib/v2/serverCatalog';
 
@@ -51,6 +53,16 @@ export async function GET(request, { params }) {
 
         // Merge saved config over default config
         const defaultTemplateId = getDefaultTemplateIdForCategory(categorySlug);
+        const defaultRateCard = getRateCardDefaultConfig(categorySlug, categoryName);
+        const resolvedRateCard = savedConfig?.rateCard ? {
+            enabled: savedConfig.rateCard.enabled !== false,
+            title: savedConfig.rateCard.title || defaultRateCard.title,
+            labourNote: savedConfig.rateCard.labourNote ?? defaultRateCard.labourNote,
+            items: Array.isArray(savedConfig.rateCard.items)
+                ? savedConfig.rateCard.items
+                : defaultRateCard.items
+        } : defaultRateCard;
+
         const finalConfig = savedConfig ? {
             ...defaultConfig,
             ...savedConfig,
@@ -69,13 +81,15 @@ export async function GET(request, { params }) {
             faqs: { ...defaultConfig.faqs, ...(savedConfig.faqs || {}) },
             reviews: { ...defaultConfig.reviews, ...(savedConfig.reviews || {}) },
             desktopStickyPromise: { ...defaultConfig.desktopStickyPromise, ...(savedConfig.desktopStickyPromise || {}) },
+            rateCard: resolvedRateCard,
         } : {
             ...defaultConfig,
             subcategories: defaultSubcategories,
             process: {
                 enabled: true,
                 templateId: defaultTemplateId
-            }
+            },
+            rateCard: resolvedRateCard,
         };
 
         return NextResponse.json({
@@ -138,6 +152,10 @@ async function handleSave(request, params) {
         }
 
         try { invalidateServerCatalogCache(); } catch (_) {}
+        try {
+            revalidatePath(`/services/${categorySlug}`);
+            revalidatePath(`/services/${categorySlug}/rate-card`);
+        } catch (_) {}
 
         return NextResponse.json({
             success: true,

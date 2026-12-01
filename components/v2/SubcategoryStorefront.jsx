@@ -430,9 +430,8 @@ export default function SubcategoryStorefront({
                                 </div>
 
                                 {/* Rate Card / Cover Banner Pill */}
-                                <button
-                                    type="button"
-                                    onClick={scrollToPromise}
+                                <Link
+                                    href={`/services/${category?.slug || 'ac-repair'}/rate-card`}
                                     style={{
                                         display: 'flex',
                                         alignItems: 'center',
@@ -444,6 +443,7 @@ export default function SubcategoryStorefront({
                                         border: '1px solid #e2e8f0',
                                         cursor: 'pointer',
                                         textAlign: 'left',
+                                        textDecoration: 'none',
                                         transition: 'background-color 0.15s ease'
                                     }}
                                 >
@@ -464,7 +464,7 @@ export default function SubcategoryStorefront({
                                         </span>
                                     </div>
                                     <ChevronRight size={16} color="#64748b" />
-                                </button>
+                                </Link>
                             </div>
                         </section>
 

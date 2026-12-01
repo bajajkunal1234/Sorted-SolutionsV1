@@ -675,37 +675,82 @@ export default function CategoryStorefront({
                                 </span>
                             </div>
 
-                            {/* Rate Card / Cover Banner Pill */}
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    width: '100%',
-                                    padding: '12px 16px',
-                                    borderRadius: 12,
-                                    backgroundColor: '#f8fafc',
-                                    border: '1px solid #e2e8f0',
-                                    textAlign: 'left'
-                                }}
-                            >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <span style={{
-                                        fontSize: 11,
-                                        fontWeight: 800,
-                                        color: '#0d9488',
-                                        textTransform: 'lowercase',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 3
-                                    }}>
-                                        ✓ {hero.rateCardBadge || 'sorted cover'}
-                                    </span>
-                                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
-                                        {hero.rateCardText || 'Standard rate card'}
-                                    </span>
-                                </div>
-                            </div>
+                            {/* Rate Card / Cover Banner Pill (Clickable -> Rate Card Page) */}
+                            {(() => {
+                                const rateCardSlug = activeFilterCategory?.slug || category?.slug || 'ac-repair';
+                                const rateCardEnabled = pageConfig?.rateCardMeta?.enabled !== false;
+                                if (!rateCardEnabled) {
+                                    return (
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                width: '100%',
+                                                padding: '12px 16px',
+                                                borderRadius: 12,
+                                                backgroundColor: '#f8fafc',
+                                                border: '1px solid #e2e8f0',
+                                                textAlign: 'left'
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <span style={{
+                                                    fontSize: 11,
+                                                    fontWeight: 800,
+                                                    color: '#0d9488',
+                                                    textTransform: 'lowercase',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 3
+                                                }}>
+                                                    ✓ {hero.rateCardBadge || 'sorted cover'}
+                                                </span>
+                                                <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                                                    {hero.rateCardText || 'Standard rate card'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                                return (
+                                    <Link
+                                        href={`/services/${rateCardSlug}/rate-card`}
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            width: '100%',
+                                            padding: '12px 16px',
+                                            borderRadius: 12,
+                                            backgroundColor: '#f8fafc',
+                                            border: '1px solid #e2e8f0',
+                                            textAlign: 'left',
+                                            textDecoration: 'none',
+                                            cursor: 'pointer',
+                                            transition: 'background-color 0.15s ease, border-color 0.15s ease'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <span style={{
+                                                fontSize: 11,
+                                                fontWeight: 800,
+                                                color: '#0d9488',
+                                                textTransform: 'lowercase',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: 3
+                                            }}>
+                                                ✓ {hero.rateCardBadge || 'sorted cover'}
+                                            </span>
+                                            <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                                                {hero.rateCardText || 'Standard rate card'}
+                                            </span>
+                                        </div>
+                                        <ChevronRight size={16} color="#64748b" />
+                                    </Link>
+                                );
+                            })()}
                         </div>
                     </section>
 

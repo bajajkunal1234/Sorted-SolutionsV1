@@ -42,11 +42,13 @@ import {
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
+import EcomV2RateCardEditor from './EcomV2RateCardEditor';
 
 const SECTION_LABELS = {
     hero: '🎬 Top Media & Hero',
     applianceType: '📱 Subcategories (Appliance Types)',
-    services: '📦 Horizontal Services Carousel'
+    services: '📦 Horizontal Services Carousel',
+    rateCard: '📋 Rate Card'
 };
 
 export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates }) {
@@ -2013,6 +2015,18 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                 )}
                             </div>
                         </div>
+                    )}
+
+                    {/* TAB 4: RATE CARD */}
+                    {activeTab === 'rateCard' && (
+                        <EcomV2RateCardEditor
+                            categorySlug={activePage?.categorySlug}
+                            categoryName={activePage?.categoryName}
+                            rateCard={pageConfig?.rateCard}
+                            onChange={(nextRateCard) => setPageConfig(prev => ({ ...prev, rateCard: nextRateCard }))}
+                            onSave={handleSaveConfig}
+                            saving={saving}
+                        />
                     )}
                 </div>
             )}
