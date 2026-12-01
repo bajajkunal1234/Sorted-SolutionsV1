@@ -52,7 +52,9 @@ export default function CategoryStorefront({
     initialType = null,
     pageConfig = null,
     initialConfig = null,
-    initialLogos = null
+    initialLogos = null,
+    locationContext = null,
+    filterCategories = null
 }) {
     const router = useRouter();
     const pathname = usePathname();
@@ -62,6 +64,15 @@ export default function CategoryStorefront({
     const effectiveLogos = brandLogos || initialLogos;
     const resolvedConfig = pageConfig || initialConfig || {};
 
+    // Optional category filter strip (used on /booking quick-book hub)
+    const urlCategoryParam = searchParams?.get('category') || null;
+    const activeFilterCategory = useMemo(() => {
+        if (!Array.isArray(filterCategories) || filterCategories.length === 0 || category) return null;
+        if (!urlCategoryParam) return null;
+        const norm = urlCategoryParam.toLowerCase();
+        return filterCategories.find(c => String(c.slug || '').toLowerCase() === norm) || null;
+    }, [filterCategories, category, urlCategoryParam]);
+
     // Active subcategories list
     const activeSubcategories = useMemo(() => {
         if (Array.isArray(subcategories) && subcategories.length > 0) {
@@ -70,8 +81,11 @@ export default function CategoryStorefront({
         if (Array.isArray(category?.subcategories) && category.subcategories.length > 0) {
             return category.subcategories.filter(s => !s.isDeleted);
         }
+        if (Array.isArray(activeFilterCategory?.subcategories) && activeFilterCategory.subcategories.length > 0) {
+            return activeFilterCategory.subcategories.filter(s => !s.isDeleted && s.enabled !== false);
+        }
         return [];
-    }, [subcategories, category]);
+    }, [subcategories, category, activeFilterCategory]);
 
     // Config sections (from admin or defaults)
     const hero = resolvedConfig?.hero || {};
@@ -139,14 +153,20 @@ export default function CategoryStorefront({
         updateUrl({ type: nextSlug || null, service: null, highlight: null }, 'replace');
     }, [category?.slug, initialType, pathname, updateUrl]);
 
-    // Filter services based on selected appliance type
+    // Filter services based on selected category filter & appliance type
+    const categoryFilteredServices = useMemo(() => {
+        if (!activeFilterCategory) return services;
+        const targetSlug = String(activeFilterCategory.slug || '').toLowerCase();
+        return services.filter(s => String(s.categorySlug || '').toLowerCase() === targetSlug);
+    }, [services, activeFilterCategory]);
+
     const displayedServices = useMemo(() => {
         // When category has appliance types, keep services blank until an appliance type is selected
         if (hasApplianceTypes && !selectedSubcategory) {
             return [];
         }
         if (!selectedSubcategory) {
-            return services;
+            return categoryFilteredServices;
         }
 
         const targetClean = selectedSubcategory.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -156,7 +176,7 @@ export default function CategoryStorefront({
         const subNameWords = (subObj?.name || '').toLowerCase();
         const subIdClean = (subObj?.id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-        const matched = services.filter(s => {
+        const matched = categoryFilteredServices.filter(s => {
             const subClean = (s.subcategory || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             const subRaw = (s.subcategory || '').toLowerCase();
 
@@ -351,8 +371,8 @@ export default function CategoryStorefront({
                     <HeroTopHeaderBar
                         initialLogos={initialLogos}
                         showBackButton={true}
-                        backHref="/"
-                        backTitle="Back to Home"
+                        backHref={locationContext?.slug ? `/location/${locationContext.slug}` : '/'}
+                        backTitle={locationContext?.name ? `Back to ${locationContext.name}` : 'Back to Home'}
                     />
                 </div>
             )}
@@ -470,8 +490,8 @@ export default function CategoryStorefront({
                             <HeroTopHeaderBar
                                 initialLogos={initialLogos}
                                 showBackButton={true}
-                                backHref="/"
-                                backTitle="Back to Home"
+                                backHref={locationContext?.slug ? `/location/${locationContext.slug}` : '/'}
+                                backTitle={locationContext?.name ? `Back to ${locationContext.name}` : 'Back to Home'}
                             />
                         </div>
 
@@ -603,6 +623,25 @@ export default function CategoryStorefront({
                     {/* Title, Rating & Rate Card Pill */}
                     <section style={{ marginBottom: 18 }}>
                         <div>
+                            {locationContext?.name && (
+                                <div style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    backgroundColor: '#f5f3ff',
+                                    border: '1px solid #ddd6fe',
+                                    color: '#6338f5',
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    marginBottom: 8
+                                }}>
+                                    <MapPin size={12} />
+                                    <span>Serving {locationContext.name}, Mumbai</span>
+                                </div>
+                            )}
+
                             <h1 style={{
                                 fontSize: 'clamp(22px, 5vw, 26px)',
                                 fontWeight: 800,
@@ -611,7 +650,13 @@ export default function CategoryStorefront({
                                 letterSpacing: '-0.02em',
                                 lineHeight: 1.2
                             }}>
-                                {hero.title || `${category?.name || 'Appliance'} Service & Repair`}
+                                {(() => {
+                                    const baseTitle = hero.title || `${activeFilterCategory?.name || category?.name || 'Appliance'} Service & Repair`;
+                                    if (locationContext?.name && !baseTitle.toLowerCase().includes(locationContext.name.toLowerCase())) {
+                                        return `${baseTitle} in ${locationContext.name}`;
+                                    }
+                                    return baseTitle;
+                                })()}
                             </h1>
 
                             <div style={{
@@ -913,6 +958,55 @@ export default function CategoryStorefront({
             <div className="v2-cat-center-col">
                 <div className="v2-cat-mobile-pad">
                     <div className="v2-cat-mobile-divider" style={{ height: 1, backgroundColor: '#f1f5f9', margin: '18px 0' }} />
+
+                    {/* Optional Category Filter Strip (used on /booking quick-book hub) */}
+                    {!category && Array.isArray(filterCategories) && filterCategories.length > 0 && (
+                        <div style={{ marginBottom: 16 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                Filter by Appliance
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                <button
+                                    type="button"
+                                    onClick={() => updateUrl({ category: null, type: null, service: null, highlight: null }, 'replace')}
+                                    style={{
+                                        padding: '7px 14px',
+                                        borderRadius: 999,
+                                        border: !activeFilterCategory ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
+                                        backgroundColor: !activeFilterCategory ? '#f5f3ff' : '#ffffff',
+                                        color: !activeFilterCategory ? '#6338f5' : '#334155',
+                                        fontSize: 12.5,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    All Appliances
+                                </button>
+                                {filterCategories.map(cat => {
+                                    const active = activeFilterCategory?.slug === cat.slug;
+                                    return (
+                                        <button
+                                            key={cat.slug}
+                                            type="button"
+                                            onClick={() => updateUrl({ category: cat.slug, type: null, service: null, highlight: null }, 'replace')}
+                                            style={{
+                                                padding: '7px 14px',
+                                                borderRadius: 999,
+                                                border: active ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
+                                                backgroundColor: active ? '#f5f3ff' : '#ffffff',
+                                                color: active ? '#6338f5' : '#334155',
+                                                fontSize: 12.5,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            {cat.shortLabel || cat.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
 
                     {/* ══════════════ 3. HORIZONTAL SCROLLING SERVICES CAROUSEL / DESKTOP GRID ══════════════ */}
                     {servicesSection.enabled !== false && (
@@ -1327,7 +1421,7 @@ export default function CategoryStorefront({
             {selectedServiceModal && (
                 <WebServiceModal
                     service={selectedServiceModal}
-                    category={category}
+                    category={activeFilterCategory || category}
                     onClose={handleCloseServiceModal}
                 />
             )}

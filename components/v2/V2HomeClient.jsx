@@ -12,8 +12,9 @@ import SlidingThumbnail from './SlidingThumbnail';
 import HomepageSections, { HomepageSectionDeepLinkHandler } from './HomepageSections';
 import CallAssistStrip from './CallAssistStrip';
 import { TrustedInMumbaiSection, ServingAcrossMumbaiSection } from './TrustedAndAreasSections';
+import V2LocationSeoSection from './V2LocationSeoSection';
 
-export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null }) {
+export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null, locationContext = null }) {
     const activeCategories = Array.isArray(categories) && categories.length > 0
         ? categories
         : V2_CATEGORIES;
@@ -41,7 +42,9 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                                 <HeroTopHeaderBar
                                     initialLogos={initialLogos}
                                     phoneNumber={callAssist?.phoneNumber}
-                                    showBackButton={false}
+                                    showBackButton={Boolean(locationContext)}
+                                    backHref="/"
+                                    backTitle="Back to Home"
                                 />
 
                                 {/* Floating Search Bar */}
@@ -57,7 +60,13 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                 <section className="v2-surface-sheet">
                     <div className="v2-container">
                         <div className="v2-section-head">
-                            <h2>Appliance Services</h2>
+                            {locationContext?.name ? (
+                                <h1 style={{ fontSize: 'inherit', fontWeight: 'inherit', margin: 0 }}>
+                                    Appliance Services in {locationContext.name}
+                                </h1>
+                            ) : (
+                                <h2>Appliance Services</h2>
+                            )}
                             <Link
                                 href="/services"
                                 style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
@@ -67,10 +76,20 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                         </div>
 
                         <div className="v2-cat-grid">
-                            {activeCategories.map(cat => (
+                            {activeCategories.map(cat => {
+                                const hasLocServicePage = Boolean(
+                                    locationContext?.slug &&
+                                    Array.isArray(locationContext.activeServiceSlugs) &&
+                                    locationContext.activeServiceSlugs.includes(cat.slug)
+                                );
+                                const tileHref = hasLocServicePage
+                                    ? `/location/${locationContext.slug}/${cat.slug}`
+                                    : `/services/${cat.slug}`;
+
+                                return (
                                 <Link
                                     key={cat.slug}
-                                    href={`/services/${cat.slug}`}
+                                    href={tileHref}
                                     prefetch={true}
                                     className="v2-cat-tile"
                                     style={{
@@ -104,7 +123,8 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                                     </div>
                                     <span className="v2-cat-label">{cat.mobileLabel || cat.name}</span>
                                 </Link>
-                            ))}
+                                );
+                            })}
 
                             {/* 2 Utility Tiles to complete balanced 4x2 grid */}
                             <Link href="/customer?tab=plans" className="v2-cat-tile">
@@ -217,6 +237,9 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
             {(callAssist?.position === 'after_sections' || callAssist?.position === 'both') && (
                 <CallAssistStrip config={callAssist} />
             )}
+
+            {/* ── Localized Mumbai SEO Areas, FAQs & Nearby Locations (on /location/[loc]) ── */}
+            <V2LocationSeoSection locationContext={locationContext} />
 
             {/* ── Trusted in Mumbai (Reviews Carousel) ── */}
             <TrustedInMumbaiSection config={trustedReviews} reviews={liveReviews} />
