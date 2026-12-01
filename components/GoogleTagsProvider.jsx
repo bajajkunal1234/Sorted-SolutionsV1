@@ -73,18 +73,21 @@ export default async function GoogleTagsProvider({ config = null }) {
 
     return (
         <>
+            {/* ── Google tag / Google Tag Manager (head snippet — placed first in <head>) ── */}
+            {gtmId && (
+                <>
+                    <script async src={`https://www.googletagmanager.com/gtm.js?id=${gtmId}`} />
+                    <script
+                        dangerouslySetInnerHTML={{
+                            __html: `window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());`
+                        }}
+                    />
+                </>
+            )}
+
             {/* ── Google Search Console Verification ── */}
             {searchConsoleVerification && (
                 <meta name="google-site-verification" content={searchConsoleVerification} />
-            )}
-
-            {/* ── Google Tag Manager (head snippet) ── */}
-            {gtmId && (
-                <script
-                    dangerouslySetInnerHTML={{
-                        __html: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId}');`
-                    }}
-                />
             )}
 
             {/* ── Google Analytics 4 (only if no GTM) ── */}

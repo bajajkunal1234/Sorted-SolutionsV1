@@ -80,6 +80,8 @@ export default async function RootLayout({ children }) {
     return (
         <html lang="en" suppressHydrationWarning>
             <head>
+                {/* Google tracking tags (GTM, GA4, Ads, Schema) — placed immediately after <head> */}
+                <GoogleTagsProvider config={googleConfig} />
                 <script
                     dangerouslySetInnerHTML={{
                         __html: `
@@ -225,8 +227,6 @@ export default async function RootLayout({ children }) {
                 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
                 {/* Manual ReCAPTCHA loading to ensure Firebase Auth identity verification */}
                 <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-                {/* Google tracking tags (GTM, GA4, Ads, Schema) — populated from Admin > Google APIs */}
-                <GoogleTagsProvider config={googleConfig} />
             </head>
             <body style={{ overflowX: 'hidden', maxWidth: '100vw' }} suppressHydrationWarning>
                 {/* GTM noscript iframe fallback — placed immediately after <body> opens as per Google specification */}
