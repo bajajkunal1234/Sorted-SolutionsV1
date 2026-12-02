@@ -30,6 +30,7 @@ import {
     getLayoutsForType,
     getLayoutMeta,
     sanitizeHomepageSection,
+    buildHomepageSectionSitelinkPath,
     buildHomepageSectionSitelinkUrl
 } from '@/lib/v2/homepageSectionsConfig';
 import HomepageSections from '@/components/v2/HomepageSections';
