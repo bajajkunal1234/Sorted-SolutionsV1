@@ -112,6 +112,7 @@ export default async function HomePage() {
                     trustedReviews={trustAndSeo?.trustedReviews || null}
                     liveReviews={trustAndSeo?.liveReviews || null}
                     servingAreas={trustAndSeo?.servingAreas || null}
+                    homepageFaqs={trustAndSeo?.homepageFaqs || null}
                 />
             </Suspense>
         </>

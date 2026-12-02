@@ -25,7 +25,8 @@ import {
     Layout,
     Sliders,
     Phone,
-    Star
+    Star,
+    HelpCircle
 } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
@@ -36,11 +37,14 @@ import {
     DEFAULT_TRUSTED_REVIEWS,
     sanitizeTrustedReviews,
     DEFAULT_SERVING_AREAS,
-    sanitizeServingAreas
+    sanitizeServingAreas,
+    DEFAULT_HOMEPAGE_FAQS,
+    sanitizeHomepageFaqs
 } from '@/lib/v2/homepageSectionsConfig';
 import CallAssistStrip from '@/components/v2/CallAssistStrip';
 import EcomV2HomepageSectionsBuilder from './EcomV2HomepageSectionsBuilder';
 import EcomV2HomepageReviewsSeoTab from './EcomV2HomepageReviewsSeoTab';
+import EcomV2HomepageFaqsTab from './EcomV2HomepageFaqsTab';
 import '@/app/v2/v2.css';
 
 const DIRECTION_STYLES = [
@@ -63,9 +67,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
     // Call & WhatsApp Assist Card State
     const [callAssist, setCallAssist] = useState(DEFAULT_CALL_ASSIST);
 
-    // Trusted Reviews & Serving Areas State
+    // Trusted Reviews, Serving Areas & FAQs State
     const [trustedReviews, setTrustedReviews] = useState(DEFAULT_TRUSTED_REVIEWS);
     const [servingAreas, setServingAreas] = useState(DEFAULT_SERVING_AREAS);
+    const [homepageFaqs, setHomepageFaqs] = useState(DEFAULT_HOMEPAGE_FAQS);
 
     // Logos State
     const [logos, setLogos] = useState({
@@ -125,6 +130,9 @@ export default function EcomV2HomepageSettings({ onBack }) {
                 if (json.data.servingAreas) {
                     setServingAreas(sanitizeServingAreas(json.data.servingAreas));
                 }
+                if (json.data.homepageFaqs) {
+                    setHomepageFaqs(sanitizeHomepageFaqs(json.data.homepageFaqs));
+                }
             } else {
                 setErrorMessage(json.error || 'Failed to load homepage config');
             }
@@ -160,7 +168,8 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     sections,
                     callAssist,
                     trustedReviews,
-                    servingAreas
+                    servingAreas,
+                    homepageFaqs
                 })
             });
             const json = await res.json();
@@ -564,6 +573,32 @@ export default function EcomV2HomepageSettings({ onBack }) {
 
                 <button
                     type="button"
+                    onClick={() => setActiveSection('faqs')}
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        padding: '8px 6px',
+                        border: 'none',
+                        borderRadius: 7,
+                        backgroundColor: activeSection === 'faqs' ? '#3b82f6' : 'transparent',
+                        color: activeSection === 'faqs' ? '#ffffff' : 'var(--text-secondary)',
+                        fontSize: 12,
+                        fontWeight: activeSection === 'faqs' ? 700 : 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                    }}
+                >
+                    <HelpCircle size={14} style={{ flexShrink: 0 }} />
+                    <span>FAQs</span>
+                </button>
+
+                <button
+                    type="button"
                     onClick={() => setActiveSection('logos')}
                     style={{
                         display: 'inline-flex',
@@ -628,6 +663,13 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     onChangeTrustedReviews={setTrustedReviews}
                     servingAreas={servingAreas}
                     onChangeServingAreas={setServingAreas}
+                />
+            )}
+
+            {activeSection === 'faqs' && (
+                <EcomV2HomepageFaqsTab
+                    homepageFaqs={homepageFaqs}
+                    onChange={setHomepageFaqs}
                 />
             )}
 

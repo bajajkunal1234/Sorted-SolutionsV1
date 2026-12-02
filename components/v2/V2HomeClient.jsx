@@ -11,10 +11,10 @@ import HeroTopHeaderBar from './HeroTopHeaderBar';
 import SlidingThumbnail from './SlidingThumbnail';
 import HomepageSections, { HomepageSectionDeepLinkHandler } from './HomepageSections';
 import CallAssistStrip from './CallAssistStrip';
-import { TrustedInMumbaiSection, ServingAcrossMumbaiSection } from './TrustedAndAreasSections';
+import { TrustedInMumbaiSection, ServingAcrossMumbaiSection, HomepageFaqSection } from './TrustedAndAreasSections';
 import V2LocationSeoSection from './V2LocationSeoSection';
 
-export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null, locationContext = null }) {
+export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null, homepageFaqs = null, locationContext = null }) {
     const activeCategories = Array.isArray(categories) && categories.length > 0
         ? categories
         : V2_CATEGORIES;
@@ -28,6 +28,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                     sections={homepageSections}
                     trustedReviews={trustedReviews}
                     servingAreas={servingAreas}
+                    homepageFaqs={homepageFaqs}
                 />
             </Suspense>
             {/* ── Top Band: Full-bleed Stack on Mobile | 2 Equal Columns on Desktop (UC Style) ── */}
@@ -246,6 +247,9 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
 
             {/* ── Serving Across Mumbai (Non-Clickable SEO Area Pills) ── */}
             <ServingAcrossMumbaiSection config={servingAreas} />
+
+            {/* ── Homepage FAQs Section ── */}
+            <HomepageFaqSection config={homepageFaqs} />
         </div>
     );
 }

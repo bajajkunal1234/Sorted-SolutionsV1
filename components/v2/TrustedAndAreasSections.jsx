@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, ChevronDown, HelpCircle, Star } from 'lucide-react';
 import {
     DEFAULT_TRUSTED_REVIEWS,
     DEFAULT_SERVING_AREAS,
+    DEFAULT_HOMEPAGE_FAQS,
     sanitizeTrustedReviews,
     sanitizeServingAreas,
+    sanitizeHomepageFaqs,
     resolveSectionSlug
 } from '@/lib/v2/homepageSectionsConfig';
 
@@ -215,6 +217,195 @@ export function ServingAcrossMumbaiSection({ config = null, preview = false }) {
                             </span>
                         ))}
                     </div>
+                </div>
+            </div>
+        </section>
+    );
+}
+
+export function HomepageFaqSection({ config = null, preview = false }) {
+    const cfg = sanitizeHomepageFaqs(config || DEFAULT_HOMEPAGE_FAQS);
+    const sectionSlug = resolveSectionSlug({ id: 'faqs', slug: cfg.slug, title: cfg.title }, 0);
+
+    const visibleItems = useMemo(
+        () => (cfg.items || []).filter(item => item && (preview || item.enabled !== false)),
+        [cfg.items, preview]
+    );
+
+    const categories = useMemo(() => {
+        const seen = new Set();
+        const cats = [];
+        visibleItems.forEach(item => {
+            const c = String(item.category || 'General').trim() || 'General';
+            if (!seen.has(c.toLowerCase())) {
+                seen.add(c.toLowerCase());
+                cats.push(c);
+            }
+        });
+        return cats;
+    }, [visibleItems]);
+
+    const [activeCategory, setActiveCategory] = useState('all');
+    const [openIds, setOpenIds] = useState(() => {
+        if (cfg.expandFirst && visibleItems[0]?.id) {
+            return [visibleItems[0].id];
+        }
+        return [];
+    });
+
+    // Keep first item open cleanly if expandFirst toggles on
+    useEffect(() => {
+        if (cfg.expandFirst && visibleItems[0]?.id) {
+            setOpenIds(prev => (prev.length === 0 ? [visibleItems[0].id] : prev));
+        } else if (!cfg.expandFirst) {
+            setOpenIds([]);
+        }
+    }, [cfg.expandFirst, visibleItems[0]?.id]);
+
+    const filteredItems = useMemo(() => {
+        if (cfg.layout !== 'category_tabs' || activeCategory === 'all') {
+            return visibleItems;
+        }
+        return visibleItems.filter(
+            item => (item.category || 'General').toLowerCase() === activeCategory.toLowerCase()
+        );
+    }, [cfg.layout, activeCategory, visibleItems]);
+
+    if (!preview && cfg.enabled === false) return null;
+    if (visibleItems.length === 0) return null;
+
+    const toggleItem = (id) => {
+        setOpenIds(prev => {
+            const isOpen = prev.includes(id);
+            if (isOpen) return prev.filter(x => x !== id);
+            return cfg.allowMultiple ? [...prev, id] : [id];
+        });
+    };
+
+    const isDark = cfg.theme === 'dark';
+    const isSoftIndigo = cfg.theme === 'soft_indigo';
+
+    const faqSchema = !preview && cfg.enableSchema !== false ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: visibleItems.map(item => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+                '@type': 'Answer',
+                text: item.answer
+            }
+        }))
+    } : null;
+
+    const renderFaqItem = (item, idx, variantClass) => {
+        const isOpen = openIds.includes(item.id);
+        return (
+            <div
+                key={item.id || idx}
+                className={`v2-faq-item ${variantClass} ${isOpen ? 'is-open' : ''} ${isDark ? 'is-dark' : ''}`}
+            >
+                <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleItem(item.id)}
+                    className="v2-faq-q-btn"
+                >
+                    <span className="v2-faq-q-left">
+                        {cfg.layout === 'compact_cards' && (
+                            <span className="v2-faq-q-num">Q{idx + 1}</span>
+                        )}
+                        <span className="v2-faq-q-text">{item.question}</span>
+                    </span>
+                    <ChevronDown
+                        size={17}
+                        className={`v2-faq-chevron ${isOpen ? 'rotated' : ''}`}
+                    />
+                </button>
+                {isOpen && (
+                    <div className="v2-faq-a-body">
+                        <p>{item.answer}</p>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    return (
+        <section
+            id={preview ? undefined : sectionSlug}
+            data-section-slug={sectionSlug}
+            className={`v2-faq-section ${isDark ? 'theme-dark' : isSoftIndigo ? 'theme-soft-indigo' : 'theme-light'}`}
+            aria-label={cfg.title}
+            style={{ scrollMarginTop: 88 }}
+        >
+            {faqSchema && (
+                <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+                />
+            )}
+
+            <div className="v2-container">
+                <div className={`v2-faq-shell ${cfg.layout === 'classic_accordion' || cfg.layout === 'category_tabs' ? 'is-boxed' : 'is-grid-wrap'}`}>
+                    <div className="v2-faq-head">
+                        <div>
+                            <h2>{cfg.title}</h2>
+                            {cfg.subtitle && (
+                                <p className="v2-faq-subtitle">{cfg.subtitle}</p>
+                            )}
+                        </div>
+                        {cfg.badgeText && (
+                            <span className="v2-faq-badge">
+                                <HelpCircle size={13} />
+                                <span>{cfg.badgeText}</span>
+                            </span>
+                        )}
+                    </div>
+
+                    {cfg.layout === 'category_tabs' && categories.length > 1 && (
+                        <div className="v2-faq-tabs" role="tablist" aria-label="FAQ Topics">
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeCategory === 'all'}
+                                onClick={() => setActiveCategory('all')}
+                                className={`v2-faq-tab-pill ${activeCategory === 'all' ? 'active' : ''}`}
+                            >
+                                All ({visibleItems.length})
+                            </button>
+                            {categories.map(cat => (
+                                <button
+                                    key={cat}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeCategory.toLowerCase() === cat.toLowerCase()}
+                                    onClick={() => setActiveCategory(cat)}
+                                    className={`v2-faq-tab-pill ${activeCategory.toLowerCase() === cat.toLowerCase() ? 'active' : ''}`}
+                                >
+                                    {cat}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {cfg.layout === 'two_column_grid' && (
+                        <div className={`v2-faq-grid-2col ${preview ? 'is-preview' : ''}`}>
+                            {visibleItems.map((item, idx) => renderFaqItem(item, idx, 'variant-card'))}
+                        </div>
+                    )}
+
+                    {cfg.layout === 'compact_cards' && (
+                        <div className="v2-faq-stack">
+                            {visibleItems.map((item, idx) => renderFaqItem(item, idx, 'variant-compact'))}
+                        </div>
+                    )}
+
+                    {(cfg.layout === 'classic_accordion' || cfg.layout === 'category_tabs') && (
+                        <div className="v2-faq-list">
+                            {filteredItems.map((item, idx) => renderFaqItem(item, idx, 'variant-classic'))}
+                        </div>
+                    )}
                 </div>
             </div>
         </section>

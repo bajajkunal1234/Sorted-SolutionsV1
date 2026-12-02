@@ -18,8 +18,10 @@ import {
     SECTION_THEMES,
     DEFAULT_TRUSTED_REVIEWS,
     DEFAULT_SERVING_AREAS,
+    DEFAULT_HOMEPAGE_FAQS,
     sanitizeTrustedReviews,
     sanitizeServingAreas,
+    sanitizeHomepageFaqs,
     resolveSectionSlug,
     slugifyHomepageSection,
 } from '@/lib/v2/homepageSectionsConfig';
@@ -1036,7 +1038,7 @@ function VideoBannerSection({ section, isDark }) {
     );
 }
 
-export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews = null, servingAreas = null }) {
+export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews = null, servingAreas = null, homepageFaqs = null }) {
     const searchParams = useSearchParams();
     const lastTrackedRef = useRef('');
 
@@ -1103,6 +1105,24 @@ export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews =
             });
         }
 
+        const faqCfg = sanitizeHomepageFaqs(homepageFaqs || DEFAULT_HOMEPAGE_FAQS);
+        if (faqCfg.enabled !== false && Array.isArray(faqCfg.items) && faqCfg.items.some(i => i?.enabled !== false)) {
+            const faqDomId = resolveSectionSlug({ id: 'faqs', slug: faqCfg.slug, title: faqCfg.title }, 0);
+            targets.push({
+                domId: faqDomId,
+                title: faqCfg.title || 'Common Questions',
+                type: 'homepage_faqs',
+                aliases: [
+                    faqDomId,
+                    slugifyHomepageSection(faqCfg.title),
+                    'faq',
+                    'faqs',
+                    'common-questions',
+                    'questions'
+                ].filter(Boolean)
+            });
+        }
+
         const matched = targets.find(t => t.aliases.includes(normTarget) || t.aliases.includes(rawLower));
         if (!matched) return;
 
@@ -1132,7 +1152,7 @@ export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews =
             clearTimeout(t1);
             clearTimeout(t2);
         };
-    }, [sections, trustedReviews, servingAreas, searchParams]);
+    }, [sections, trustedReviews, servingAreas, homepageFaqs, searchParams]);
 
     return null;
 }
