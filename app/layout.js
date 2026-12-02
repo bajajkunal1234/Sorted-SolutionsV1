@@ -5,6 +5,7 @@ import GoogleTagsProvider, { GoogleTagsBodyNoscript, getGoogleConfig } from '@/c
 import ClickTracker from '@/components/ClickTracker'
 import FloatingCTA from '@/components/common/FloatingCTA'
 import FirstPartyTracker from '@/components/common/FirstPartyTracker'
+import GooglePhoneConversion from '@/components/common/GooglePhoneConversion'
 import { SpeedInsights } from "@vercel/speed-insights/next"
 
 import { supabase } from '@/lib/supabase'
@@ -249,6 +250,9 @@ export default async function RootLayout({ children }) {
                 </Suspense>
                 <Suspense fallback={null}>
                     <FirstPartyTracker />
+                </Suspense>
+                <Suspense fallback={null}>
+                    <GooglePhoneConversion />
                 </Suspense>
                 <SpeedInsights />
             </body>
