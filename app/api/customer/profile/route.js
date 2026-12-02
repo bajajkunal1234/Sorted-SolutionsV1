@@ -1,6 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase-server'
 import { logInteractionServer } from '@/lib/log-interaction-server'
 import { NextResponse } from 'next/server'
+import { resolveCustomerDisplayName } from '@/lib/v2/customerNameResolver'
 
 export async function GET(request) {
     try {
@@ -31,6 +32,13 @@ export async function GET(request) {
 
         // Remove sensitive data if any
         const { password_hash, ...profileData } = customer
+        const resolved = await resolveCustomerDisplayName(supabase, profileData)
+        if (resolved.name) {
+            profileData.name = resolved.name
+        }
+        if (resolved.ledgerId && !profileData.ledger_id) {
+            profileData.ledger_id = resolved.ledgerId
+        }
 
         return NextResponse.json({
             success: true,
@@ -61,13 +69,17 @@ export async function PATCH(request) {
         delete updates.password_hash
         delete updates.id
 
+        const cleanName = typeof updates.name === 'string' ? updates.name.trim() : undefined;
+        const dbUpdates = {
+            ...updates,
+            ...(cleanName !== undefined ? { name: cleanName, full_name: updates.full_name || cleanName, profile_complete: true } : {}),
+            updated_at: new Date().toISOString()
+        };
+
         const supabase = createServerSupabase()
         const { data: customer, error } = await supabase
             .from('customers')
-            .update({
-                ...updates,
-                updated_at: new Date().toISOString()
-            })
+            .update(dbUpdates)
             .eq('id', customerId)
             .select()
             .single()

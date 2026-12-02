@@ -59,6 +59,9 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
     const [invoicesByJob, setInvoicesByJob] = useState({});
     const [loadingData, setLoadingData] = useState(false);
     const [actionMessage, setActionMessage] = useState('');
+    const [editingName, setEditingName] = useState(false);
+    const [nameDraft, setNameDraft] = useState('');
+    const [savingName, setSavingName] = useState(false);
 
     const customerId = customerSession?.customerId || customerSession?.id || null;
 
@@ -66,20 +69,33 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
         if (!customerId) return;
         setLoadingData(true);
         try {
-            const [jobsRes, propsRes, amcRes, rentalRes] = await Promise.all([
+            const [profileRes, jobsRes, propsRes, amcRes, rentalRes] = await Promise.all([
+                fetch(`/api/customer/profile?customerId=${encodeURIComponent(customerId)}`),
                 fetch(`/api/customer/jobs?customerId=${encodeURIComponent(customerId)}`),
                 fetch(`/api/customer/properties?customerId=${encodeURIComponent(customerId)}`),
                 fetch(`/api/customer/amc?customerId=${encodeURIComponent(customerId)}`),
                 fetch(`/api/customer/rentals?customerId=${encodeURIComponent(customerId)}`),
             ]);
 
-            const [jobsJson, propsJson, amcJson, rentalJson] = await Promise.all([
+            const [profileJson, jobsJson, propsJson, amcJson, rentalJson] = await Promise.all([
+                profileRes.json().catch(() => ({})),
                 jobsRes.json().catch(() => ({})),
                 propsRes.json().catch(() => ({})),
                 amcRes.json().catch(() => ({})),
                 rentalRes.json().catch(() => ({})),
             ]);
 
+            if (profileJson.success && profileJson.customer?.name) {
+                const serverName = String(profileJson.customer.name).trim();
+                if (serverName && serverName !== customerSession?.name) {
+                    saveCustomerSession({
+                        ...customerSession,
+                        id: customerId,
+                        name: serverName,
+                        profile_complete: profileJson.customer.profile_complete ?? customerSession?.profile_complete,
+                    });
+                }
+            }
             if (jobsJson.success) setJobs(jobsJson.jobs || []);
             if (propsJson.success) setProperties(propsJson.properties || propsJson.data || []);
             if (amcJson.success) setAmcs(amcJson.contracts || amcJson.amcs || amcJson.data || []);
@@ -88,7 +104,39 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
         } finally {
             setLoadingData(false);
         }
-    }, [customerId]);
+    }, [customerId, customerSession, saveCustomerSession]);
+
+    const handleSaveCustomerName = async (e) => {
+        e.preventDefault();
+        const clean = nameDraft.trim();
+        if (!clean || !customerId) return;
+        setSavingName(true);
+        setActionMessage('');
+        try {
+            const res = await fetch('/api/customer/profile', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ customerId, name: clean }),
+            });
+            const json = await res.json();
+            if (json.success && json.customer) {
+                saveCustomerSession({
+                    ...customerSession,
+                    id: customerId,
+                    name: json.customer.name || clean,
+                    profile_complete: true,
+                });
+                setEditingName(false);
+                setActionMessage('Your profile name has been updated.');
+            } else {
+                setActionMessage(json.error || 'Could not update name right now.');
+            }
+        } catch (_) {
+            setActionMessage('Network error while saving name.');
+        } finally {
+            setSavingName(false);
+        }
+    };
 
     useEffect(() => {
         if (customerId) loadPortalData();
@@ -182,7 +230,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
             <div className="v2-container" style={{ paddingTop: 32, maxWidth: 460 }}>
                 <div className="v2-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <div>
-                        <span className="v2-service-tag">Sorted Customer App Preview</span>
+                        <span className="v2-service-tag">Sorted Care Account</span>
                         <h1 style={{ margin: '4px 0 6px', fontSize: 22 }}>Sign in with Mobile OTP</h1>
                         <p style={{ margin: 0, fontSize: 13.5, color: '#5b6476' }}>
                             Track your bookings, download GST invoices, approve technician quotes & manage AMC plans.
@@ -201,13 +249,6 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                             }
                         }}
                     />
-
-                    <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, fontSize: 12.5, color: '#64748b' }}>
-                        Prefer classic username & password login?{' '}
-                        <Link href="/login" style={{ color: '#6338f5', fontWeight: 700, textDecoration: 'none' }}>
-                            Go to Classic Login →
-                        </Link>
-                    </div>
                 </div>
             </div>
         );
@@ -499,15 +540,61 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                     {activeTab === 'profile' && (
                         <div className="v2-card" style={{ maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 14 }}>
                             <strong style={{ fontSize: 16 }}>Account Information</strong>
-                            <div style={{ fontSize: 13.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                <div>Name: <strong>{customerSession.name || 'Sorted Customer'}</strong></div>
+                            <div style={{ fontSize: 13.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                {!editingName ? (
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                        <div>Name: <strong>{customerSession.name || 'Sorted Customer'}</strong></div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setNameDraft(customerSession.name || '');
+                                                setEditingName(true);
+                                            }}
+                                            style={{
+                                                border: 'none',
+                                                background: 'transparent',
+                                                color: '#6338f5',
+                                                fontSize: 12.5,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            Edit Name
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <form onSubmit={handleSaveCustomerName} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <input
+                                            type="text"
+                                            className="v2-input"
+                                            value={nameDraft}
+                                            onChange={(e) => setNameDraft(e.target.value)}
+                                            placeholder="Enter your full name"
+                                            style={{ flex: 1, minWidth: 180, height: 38 }}
+                                            required
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={savingName || !nameDraft.trim()}
+                                            className="v2-primary-btn"
+                                            style={{ width: 'auto', height: 38, padding: '0 14px', fontSize: 13 }}
+                                        >
+                                            {savingName ? 'Saving...' : 'Save'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingName(false)}
+                                            className="v2-secondary-btn"
+                                            style={{ height: 38, padding: '0 12px', fontSize: 13 }}
+                                        >
+                                            Cancel
+                                        </button>
+                                    </form>
+                                )}
                                 <div>Phone: <strong>+91 {String(customerSession.phone || '').replace(/\D/g, '').slice(-10)}</strong></div>
                                 <div>Account ID: <code>{customerId}</code></div>
                             </div>
                             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                                <Link href="/customer" className="v2-secondary-btn">
-                                    Open Classic Customer Portal
-                                </Link>
                                 <button
                                     type="button"
                                     onClick={logoutCustomerSession}

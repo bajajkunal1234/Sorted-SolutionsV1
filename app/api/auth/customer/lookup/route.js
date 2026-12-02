@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
+import { resolveCustomerDisplayName } from '@/lib/v2/customerNameResolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export async function GET(request) {
         const loosePattern = '%' + rawPhone.split('').join('%') + '%';
         const { data: candidates, error } = await supabase
             .from('customers')
-            .select('id, phone, profile_complete, full_name, name')
+            .select('id, phone, profile_complete, full_name, name, ledger_id')
             .ilike('phone', loosePattern)
             .limit(20);
 
@@ -46,11 +47,13 @@ export async function GET(request) {
             return NextResponse.json({ success: false, error: 'Customer not found' });
         }
 
+        const resolved = await resolveCustomerDisplayName(supabase, customer);
+
         return NextResponse.json({
             success: true,
             customerId: customer.id,
             profile_complete: customer.profile_complete,
-            name: customer.name || customer.full_name || '',
+            name: resolved.name || customer.name || customer.full_name || '',
         });
     } catch (err) {
         console.error('[customer/lookup] error:', err.message);

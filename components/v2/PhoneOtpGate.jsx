@@ -22,37 +22,57 @@ export default function PhoneOtpGate({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [confirmationResult, setConfirmationResult] = useState(null);
+    const [resendCooldown, setResendCooldown] = useState(0);
     const verifierRef = useRef(null);
+    const setupPromiseRef = useRef(null);
 
     const rawPhone = String(phone || '').replace(/\D/g, '').slice(-10);
     const isVerified = verifiedPhone && rawPhone.length === 10 && verifiedPhone === rawPhone;
 
     useEffect(() => {
+        if (resendCooldown <= 0) return;
+        const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+        return () => clearTimeout(timer);
+    }, [resendCooldown]);
+
+    const setupRecaptcha = async () => {
+        if (verifierRef.current) return verifierRef.current;
+        if (setupPromiseRef.current) return setupPromiseRef.current;
+
+        setupPromiseRef.current = (async () => {
+            const container = document.getElementById(containerId);
+            if (!container) return null;
+            container.innerHTML = '';
+            const verifier = new RecaptchaVerifier(auth, containerId, {
+                size: 'invisible',
+                callback: () => setError(''),
+                'expired-callback': () => {
+                    verifierRef.current = null;
+                    setError('Security check expired. Please tap Verify OTP again.');
+                },
+            });
+            await verifier.render();
+            verifierRef.current = verifier;
+            return verifier;
+        })().finally(() => {
+            setupPromiseRef.current = null;
+        });
+
+        return setupPromiseRef.current;
+    };
+
+    // Pre-warm invisible reCAPTCHA on mount so tapping Verify OTP sends right away
+    useEffect(() => {
+        if (isVerified) return;
+        setupRecaptcha().catch(() => {});
         return () => {
             try {
                 verifierRef.current?.clear?.();
             } catch (_) {}
             verifierRef.current = null;
+            setupPromiseRef.current = null;
         };
-    }, []);
-
-    const setupRecaptcha = async () => {
-        if (verifierRef.current) return verifierRef.current;
-        const container = document.getElementById(containerId);
-        if (!container) return null;
-        container.innerHTML = '';
-        const verifier = new RecaptchaVerifier(auth, containerId, {
-            size: 'invisible',
-            callback: () => setError(''),
-            'expired-callback': () => {
-                verifierRef.current = null;
-                setError('Security check expired. Please tap Send OTP again.');
-            },
-        });
-        await verifier.render();
-        verifierRef.current = verifier;
-        return verifier;
-    };
+    }, [isVerified, containerId]);
 
     const handleSendOtp = async () => {
         setError('');
@@ -67,6 +87,7 @@ export default function PhoneOtpGate({
             const result = await signInWithPhoneNumber(auth, `+91${rawPhone}`, verifier);
             setConfirmationResult(result);
             setOtp(['', '', '', '', '', '']);
+            setResendCooldown(30);
             setStep('otp');
         } catch (err) {
             try {
@@ -244,6 +265,12 @@ export default function PhoneOtpGate({
                                 setError('');
                                 onPhoneChange?.(e.target.value.replace(/\D/g, '').slice(0, 10));
                             }}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && rawPhone.length === 10 && !loading) {
+                                    e.preventDefault();
+                                    handleSendOtp();
+                                }
+                            }}
                             placeholder="9876543210"
                         />
                     </div>
@@ -339,12 +366,17 @@ export default function PhoneOtpGate({
                         <button
                             type="button"
                             className="v2-secondary-btn"
-                            disabled={loading}
+                            disabled={loading || resendCooldown > 0}
                             onClick={handleSendOtp}
-                            title="Resend OTP"
+                            title={resendCooldown > 0 ? `Resend available in ${resendCooldown}s` : 'Resend OTP'}
+                            style={{ whiteSpace: 'nowrap' }}
                         >
                             <RotateCcw size={14} />
+                            {resendCooldown > 0 ? <span>{resendCooldown}s</span> : null}
                         </button>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#64748b', textAlign: 'center' }}>
+                        SMS delivery typically takes 10&ndash;30 seconds depending on your mobile carrier.
                     </div>
                 </div>
             )}
