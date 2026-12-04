@@ -158,9 +158,30 @@ export default function PhoneOtpGate({
                     lookup = {
                         id: json.customerId,
                         phone: rawPhone,
-                        name: json.name || `Customer ${rawPhone.slice(-4)}`,
+                        name: json.name || '',
+                        email: json.email || '',
+                        ledger_id: json.ledger_id || null,
                         profile_complete: json.profile_complete ?? true,
+                        is_placeholder: Boolean(json.is_placeholder),
                     };
+                } else if (json.success && json.hasAccountOnly) {
+                    const simpleRes = await fetch('/api/customer/auth/simple', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phoneNumber: rawPhone }),
+                    });
+                    const simpleJson = await simpleRes.json();
+                    if (simpleJson.success && simpleJson.customer?.id) {
+                        lookup = {
+                            id: simpleJson.customer.id,
+                            phone: rawPhone,
+                            name: simpleJson.customer.name || json.name || '',
+                            email: simpleJson.customer.email || '',
+                            ledger_id: simpleJson.customer.ledger_id || json.accountId || null,
+                            profile_complete: true,
+                            is_placeholder: false,
+                        };
+                    }
                 }
             } catch (_) {}
 

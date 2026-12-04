@@ -361,7 +361,7 @@ export async function GET(request) {
                     counts.searches += 1;
                 } else if (item.type === 'otp_requested' || item.type === 'otp_verified') {
                     counts.otpEvents += 1;
-                } else if (item.type === 'login' || item.type === 'logout') {
+                } else if (item.type === 'login' || item.type === 'logout' || item.type === 'customer_signup') {
                     counts.logins += 1;
                 } else if (
                     item.type === 'checkout_started' ||

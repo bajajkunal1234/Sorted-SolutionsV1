@@ -17,9 +17,11 @@ import {
     RefreshCw,
 } from 'lucide-react';
 import PhoneOtpGate from './PhoneOtpGate';
+import LocalityCombobox from '@/components/common/LocalityCombobox';
 import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
 import { loadRazorpayCheckoutScript } from '@/lib/v2/razorpayLoader';
+import { identifyVisitor, trackVisitorEvent } from '@/lib/v2/trackClick';
 
 const STATUS_STYLES = {
     new_job_request: { label: 'Requested', bg: '#eff6ff', color: '#1d4ed8' },
@@ -38,6 +40,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
         customerSession,
         saveCustomerSession,
         logoutCustomerSession,
+        location,
         saveLocation,
     } = useV2Cart();
 
@@ -51,6 +54,9 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
         }
     }, [initialTab]);
     const [loginPhone, setLoginPhone] = useState('');
+    const [pendingOnboarding, setPendingOnboarding] = useState(null);
+    const [onboardingSubmitting, setOnboardingSubmitting] = useState(false);
+    const [onboardingError, setOnboardingError] = useState('');
 
     const [jobs, setJobs] = useState([]);
     const [properties, setProperties] = useState([]);
@@ -225,7 +231,260 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
         );
     }
 
+    const handleCompleteOnboarding = async (e) => {
+        e.preventDefault();
+        if (!pendingOnboarding) return;
+        setOnboardingError('');
+
+        const cleanName = String(pendingOnboarding.name || '').trim();
+        const cleanEmail = String(pendingOnboarding.email || '').trim().toLowerCase();
+        const cleanStreet = String(pendingOnboarding.street || '').trim();
+        const cleanLocality = String(pendingOnboarding.locality || '').trim();
+        const cleanPin = String(pendingOnboarding.pincode || '').replace(/\D/g, '').slice(0, 6);
+
+        if (cleanName.length < 2) {
+            setOnboardingError('Please enter your full name.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            setOnboardingError('Please enter a valid email address.');
+            return;
+        }
+        if (!cleanStreet || (!cleanLocality && cleanPin.length !== 6)) {
+            setOnboardingError('Please enter your street address and Mumbai locality or 6-digit pincode.');
+            return;
+        }
+
+        setOnboardingSubmitting(true);
+        try {
+            const res = await fetch('/api/customer/auth/onboard', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    phone: pendingOnboarding.phone,
+                    name: cleanName,
+                    email: cleanEmail,
+                    address: {
+                        flat_number: String(pendingOnboarding.flat_number || '').trim(),
+                        building_name: String(pendingOnboarding.building_name || '').trim(),
+                        street: cleanStreet,
+                        locality: cleanLocality,
+                        pincode: cleanPin,
+                        property_type: pendingOnboarding.property_type || 'residential',
+                    },
+                }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success || !json.customer) {
+                throw new Error(json.error || 'Could not create your customer account.');
+            }
+
+            if (cleanLocality || cleanPin) {
+                saveLocation({
+                    locality: cleanLocality,
+                    pincode: cleanPin,
+                    flat: String(pendingOnboarding.flat_number || '').trim(),
+                    building: String(pendingOnboarding.building_name || '').trim(),
+                });
+            }
+
+            identifyVisitor({
+                id: json.customer.id,
+                phone: json.customer.phone,
+                name: json.customer.name,
+                role: 'customer',
+            });
+            trackVisitorEvent(
+                'customer_signup',
+                `Created customer account & property for ${json.customer.name} (+91 ${json.customer.phone})`,
+                {
+                    customerId: json.customer.id,
+                    ledgerId: json.customer.ledger_id || null,
+                    locality: cleanLocality || null,
+                    pincode: cleanPin || null,
+                },
+                {
+                    user: {
+                        id: json.customer.id,
+                        phone: json.customer.phone,
+                        name: json.customer.name,
+                        role: 'customer',
+                    },
+                }
+            );
+
+            setPendingOnboarding(null);
+            saveCustomerSession(json.customer);
+        } catch (err) {
+            setOnboardingError(err.message || 'Unable to complete signup. Please try again.');
+        } finally {
+            setOnboardingSubmitting(false);
+        }
+    };
+
     if (!customerSession) {
+        if (pendingOnboarding) {
+            return (
+                <div className="v2-container" style={{ paddingTop: 28, maxWidth: 520, paddingBottom: 40 }}>
+                    <form
+                        onSubmit={handleCompleteOnboarding}
+                        className="v2-card"
+                        style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}
+                    >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <span className="v2-service-tag">Complete Registration</span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPendingOnboarding(null);
+                                    setOnboardingError('');
+                                }}
+                                style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: '#6338f5',
+                                    fontSize: 12.5,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    textDecoration: 'underline',
+                                }}
+                            >
+                                Change Number
+                            </button>
+                        </div>
+
+                        <div>
+                            <h1 style={{ margin: '0 0 4px', fontSize: 21 }}>Create Your Sorted Care Account</h1>
+                            <p style={{ margin: 0, fontSize: 13.5, color: '#5b6476' }}>
+                                Mobile verified: <strong>+91 {pendingOnboarding.phone}</strong>. Enter your contact and service address details so we can set up your account.
+                            </p>
+                        </div>
+
+                        <div>
+                            <label className="v2-field-label">Full Name *</label>
+                            <input
+                                type="text"
+                                className="v2-input"
+                                value={pendingOnboarding.name}
+                                onChange={(e) => setPendingOnboarding(prev => ({ ...prev, name: e.target.value }))}
+                                placeholder="e.g. Rajesh Sharma"
+                                required
+                            />
+                        </div>
+
+                        <div>
+                            <label className="v2-field-label">Email Address *</label>
+                            <input
+                                type="email"
+                                className="v2-input"
+                                value={pendingOnboarding.email}
+                                onChange={(e) => setPendingOnboarding(prev => ({ ...prev, email: e.target.value }))}
+                                placeholder="name@example.com"
+                                required
+                            />
+                        </div>
+
+                        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <strong style={{ fontSize: 14, color: '#0f172a' }}>Service Address (Property)</strong>
+                                <div style={{ display: 'inline-flex', gap: 6 }}>
+                                    {[
+                                        { id: 'residential', label: 'Residential' },
+                                        { id: 'commercial', label: 'Commercial' },
+                                    ].map(pt => {
+                                        const active = pendingOnboarding.property_type === pt.id;
+                                        return (
+                                            <button
+                                                key={pt.id}
+                                                type="button"
+                                                onClick={() => setPendingOnboarding(prev => ({ ...prev, property_type: pt.id }))}
+                                                style={{
+                                                    padding: '4px 10px',
+                                                    borderRadius: 999,
+                                                    fontSize: 11.5,
+                                                    fontWeight: 700,
+                                                    border: active ? '1px solid #6338f5' : '1px solid #cbd5e1',
+                                                    background: active ? '#f5f3ff' : '#fff',
+                                                    color: active ? '#6338f5' : '#475569',
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                {pt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                <div>
+                                    <label className="v2-field-label">Flat / Unit No.</label>
+                                    <input
+                                        type="text"
+                                        className="v2-input"
+                                        value={pendingOnboarding.flat_number}
+                                        onChange={(e) => setPendingOnboarding(prev => ({ ...prev, flat_number: e.target.value }))}
+                                        placeholder="e.g. A-402"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="v2-field-label">Building / Society</label>
+                                    <input
+                                        type="text"
+                                        className="v2-input"
+                                        value={pendingOnboarding.building_name}
+                                        onChange={(e) => setPendingOnboarding(prev => ({ ...prev, building_name: e.target.value }))}
+                                        placeholder="e.g. Hiranandani Gardens"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="v2-field-label">Street / Road / Landmark *</label>
+                                <input
+                                    type="text"
+                                    className="v2-input"
+                                    value={pendingOnboarding.street}
+                                    onChange={(e) => setPendingOnboarding(prev => ({ ...prev, street: e.target.value }))}
+                                    placeholder="Road name or nearby landmark"
+                                    required
+                                />
+                            </div>
+
+                            <div>
+                                <label className="v2-field-label">Mumbai Locality & Pincode *</label>
+                                <LocalityCombobox
+                                    value={pendingOnboarding.locality}
+                                    pincode={pendingOnboarding.pincode}
+                                    inputClassName="v2-input"
+                                    theme="light"
+                                    onChange={(loc, pin) =>
+                                        setPendingOnboarding(prev => ({ ...prev, locality: loc, pincode: pin }))
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        {onboardingError && (
+                            <div style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 600 }}>
+                                {onboardingError}
+                            </div>
+                        )}
+
+                        <button
+                            type="submit"
+                            className="v2-primary-btn"
+                            disabled={onboardingSubmitting}
+                            style={{ marginTop: 4 }}
+                        >
+                            {onboardingSubmitting ? <Loader2 size={16} /> : <CheckCircle2 size={16} />}
+                            <span>{onboardingSubmitting ? 'Creating Account...' : 'Create Account & Continue'}</span>
+                        </button>
+                    </form>
+                </div>
+            );
+        }
+
         return (
             <div className="v2-container" style={{ paddingTop: 32, maxWidth: 460 }}>
                 <div className="v2-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -242,11 +501,23 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                         onPhoneChange={setLoginPhone}
                         verifiedPhone=""
                         containerId="v2-portal-recaptcha"
-                        autoCreateIfNew
                         onVerified={(phone10, lookup) => {
-                            if (lookup?.id) {
+                            if (lookup?.id && !(lookup.is_placeholder && !lookup.ledger_id)) {
                                 saveCustomerSession(lookup);
+                                return;
                             }
+                            setOnboardingError('');
+                            setPendingOnboarding({
+                                phone: phone10,
+                                name: lookup?.name && !lookup?.is_placeholder ? lookup.name : '',
+                                email: lookup?.email || '',
+                                flat_number: location?.flat || '',
+                                building_name: location?.building || '',
+                                street: '',
+                                locality: location?.locality || '',
+                                pincode: location?.pincode || '',
+                                property_type: 'residential',
+                            });
                         }}
                     />
                 </div>

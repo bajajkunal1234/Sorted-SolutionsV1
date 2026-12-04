@@ -58,6 +58,7 @@ const EVENT_META = {
     location_select: { label: 'Set Location', bg: 'rgba(20, 184, 166, 0.16)', color: '#2dd4bf' },
     otp_requested: { label: 'Requested OTP', bg: 'rgba(249, 115, 22, 0.18)', color: '#fb923c' },
     otp_verified: { label: 'Verified OTP', bg: 'rgba(34, 197, 94, 0.18)', color: '#4ade80' },
+    customer_signup: { label: 'Customer Registered', bg: 'rgba(16, 185, 129, 0.22)', color: '#10b981' },
     login: { label: 'Logged In', bg: 'rgba(16, 185, 129, 0.2)', color: '#10b981' },
     logout: { label: 'Logged Out', bg: 'rgba(148, 163, 184, 0.16)', color: '#94a3b8' },
     checkout_started: { label: 'Started Payment', bg: 'rgba(99, 102, 241, 0.18)', color: '#818cf8' },
