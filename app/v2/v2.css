@@ -3845,3 +3845,29 @@
     color: #475569;
     line-height: 1.55;
 }
+
+/* ── Instant Appliance Type Tap Feedback & Services Scroll Pulse ── */
+.v2-appliance-type-card {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+
+.v2-appliance-type-card:active {
+    transform: scale(0.97) !important;
+}
+
+@keyframes v2ServicesPulseRing {
+    0% {
+        box-shadow: 0 0 0 0 rgba(99, 56, 245, 0.28);
+        background-color: rgba(245, 243, 255, 0.55);
+    }
+    100% {
+        box-shadow: 0 0 0 10px rgba(99, 56, 245, 0);
+        background-color: transparent;
+    }
+}
+
+.v2-services-pulse {
+    animation: v2ServicesPulseRing 0.7s ease-out;
+}

@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
     ArrowLeft,
     ShieldCheck,
@@ -42,6 +42,42 @@ function findServiceByToken(list = [], token = '') {
     );
 }
 
+function getSubSlugFromPath(currentPath, catSlug) {
+    if (!currentPath || !catSlug) return null;
+    const prefix = `/services/${catSlug}/`;
+    if (!currentPath.startsWith(prefix)) return null;
+    const rest = currentPath.slice(prefix.length).split('/')[0];
+    if (!rest || rest === 'rate-card') return null;
+    return rest;
+}
+
+function resolveInitialSubcategory({ typeParam, routeSubSlug, initialType, serviceParam, services, activeSubcategories }) {
+    if (typeParam) {
+        const norm = typeParam.toLowerCase();
+        const found = activeSubcategories.find(s => String(s.slug || '').toLowerCase() === norm);
+        if (found) return found.slug;
+    }
+    const effectiveRouteType = routeSubSlug || initialType;
+    if (effectiveRouteType) {
+        const norm = String(effectiveRouteType).toLowerCase();
+        const found = activeSubcategories.find(s => String(s.slug || '').toLowerCase() === norm);
+        return found ? found.slug : effectiveRouteType;
+    }
+    if (serviceParam) {
+        const matchedSvc = findServiceByToken(services, serviceParam);
+        if (matchedSvc?.subcategory) {
+            const subClean = String(matchedSvc.subcategory).toLowerCase().replace(/[^a-z0-9]/g, '');
+            const foundSub = activeSubcategories.find(s =>
+                s.slug === matchedSvc.subcategory ||
+                String(s.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '') === subClean ||
+                String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === subClean
+            );
+            if (foundSub) return foundSub.slug;
+        }
+    }
+    return null;
+}
+
 export default function CategoryStorefront({
     category = null,
     subcategories = [],
@@ -56,7 +92,6 @@ export default function CategoryStorefront({
     locationContext = null,
     filterCategories = null
 }) {
-    const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const { location, setLocationModalOpen, getItemQty, addItem, incrementItem, decrementItem, totals, items: cartItems, brandLogos } = useV2Cart();
@@ -64,16 +99,16 @@ export default function CategoryStorefront({
     const effectiveLogos = brandLogos || initialLogos;
     const resolvedConfig = pageConfig || initialConfig || {};
 
-    // Optional category filter strip (used on /booking quick-book hub)
-    const urlCategoryParam = searchParams?.get('category') || null;
+    // Active subcategories list
+    const [categoryParamState, setCategoryParamState] = useState(() => searchParams?.get('category') || null);
+
     const activeFilterCategory = useMemo(() => {
         if (!Array.isArray(filterCategories) || filterCategories.length === 0 || category) return null;
-        if (!urlCategoryParam) return null;
-        const norm = urlCategoryParam.toLowerCase();
+        if (!categoryParamState) return null;
+        const norm = categoryParamState.toLowerCase();
         return filterCategories.find(c => String(c.slug || '').toLowerCase() === norm) || null;
-    }, [filterCategories, category, urlCategoryParam]);
+    }, [filterCategories, category, categoryParamState]);
 
-    // Active subcategories list
     const activeSubcategories = useMemo(() => {
         if (Array.isArray(subcategories) && subcategories.length > 0) {
             return subcategories.filter(s => !s.isDeleted);
@@ -95,37 +130,89 @@ export default function CategoryStorefront({
 
     const hasApplianceTypes = applianceTypeSection.enabled !== false && activeSubcategories.length > 0;
 
-    // URL query params (preserve gclid & utm_* on all updates)
-    const urlTypeParam = searchParams?.get('type') || null;
-    const urlServiceParam = searchParams?.get('service') || null;
-    const effectiveHighlightId = searchParams?.get('highlight') || highlightId || null;
+    // Client-first URL state so selecting appliance types, opening modals, and filtering
+    // happens in 0ms without waiting on a force-dynamic Next.js RSC server round-trip
+    const [selectedSubcategory, setSelectedSubcategory] = useState(() =>
+        resolveInitialSubcategory({
+            typeParam: searchParams?.get('type') || null,
+            routeSubSlug: getSubSlugFromPath(pathname, category?.slug),
+            initialType,
+            serviceParam: searchParams?.get('service') || null,
+            services,
+            activeSubcategories
+        })
+    );
+    const [urlServiceParam, setUrlServiceParam] = useState(() => searchParams?.get('service') || null);
+    const [effectiveHighlightId, setEffectiveHighlightId] = useState(() => searchParams?.get('highlight') || highlightId || null);
 
-    // Derive selected subcategory from URL ?type=, route initialType, or deep-linked service
-    const selectedSubcategory = useMemo(() => {
-        if (urlTypeParam) {
-            const norm = urlTypeParam.toLowerCase();
-            const found = activeSubcategories.find(s => String(s.slug || '').toLowerCase() === norm);
-            if (found) return found.slug;
-        }
-        if (initialType) return initialType;
-        if (urlServiceParam) {
-            const matchedSvc = findServiceByToken(services, urlServiceParam);
-            if (matchedSvc?.subcategory) {
-                const subClean = String(matchedSvc.subcategory).toLowerCase().replace(/[^a-z0-9]/g, '');
-                const foundSub = activeSubcategories.find(s =>
-                    s.slug === matchedSvc.subcategory ||
-                    String(s.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '') === subClean ||
-                    String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === subClean
-                );
-                if (foundSub) return foundSub.slug;
+    const servicesSectionRef = useRef(null);
+    const pendingScrollToServicesRef = useRef(false);
+    const [scrollRequestTick, setScrollRequestTick] = useState(0);
+    const [justSelectedPulse, setJustSelectedPulse] = useState(false);
+
+    // Sync state from browser location on external navigation or Back/Forward popstate
+    const syncStateFromLocation = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const currentPath = window.location.pathname;
+        const typeParam = params.get('type');
+        const svcParam = params.get('service');
+        const catParam = params.get('category');
+        const hlParam = params.get('highlight') || highlightId || null;
+
+        setCategoryParamState(catParam);
+        setUrlServiceParam(svcParam);
+        setEffectiveHighlightId(hlParam);
+        setSelectedSubcategory(
+            resolveInitialSubcategory({
+                typeParam,
+                routeSubSlug: getSubSlugFromPath(currentPath, category?.slug),
+                initialType: getSubSlugFromPath(currentPath, category?.slug) ? initialType : null,
+                serviceParam: svcParam,
+                services,
+                activeSubcategories
+            })
+        );
+    }, [category?.slug, highlightId, initialType, services, activeSubcategories]);
+
+    useEffect(() => {
+        syncStateFromLocation();
+    }, [pathname, searchParams, syncStateFromLocation]);
+
+    useEffect(() => {
+        window.addEventListener('popstate', syncStateFromLocation);
+        return () => window.removeEventListener('popstate', syncStateFromLocation);
+    }, [syncStateFromLocation]);
+
+    // Scroll to "Select a Service" smoothly AFTER React commits the filtered service cards
+    useEffect(() => {
+        if (!pendingScrollToServicesRef.current || !selectedSubcategory) return;
+        pendingScrollToServicesRef.current = false;
+
+        let pulseTimer = null;
+        const rafId = requestAnimationFrame(() => {
+            const el = servicesSectionRef.current || document.getElementById('v2-services-section');
+            if (el) {
+                const isDesktop = window.innerWidth >= 768;
+                const headerOffset = isDesktop ? 84 : 14;
+                const targetTop = Math.max(0, window.scrollY + el.getBoundingClientRect().top - headerOffset);
+                window.scrollTo({ top: targetTop, behavior: 'smooth' });
             }
-        }
-        return null;
-    }, [urlTypeParam, initialType, urlServiceParam, services, activeSubcategories]);
+            setJustSelectedPulse(true);
+            pulseTimer = setTimeout(() => setJustSelectedPulse(false), 750);
+        });
 
-    // Helper: update URL parameters while preserving Google Ads gclid & utm_* params
+        return () => {
+            cancelAnimationFrame(rafId);
+            if (pulseTimer) clearTimeout(pulseTimer);
+        };
+    }, [selectedSubcategory, scrollRequestTick]);
+
+    // Helper: update browser URL synchronously via History API (preserving gclid & utm_* params)
+    // without triggering a slow server RSC re-fetch
     const updateUrl = useCallback((updates, method = 'replace', targetPath = null) => {
-        const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
         Object.entries(updates || {}).forEach(([key, value]) => {
             if (value === null || value === undefined || value === '') {
                 params.delete(key);
@@ -134,23 +221,33 @@ export default function CategoryStorefront({
             }
         });
         const query = params.toString();
-        const base = targetPath || pathname;
+        const base = targetPath || window.location.pathname;
         const targetUrl = query ? `${base}?${query}` : base;
         if (method === 'push') {
-            router.push(targetUrl, { scroll: false });
+            window.history.pushState(null, '', targetUrl);
         } else {
-            router.replace(targetUrl, { scroll: false });
+            window.history.replaceState(null, '', targetUrl);
         }
-    }, [pathname, router, searchParams]);
+    }, []);
 
-    const handleSelectSubcategory = useCallback((nextSlug) => {
-        const isOnSubcategoryRoute = Boolean(category?.slug && initialType && pathname?.startsWith(`/services/${category.slug}/`));
+    const handleSelectSubcategory = useCallback((nextSlug, { scrollToServices = false } = {}) => {
+        const normalizedNext = nextSlug || null;
+        if (scrollToServices && normalizedNext) {
+            pendingScrollToServicesRef.current = true;
+            setScrollRequestTick(t => t + 1);
+        }
+        setSelectedSubcategory(normalizedNext);
+        setUrlServiceParam(null);
+        setEffectiveHighlightId(null);
+
+        const currentPath = typeof window !== 'undefined' ? window.location.pathname : pathname;
+        const isOnSubcategoryRoute = Boolean(category?.slug && initialType && currentPath?.startsWith(`/services/${category.slug}`));
         if (isOnSubcategoryRoute) {
-            const target = nextSlug ? `/services/${category.slug}/${nextSlug}` : `/services/${category.slug}`;
+            const target = normalizedNext ? `/services/${category.slug}/${normalizedNext}` : `/services/${category.slug}`;
             updateUrl({ type: null, service: null, highlight: null }, 'replace', target);
             return;
         }
-        updateUrl({ type: nextSlug || null, service: null, highlight: null }, 'replace');
+        updateUrl({ type: normalizedNext, service: null, highlight: null }, 'replace');
     }, [category?.slug, initialType, pathname, updateUrl]);
 
     // Filter services based on selected category filter & appliance type
@@ -198,7 +295,7 @@ export default function CategoryStorefront({
         });
 
         return matched;
-    }, [services, selectedSubcategory, hasApplianceTypes, activeSubcategories]);
+    }, [categoryFilteredServices, selectedSubcategory, hasApplianceTypes, activeSubcategories]);
 
     // ── Multi-Slide Hero Carousel (Auto-scroll with Story Progress Bars) ──
     const heroSlides = useMemo(() => {
@@ -354,10 +451,14 @@ export default function CategoryStorefront({
     const handleOpenServiceModal = useCallback((service) => {
         if (!service) return;
         const token = service.slug || slugifyServiceName(service.name) || String(service.id);
+        setUrlServiceParam(token);
+        setEffectiveHighlightId(null);
         updateUrl({ service: token, highlight: null }, 'push');
     }, [updateUrl]);
 
     const handleCloseServiceModal = useCallback(() => {
+        setUrlServiceParam(null);
+        setEffectiveHighlightId(null);
         updateUrl({ service: null, highlight: null }, 'replace');
     }, [updateUrl]);
 
@@ -832,9 +933,7 @@ export default function CategoryStorefront({
                                                         if (isSelected) {
                                                             handleSelectSubcategory(null);
                                                         } else {
-                                                            handleSelectSubcategory(sub.slug);
-                                                            const el = document.getElementById('v2-services-section');
-                                                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                                            handleSelectSubcategory(sub.slug, { scrollToServices: true });
                                                         }
                                                     }}
                                                     className="v2-appliance-type-card"
@@ -1013,7 +1112,13 @@ export default function CategoryStorefront({
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                                 <button
                                     type="button"
-                                    onClick={() => updateUrl({ category: null, type: null, service: null, highlight: null }, 'replace')}
+                                    onClick={() => {
+                                        setCategoryParamState(null);
+                                        setSelectedSubcategory(null);
+                                        setUrlServiceParam(null);
+                                        setEffectiveHighlightId(null);
+                                        updateUrl({ category: null, type: null, service: null, highlight: null }, 'replace');
+                                    }}
                                     style={{
                                         padding: '7px 14px',
                                         borderRadius: 999,
@@ -1033,7 +1138,13 @@ export default function CategoryStorefront({
                                         <button
                                             key={cat.slug}
                                             type="button"
-                                            onClick={() => updateUrl({ category: cat.slug, type: null, service: null, highlight: null }, 'replace')}
+                                            onClick={() => {
+                                                setCategoryParamState(cat.slug);
+                                                setSelectedSubcategory(null);
+                                                setUrlServiceParam(null);
+                                                setEffectiveHighlightId(null);
+                                                updateUrl({ category: cat.slug, type: null, service: null, highlight: null }, 'replace');
+                                            }}
                                             style={{
                                                 padding: '7px 14px',
                                                 borderRadius: 999,
@@ -1055,7 +1166,12 @@ export default function CategoryStorefront({
 
                     {/* ══════════════ 3. HORIZONTAL SCROLLING SERVICES CAROUSEL / DESKTOP GRID ══════════════ */}
                     {servicesSection.enabled !== false && (
-                            <section id="v2-services-section" style={{ marginBottom: 28, scrollMarginTop: 80 }}>
+                            <section
+                                id="v2-services-section"
+                                ref={servicesSectionRef}
+                                className={justSelectedPulse ? 'v2-services-pulse' : undefined}
+                                style={{ marginBottom: 28, scrollMarginTop: 84, borderRadius: 14, transition: 'box-shadow 0.25s ease' }}
+                            >
                                 <div style={{ marginBottom: 12 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                                         <div>
