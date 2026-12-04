@@ -506,7 +506,7 @@ function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories =
                                         </select>
                                     </div>
 
-                                    {(editedProduct.subtype || 'tech') === 'web' ? (
+                                    {((editedProduct.subtype || 'tech') === 'web' || editedProduct.type === 'product') && (
                                         <div className="form-group">
                                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                                                 <label className="form-label" style={{ margin: 0 }}>Subcategory</label>
@@ -533,7 +533,9 @@ function ProductDetailModal({ product, onClose, onUpdate, onDelete, categories =
                                                 ))}
                                             </select>
                                         </div>
-                                    ) : (
+                                    )}
+
+                                    {(editedProduct.subtype || 'tech') !== 'web' && (
                                         <div className="form-group">
                                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                                                 <label className="form-label" style={{ margin: 0 }}>Brand</label>

@@ -371,7 +371,7 @@ function NewProductForm({
                 auto_number: true,
                 type: formData.type,
                 subtype: formData.subtype || 'tech',
-                subcategory: isWeb ? (formData.subcategory || null) : null,
+                subcategory: (isWeb || formData.type === 'product') ? (formData.subcategory || null) : null,
                 category: formData.category,
                 brand: isWeb ? null : (formData.brand || null),
                 description: formData.description?.trim() || null,
@@ -697,7 +697,7 @@ function NewProductForm({
                                 </div>
                             )}
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-md)' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--spacing-md)' }}>
                                 <div className="form-group">
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                                         <label className="form-label" style={{ margin: 0 }}>Category *</label>
@@ -731,19 +731,19 @@ function NewProductForm({
                                     </select>
                                 </div>
 
-                                {formData.subtype === 'web' ? (
-                                    /* ── Subcategory Field for Web items (replaces Brand) ── */
+                                {(formData.subtype === 'web' || formData.type === 'product') && (
+                                    /* ── Subcategory Field (for Web items and Tech Products) ── */
                                     <div className="form-group">
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                                             <label className="form-label" style={{ margin: 0 }}>
-                                                Subcategory *
+                                                Subcategory {formData.subtype === 'web' ? '*' : ''}
                                             </label>
                                         </div>
                                         <select
                                             className="form-select"
                                             value={formData.subcategory || ''}
                                             onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
-                                            required
+                                            required={formData.subtype === 'web'}
                                         >
                                             <option value="">
                                                 {!formData.category
@@ -764,17 +764,20 @@ function NewProductForm({
                                                 </option>
                                             ))}
                                         </select>
-                                        <div style={{ marginTop: 'var(--spacing-xs)', fontSize: 'var(--font-size-xs)', color: 'var(--text-tertiary)' }}>
-                                            Displays under this subcategory on the storefront
-                                        </div>
+                                        {formData.subtype === 'web' && (
+                                            <div style={{ marginTop: 'var(--spacing-xs)', fontSize: 'var(--font-size-xs)', color: 'var(--text-tertiary)' }}>
+                                                Displays under this subcategory on the storefront
+                                            </div>
+                                        )}
                                     </div>
-                                ) : (
-                                    /* ── Brand Field for Tech items ── */
+                                )}
+
+                                {formData.subtype !== 'web' && (
+                                    /* ── Brand Field for Tech items (always optional) ── */
                                     <div className="form-group">
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                            {/* Brand is required for products, optional for services */}
                                             <label className="form-label" style={{ margin: 0 }}>
-                                                Brand {formData.type === 'product' ? '*' : ''}
+                                                Brand
                                             </label>
                                             <button
                                                 type="button"
@@ -789,7 +792,6 @@ function NewProductForm({
                                             className="form-select"
                                             value={formData.brand}
                                             onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
-                                            required={formData.type === 'product'}   /* ✅ optional for services */
                                         >
                                             <option value="">— Select brand —</option>
                                             {localBrands.map(b => (
