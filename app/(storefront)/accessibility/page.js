@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Eye, Mail, Phone } from 'lucide-react';
+import SafeEmailLink from '@/components/common/SafeEmailLink';
 
 export const metadata = {
     title: 'Accessibility Statement | Sorted Solutions Mumbai',
@@ -102,7 +103,7 @@ export default function AccessibilityPage() {
                         <ul>
                             <li><strong>Call Support:</strong> <a href="tel:+918928895590">+91 89288 95590</a></li>
                             <li><strong>WhatsApp Chat:</strong> <a href="https://wa.me/918928895590" target="_blank" rel="noopener noreferrer">Message our operations desk on WhatsApp</a></li>
-                            <li><strong>Email Inquiries:</strong> <a href="mailto:support@sortedsolutions.in">support@sortedsolutions.in</a></li>
+                            <li><strong>Email Inquiries:</strong> <SafeEmailLink /></li>
                         </ul>
                         <p>Our operational desk is active Monday through Sunday, from 8:00 AM to 8:00 PM.</p>
                     </div>
@@ -118,13 +119,10 @@ export default function AccessibilityPage() {
                             We value your direct input. If you discover an accessibility issue or have a recommendation to improve your experience, please reach out to our team:
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '14px 0' }}>
-                            <a
-                                href="mailto:support@sortedsolutions.in"
+                            <SafeEmailLink
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#6338f5', textDecoration: 'none', fontWeight: 600 }}
-                            >
-                                <Mail size={16} />
-                                <span>support@sortedsolutions.in</span>
-                            </a>
+                                icon={<Mail size={16} />}
+                            />
                             <a
                                 href="tel:+918928895590"
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#6338f5', textDecoration: 'none', fontWeight: 600 }}

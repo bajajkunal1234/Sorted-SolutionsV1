@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Building2, ShieldCheck, Award, MapPin, ArrowRight } from 'lucide-react';
 import ContactCardsV2 from './ContactCardsV2';
+import SafeEmailLink from '@/components/common/SafeEmailLink';
 
 export const metadata = {
     title: 'About Us / Contact Us | Sorted Solutions Mumbai',
@@ -130,9 +131,10 @@ export default function ContactPage() {
                         </div>
                         <div className="v2-biz-item">
                             <span className="v2-biz-lbl">Official Email</span>
-                            <a href="mailto:support@sortedsolutions.in" className="v2-biz-val" style={{ color: '#6338f5', textDecoration: 'none' }}>
-                                support@sortedsolutions.in
-                            </a>
+                            <SafeEmailLink
+                                className="v2-biz-val"
+                                style={{ color: '#6338f5', textDecoration: 'none' }}
+                            />
                         </div>
                     </div>
                 </div>

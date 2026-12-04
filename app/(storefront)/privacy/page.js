@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Lock } from 'lucide-react';
+import SafeEmailLink from '@/components/common/SafeEmailLink';
 
 export const metadata = {
     title: 'Privacy Policy | Sorted Solutions Mumbai',
@@ -148,7 +149,7 @@ export default function PrivacyPage() {
                         </p>
                         <div style={{ marginTop: 12, lineHeight: 1.8 }}>
                             <p><strong>Legal Entity:</strong> Perfect Trading Company (Operating as Sorted Solutions)</p>
-                            <p><strong>Email:</strong> <a href="mailto:support@sortedsolutions.in">support@sortedsolutions.in</a></p>
+                            <p><strong>Email:</strong> <SafeEmailLink /></p>
                             <p><strong>Phone:</strong> <a href="tel:+918928895590">+91 89288 95590</a></p>
                             <p><strong>Registered Office:</strong> A-138, Orchard Corporate Park, Royal Palms, Aarey Milk Colony, Goregaon East, Mumbai, Maharashtra 400065</p>
                         </div>

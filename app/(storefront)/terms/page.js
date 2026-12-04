@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, FileText } from 'lucide-react';
+import SafeEmailLink from '@/components/common/SafeEmailLink';
 
 export const metadata = {
     title: 'Terms, Cancellations & Warranty | Sorted Solutions Mumbai',
@@ -176,7 +177,7 @@ export default function TermsPage() {
                         <p style={{ marginTop: 10 }}>
                             <strong>Legal Entity:</strong> Perfect Trading Company (Operating as Sorted Solutions)<br />
                             <strong>Registered Address:</strong> A-138, Orchard Corporate Park, Royal Palms, Aarey Milk Colony, Goregaon East, Mumbai, Maharashtra 400065<br />
-                            <strong>Email:</strong> <a href="mailto:support@sortedsolutions.in">support@sortedsolutions.in</a><br />
+                            <strong>Email:</strong> <SafeEmailLink /><br />
                             <strong>Phone:</strong> <a href="tel:+918928895590">+91 89288 95590</a>
                         </p>
                     </div>

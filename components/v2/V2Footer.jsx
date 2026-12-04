@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Phone, Mail, MapPin, X, MessageSquare, CheckCircle2, Wrench } from 'lucide-react';
 import { trackStorefrontClick } from '@/lib/v2/trackClick';
+import SafeEmailLink from '@/components/common/SafeEmailLink';
 import './V2Footer.css';
 
 export default function V2Footer() {
@@ -92,13 +93,12 @@ export default function V2Footer() {
                                 <Phone size={16} />
                                 <span>Phone: +91-8928895590</span>
                             </a>
-                            <a
-                                href="mailto:support@sortedsolutions.in"
+                            <SafeEmailLink
+                                prefix="Email: "
+                                fallbackText="Contact Support"
                                 className="v2-footer-contact-item"
-                            >
-                                <Mail size={16} />
-                                <span>Email: support@sortedsolutions.in</span>
-                            </a>
+                                icon={<Mail size={16} />}
+                            />
                         </div>
 
                         <h4>Join Our Team</h4>
