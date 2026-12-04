@@ -170,7 +170,7 @@ export async function POST(request) {
                 device_type,
             });
 
-            const [{ data: pageView, error: pvError }] = await Promise.all([
+            const [{ data: pageView, error: pvError }, { data: pvEvent }] = await Promise.all([
                 supabase
                     .from('page_views')
                     .insert({
@@ -201,27 +201,78 @@ export async function POST(request) {
                         user_name: user_name || null,
                         user_phone: user_phone || null,
                         user_role: user_role || null,
-                    }),
+                    })
+                    .select('id')
+                    .single(),
             ]);
 
             if (pvError) {
                 console.error('[tracker] PV error:', pvError.message);
             }
 
-            return NextResponse.json({ success: true, page_view_id: pageView?.id });
+            return NextResponse.json({
+                success: true,
+                page_view_id: pageView?.id,
+                visitor_event_id: pvEvent?.id || null,
+            });
         }
 
         if (type === 'duration_update') {
-            const { page_view_id, duration_seconds } = body;
+            const { page_view_id, visitor_event_id, duration_seconds, sections_viewed } = body;
             const tasks = [];
-            if (page_view_id) {
+            if (page_view_id && typeof duration_seconds === 'number') {
                 tasks.push(
                     supabase
                         .from('page_views')
-                        .update({ duration_seconds })
+                        .update({ duration_seconds: Math.max(0, Math.round(duration_seconds)) })
                         .eq('id', page_view_id)
                 );
             }
+
+            if (Array.isArray(sections_viewed) && sections_viewed.length > 0 && (visitor_event_id || (session_id && pathname))) {
+                const cleanSections = sections_viewed
+                    .slice(0, 30)
+                    .map(sec => ({
+                        name: String(sec?.name || '').trim().slice(0, 80),
+                        seconds: Math.max(0, Math.round(Number(sec?.seconds || 0))),
+                    }))
+                    .filter(sec => sec.name);
+
+                if (cleanSections.length > 0) {
+                    tasks.push((async () => {
+                        let targetQuery = supabase
+                            .from('visitor_events')
+                            .select('id, metadata');
+
+                        if (visitor_event_id) {
+                            targetQuery = targetQuery.eq('id', visitor_event_id).limit(1);
+                        } else {
+                            targetQuery = targetQuery
+                                .eq('session_id', session_id)
+                                .eq('event_type', 'page_view')
+                                .eq('page_path', pathname || '/')
+                                .order('created_at', { ascending: false })
+                                .limit(1);
+                        }
+
+                        const { data: rows } = await targetQuery;
+                        const evRow = rows?.[0];
+                        if (evRow) {
+                            const prevMeta = evRow.metadata && typeof evRow.metadata === 'object' ? evRow.metadata : {};
+                            await supabase
+                                .from('visitor_events')
+                                .update({
+                                    metadata: {
+                                        ...prevMeta,
+                                        sections: cleanSections,
+                                    },
+                                })
+                                .eq('id', evRow.id);
+                        }
+                    })());
+                }
+            }
+
             if (session_id) {
                 tasks.push(
                     supabase

@@ -27,7 +27,7 @@ export default function CallAssistStrip({ config = null, preview = false }) {
         : '';
 
     return (
-        <section className="v2-call-assist-section">
+        <section className="v2-call-assist-section" data-section-name={cfg.title || 'Call & WhatsApp Help Banner'}>
             <div className="v2-container">
                 <div className="v2-call-assist-card">
                     <div className="v2-call-assist-copy">

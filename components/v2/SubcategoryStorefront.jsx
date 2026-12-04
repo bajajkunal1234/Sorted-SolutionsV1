@@ -188,6 +188,7 @@ export default function SubcategoryStorefront({
             {hero.enabled !== false && (
                 <section
                     className="v2-subcat-hero-section"
+                    data-section-name="Subcategory Hero Banner"
                     style={{
                         width: '100%',
                         position: 'relative',

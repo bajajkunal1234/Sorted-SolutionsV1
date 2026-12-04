@@ -115,6 +115,44 @@ function escapeCsv(val) {
     return `"${s}"`;
 }
 
+function renderSectionContext(item) {
+    const sections = Array.isArray(item?.sections) ? item.sections : [];
+    const singleSection = item?.sectionName || item?.metadata?.section || null;
+    if (sections.length === 0 && !singleSection) return null;
+
+    if (sections.length > 0) {
+        return (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '5px', marginTop: '5px', paddingLeft: '90px' }}>
+                <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                    Sections viewed:
+                </span>
+                {sections.map((sec, idx) => (
+                    <span
+                        key={`${sec.name}-${idx}`}
+                        style={{
+                            fontSize: '11px',
+                            padding: '1px 7px',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(139, 92, 246, 0.14)',
+                            color: '#c4b5fd',
+                            border: '1px solid rgba(139, 92, 246, 0.25)',
+                        }}
+                    >
+                        {sec.name}
+                        {sec.seconds > 0 ? ` · ${formatDuration(sec.seconds)}` : ''}
+                    </span>
+                ))}
+            </div>
+        );
+    }
+
+    return (
+        <span style={{ fontSize: '11px', color: '#c4b5fd', backgroundColor: 'rgba(139, 92, 246, 0.14)', padding: '1px 7px', borderRadius: '999px' }}>
+            @ {singleSection}
+        </span>
+    );
+}
+
 function getActionChips(counts = {}) {
     const chips = [];
     if (counts.bookings > 0) chips.push({ text: `${counts.bookings} Booking`, bg: 'rgba(16,185,129,0.2)', color: '#10b981' });
@@ -635,7 +673,7 @@ export default function EcomV2Analytics({ onBack }) {
                         type="text"
                         value={search}
                         onChange={e => setSearch(e.target.value)}
-                        placeholder="Search phone, name, URL, IP, service, campaign..."
+                        placeholder="Search phone, name, URL, section, IP, service, campaign..."
                         style={{
                             width: '100%',
                             padding: '8px 10px 8px 32px',
@@ -1040,51 +1078,52 @@ export default function EcomV2Analytics({ onBack }) {
                                                                             key={item.id}
                                                                             style={{
                                                                                 display: 'flex',
-                                                                                flexWrap: 'wrap',
-                                                                                alignItems: 'center',
-                                                                                justifyContent: 'space-between',
-                                                                                gap: '8px',
+                                                                                flexDirection: 'column',
                                                                                 padding: '8px 10px',
                                                                                 borderRadius: 'var(--radius-md)',
                                                                                 backgroundColor: 'var(--bg-elevated)',
                                                                                 border: '1px solid var(--border-primary)',
                                                                             }}
                                                                         >
-                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
-                                                                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontFamily: 'monospace', minWidth: '82px' }}>
-                                                                                    {formatIstTimeOnly(item.createdAt)}
-                                                                                </span>
-                                                                                <span
-                                                                                    style={{
-                                                                                        fontSize: '11px',
-                                                                                        fontWeight: 600,
-                                                                                        padding: '2px 8px',
-                                                                                        borderRadius: '999px',
-                                                                                        backgroundColor: meta.bg,
-                                                                                        color: meta.color,
-                                                                                    }}
-                                                                                >
-                                                                                    {meta.label}
-                                                                                </span>
-                                                                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)', padding: '1px 6px', borderRadius: '6px', border: '1px solid var(--border-primary)' }}>
-                                                                                    {item.appArea}
-                                                                                </span>
-                                                                                <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>
-                                                                                    {item.label}
-                                                                                </span>
-                                                                            </div>
-                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                                                                                {item.url && item.url !== item.label && (
-                                                                                    <span style={{ fontFamily: 'monospace', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                                                        {item.url}
+                                                                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
+                                                                                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontFamily: 'monospace', minWidth: '82px' }}>
+                                                                                        {formatIstTimeOnly(item.createdAt)}
                                                                                     </span>
-                                                                                )}
-                                                                                {item.durationSeconds > 0 && (
-                                                                                    <span style={{ color: '#60a5fa', fontWeight: 600 }}>
-                                                                                        {formatDuration(item.durationSeconds)}
+                                                                                    <span
+                                                                                        style={{
+                                                                                            fontSize: '11px',
+                                                                                            fontWeight: 600,
+                                                                                            padding: '2px 8px',
+                                                                                            borderRadius: '999px',
+                                                                                            backgroundColor: meta.bg,
+                                                                                            color: meta.color,
+                                                                                        }}
+                                                                                    >
+                                                                                        {meta.label}
                                                                                     </span>
-                                                                                )}
+                                                                                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)', padding: '1px 6px', borderRadius: '6px', border: '1px solid var(--border-primary)' }}>
+                                                                                        {item.appArea}
+                                                                                    </span>
+                                                                                    <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                                                                                        {item.label}
+                                                                                    </span>
+                                                                                    {(!item.sections || item.sections.length === 0) && renderSectionContext(item)}
+                                                                                </div>
+                                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                                                                                    {item.url && item.url !== item.label && (
+                                                                                        <span style={{ fontFamily: 'monospace', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                                            {item.url}
+                                                                                        </span>
+                                                                                    )}
+                                                                                    {item.durationSeconds > 0 && (
+                                                                                        <span style={{ color: '#60a5fa', fontWeight: 600 }}>
+                                                                                            {formatDuration(item.durationSeconds)}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
                                                                             </div>
+                                                                            {Array.isArray(item.sections) && item.sections.length > 0 && renderSectionContext(item)}
                                                                         </div>
                                                                     );
                                                                 })}
@@ -1195,11 +1234,36 @@ export default function EcomV2Analytics({ onBack }) {
                                                 </span>
                                             </td>
                                             <td style={{ padding: '10px 12px' }}>
-                                                <div style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{ev.label}</div>
+                                                <div style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                                                    {ev.label}{' '}
+                                                    {ev.sectionName && (
+                                                        <span style={{ fontSize: '11px', color: '#c4b5fd', backgroundColor: 'rgba(139, 92, 246, 0.14)', padding: '1px 7px', borderRadius: '999px', marginLeft: '6px' }}>
+                                                            @ {ev.sectionName}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
                                                     {ev.url}
                                                     {ev.durationSeconds > 0 ? ` · ${formatDuration(ev.durationSeconds)}` : ''}
                                                 </div>
+                                                {Array.isArray(ev.sections) && ev.sections.length > 0 && (
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                                                        {ev.sections.map((sec, idx) => (
+                                                            <span
+                                                                key={`${sec.name}-${idx}`}
+                                                                style={{
+                                                                    fontSize: '10.5px',
+                                                                    padding: '1px 6px',
+                                                                    borderRadius: '999px',
+                                                                    backgroundColor: 'rgba(139, 92, 246, 0.14)',
+                                                                    color: '#c4b5fd',
+                                                                }}
+                                                            >
+                                                                {sec.name}{sec.seconds > 0 ? ` · ${formatDuration(sec.seconds)}` : ''}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </td>
                                         </tr>
                                     );

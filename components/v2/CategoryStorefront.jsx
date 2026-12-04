@@ -518,6 +518,7 @@ export default function CategoryStorefront({
                 {hero.enabled !== false && (
                     <section
                         className="v2-cat-hero-section"
+                        data-section-name="Category Hero Banner"
                         style={{ position: 'relative', width: '100%', overflow: 'hidden', backgroundColor: '#000000', touchAction: 'pan-y', userSelect: 'none' }}
                         onTouchStart={handleHeroTouchStart}
                         onTouchEnd={handleHeroTouchEnd}

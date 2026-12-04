@@ -33,7 +33,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
             {/* ── Top Band: Full-bleed Stack on Mobile | 2 Equal Columns on Desktop (UC Style) ── */}
             <div className="v2-home-top-band">
                 {/* ── Hero Carousel ── */}
-                <section className="v2-hero-wrap">
+                <section className="v2-hero-wrap" data-section-name="Hero Banner">
                     <HeroCarousel
                         initialSlides={initialHeroSlides}
                         floatingHeader={

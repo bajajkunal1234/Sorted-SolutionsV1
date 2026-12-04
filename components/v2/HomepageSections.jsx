@@ -1203,6 +1203,7 @@ export default function HomepageSections({ sections = [], services = [], preview
                         key={section.id}
                         id={preview ? undefined : sectionSlug}
                         data-section-slug={sectionSlug}
+                        data-section-name={section.title || sectionSlug}
                         className="v2-hs-section"
                         style={{
                             backgroundColor: themeObj.bg,

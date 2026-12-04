@@ -230,6 +230,8 @@ export async function GET(request) {
                 path: ev.page_path || '/',
                 appArea: ev.app_area || classifyAppArea(ev.page_path),
                 metadata: ev.metadata || {},
+                sections: Array.isArray(ev.metadata?.sections) ? ev.metadata.sections : [],
+                sectionName: ev.metadata?.section || null,
                 durationSeconds: 0,
                 userId: ev.user_id || null,
                 userName: ev.user_name || null,
@@ -422,7 +424,13 @@ export async function GET(request) {
                     session.utm_campaign,
                     session.referrer,
                     ...appAreas,
-                    ...timeline.map(t => `${t.type} ${t.label} ${t.url}`),
+                    ...timeline.map(t => [
+                        t.type,
+                        t.label,
+                        t.url,
+                        t.sectionName,
+                        ...(t.sections || []).map(sec => sec.name),
+                    ].filter(Boolean).join(' ')),
                 ]
                     .filter(Boolean)
                     .join(' ')
