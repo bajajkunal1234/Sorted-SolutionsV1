@@ -107,15 +107,33 @@ const nextConfig = {
     async headers() {
         return [
             {
+                source: '/',
+                headers: [
+                    { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate, no-transform' },
+                ],
+            },
+            {
                 source: '/services/:path*',
                 headers: [
-                    { key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=60' },
+                    { key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=60, no-transform' },
                 ],
             },
             {
                 source: '/location/:path*',
                 headers: [
-                    { key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=60' },
+                    { key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=60, no-transform' },
+                ],
+            },
+            {
+                source: '/(contact|terms|privacy|accessibility|about)',
+                headers: [
+                    { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate, no-transform' },
+                ],
+            },
+            {
+                source: '/(checkout|customer|booking|technician|tech|admin|login|newera|print|sitemap-page)/:path*',
+                headers: [
+                    { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate, no-transform' },
                 ],
             },
         ];
