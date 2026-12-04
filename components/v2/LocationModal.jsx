@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { X, MapPin, Check } from 'lucide-react';
 import LocalityCombobox from '@/components/common/LocalityCombobox';
 import { useV2Cart } from './CartContext';
+import { trackVisitorEvent } from '@/lib/v2/trackClick';
 
 const POPULAR_MUMBAI_HUBS = [
     { locality: 'Powai', pincode: '400076' },
@@ -34,11 +35,17 @@ export default function LocationModal() {
 
     const handleSave = (e) => {
         e.preventDefault();
+        const nextLocality = locality.trim();
+        const nextPincode = pincode.trim();
         saveLocation({
-            locality: locality.trim(),
-            pincode: pincode.trim(),
+            locality: nextLocality,
+            pincode: nextPincode,
             flat: flat.trim(),
             building: building.trim(),
+        });
+        trackVisitorEvent('location_select', `${nextLocality || 'Location'}${nextPincode ? ` (${nextPincode})` : ''}`, {
+            locality: nextLocality,
+            pincode: nextPincode,
         });
         setLocationModalOpen(false);
     };

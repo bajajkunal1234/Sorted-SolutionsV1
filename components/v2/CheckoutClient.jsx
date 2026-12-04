@@ -21,7 +21,7 @@ import PhoneOtpGate from './PhoneOtpGate';
 import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
 import { loadRazorpayCheckoutScript } from '@/lib/v2/razorpayLoader';
-import { pushDataLayerEvent } from '@/lib/v2/trackClick';
+import { pushDataLayerEvent, trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
 
 function formatDateTab(dateStr) {
     try {
@@ -185,6 +185,12 @@ export default function CheckoutClient() {
                         currency: 'INR',
                         payment_method: 'online',
                     });
+                    trackVisitorEvent('payment_success', `Paid booking ${prepared.bookingNumber}`, {
+                        bookingNumber: prepared.bookingNumber,
+                        total: prepared.totals?.grandTotal || totals.grandTotal,
+                        paymentId: confirmJson.paymentId,
+                        paymentMethod: 'online',
+                    });
 
                     clearCart();
                     setPendingOrder(null);
@@ -283,15 +289,27 @@ export default function CheckoutClient() {
             }
 
             // Persist unified customer session immediately
+            const resolvedCustomerName = json.customerName || name.trim();
             saveCustomerSession({
                 id: json.customerAuthId || json.customerId,
                 phone: rawPhone,
-                name: json.customerName || name.trim(),
+                name: resolvedCustomerName,
                 email: email.trim(),
                 profile_complete: true,
             });
+            identifyVisitor({
+                id: json.customerAuthId || json.customerId,
+                phone: rawPhone,
+                name: resolvedCustomerName,
+                role: 'customer',
+            });
 
             if (paymentMethod === 'online' && json.razorpayOrder) {
+                trackVisitorEvent('checkout_started', `Initiated online payment for ${json.bookingNumber}`, {
+                    bookingNumber: json.bookingNumber,
+                    total: json.totals?.grandTotal || totals.grandTotal,
+                    paymentMethod: 'online',
+                });
                 await openRazorpayModal(json);
                 return;
             }
@@ -302,6 +320,11 @@ export default function CheckoutClient() {
                 value: json.totals?.grandTotal || totals.grandTotal,
                 currency: 'INR',
                 payment_method: paymentMethod,
+            });
+            trackVisitorEvent('booking_submitted', `Booking ${json.bookingNumber} (${paymentMethod})`, {
+                bookingNumber: json.bookingNumber,
+                total: json.totals?.grandTotal || totals.grandTotal,
+                paymentMethod,
             });
 
             clearCart();

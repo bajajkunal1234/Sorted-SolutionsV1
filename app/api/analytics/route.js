@@ -289,10 +289,12 @@ export async function GET(request) {
 
             supabase.from('website_config').select('value').eq('key', 'google_apis').single(),
 
-            // First-Party Analytics
+            // First-Party Analytics (exclude internal/bot traffic from legacy public KPIs)
             supabase.from('visitor_sessions').select('*', { count: 'exact', head: true })
+                .neq('is_internal', true).neq('is_bot', true)
                 .gte('created_at', lookback),
             supabase.from('visitor_sessions').select('visitor_id')
+                .neq('is_internal', true).neq('is_bot', true)
                 .gte('created_at', lookback),
             supabase.from('page_views').select('*', { count: 'exact', head: true })
                 .gte('created_at', lookback),
@@ -302,6 +304,7 @@ export async function GET(request) {
             // Google Ads sessions (have a gclid stored)
             supabase.from('visitor_sessions').select('*', { count: 'exact', head: true })
                 .not('gclid', 'is', null)
+                .neq('is_internal', true).neq('is_bot', true)
                 .gte('created_at', lookback),
         ])
 

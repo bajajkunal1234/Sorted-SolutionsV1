@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Phone, ShieldCheck, Loader2, CheckCircle2, RotateCcw } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
+import { trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
 
 /**
  * Shared Firebase Phone OTP verification component used by /v2/checkout and /v2/customer.
@@ -89,6 +90,9 @@ export default function PhoneOtpGate({
             setOtp(['', '', '', '', '', '']);
             setResendCooldown(30);
             setStep('otp');
+            trackVisitorEvent('otp_requested', `OTP requested for +91 ${rawPhone}`, { phone: rawPhone }, {
+                user: { phone: rawPhone, role: 'customer' },
+            });
         } catch (err) {
             try {
                 verifierRef.current?.clear?.();
@@ -178,6 +182,25 @@ export default function PhoneOtpGate({
                     }
                 } catch (_) {}
             }
+
+            identifyVisitor({
+                id: lookup?.id || null,
+                phone: rawPhone,
+                name: lookup?.name || null,
+                role: 'customer',
+            });
+            trackVisitorEvent('otp_verified', `Verified OTP for +91 ${rawPhone}`, {
+                phone: rawPhone,
+                customerId: lookup?.id || null,
+                profileComplete: lookup?.profile_complete ?? null,
+            }, {
+                user: {
+                    id: lookup?.id || null,
+                    phone: rawPhone,
+                    name: lookup?.name || null,
+                    role: 'customer',
+                },
+            });
 
             setStep('phone');
             onVerified?.(rawPhone, lookup);

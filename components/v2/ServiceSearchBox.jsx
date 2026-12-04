@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, ArrowRight, Wrench } from 'lucide-react';
 import { V2_CATEGORIES, formatINR } from '@/lib/v2/catalogConfig';
+import { trackVisitorEvent } from '@/lib/v2/trackClick';
 
 /**
  * Shared live search input for Desktop Header and Mobile Hero.
@@ -51,6 +52,12 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
         : [];
 
     const handleSelect = (href) => {
+        if (query.trim()) {
+            trackVisitorEvent('search', `Searched: ${query.trim()}`, {
+                query: query.trim(),
+                destination: href,
+            });
+        }
         setOpen(false);
         setQuery('');
         router.push(href);

@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { calculateCartTotals } from '@/lib/v2/catalogConfig';
+import { trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
 
 const CART_STORAGE_KEY = 'sorted_v2_cart';
 const LOCATION_STORAGE_KEY = 'sorted_v2_location';
@@ -133,9 +134,11 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
             localStorage.setItem('customerId', String(user.id));
         } catch (_) {}
         setCustomerSession({ ...payload, customerId: String(user.id) });
+        identifyVisitor({ id: user.id, name: user.name, phone: user.phone, role: 'customer' });
     }, []);
 
     const logoutCustomerSession = useCallback(() => {
+        trackVisitorEvent('logout', 'Customer signed out');
         try {
             localStorage.removeItem('user_session');
             localStorage.removeItem('customerData');
@@ -146,6 +149,12 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
 
     const addItem = useCallback((service) => {
         if (!service?.id) return;
+        trackVisitorEvent('cart_add', `Added ${service.name}`, {
+            serviceId: service.id,
+            name: service.name,
+            price: Number(service.price) || 0,
+            category: service.categoryName || service.categorySlug || '',
+        });
         setItems(prev => {
             const idx = prev.findIndex(i => i.id === service.id);
             if (idx > -1) {
@@ -188,6 +197,7 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
     }, []);
 
     const removeItem = useCallback((id) => {
+        trackVisitorEvent('cart_remove', 'Removed item from cart', { serviceId: id });
         setItems(prev => prev.filter(i => i.id !== id));
     }, []);
 

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import Header from '@/components/common/Header';
 import { requestNotificationPermission, saveFCMTokenToServer } from '@/lib/firebase-client';
 import { resolveAdminSession, saveAdminSession, clearAdminSession } from '@/lib/auth-helpers';
+import { trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
 
 // ─── Lazy Firebase Auth Loader ────────────────────────────────────────────────
 // Dynamically imported only when OTP is requested so the initial page
@@ -385,6 +386,9 @@ function LoginContent() {
             const result = await signInWithPhoneNumber(fbAuth, `+91${phone}`, verifier);
             setConfirmationResult(result);
             setOtp(['', '', '', '', '', '']);
+            trackVisitorEvent('otp_requested', `OTP requested on classic login (+91 ${phone})`, { phone }, {
+                user: { phone },
+            });
             return true;
         } catch (err) {
             console.error('[SendOTP] Error:', err);
@@ -414,6 +418,9 @@ function LoginContent() {
         setLoading(true); setError('');
         try {
             await confirmationResult.confirm(code);
+            trackVisitorEvent('otp_verified', `OTP verified on classic login (+91 ${phone})`, { phone }, {
+                user: { phone },
+            });
             return true;
         } catch {
             setError('Incorrect OTP. Please try again.');
@@ -425,6 +432,17 @@ function LoginContent() {
 
     const finishLogin = (user) => {
         saveSession(user, keepSignedIn);
+        const identity = {
+            id: user.id || null,
+            phone: user.phone || phone || null,
+            name: user.name || user.full_name || null,
+            role: user.role || 'customer',
+        };
+        identifyVisitor(identity);
+        trackVisitorEvent('login', `Logged in as ${identity.role}${identity.phone ? ` (${identity.phone})` : ''}`, {
+            role: identity.role,
+            userId: identity.id,
+        }, { user: identity });
         if (user.role === 'customer') registerPushToken(user.id, 'customer');
         else if (user.role === 'technician') registerPushToken(user.id, 'technician');
         else if (user.role === 'admin') registerPushToken('admin', 'admin');
