@@ -92,7 +92,7 @@ export default function FloatingCTA() {
 
                 /* ── Label pill ───────────────────────────── */
                 .fcta-lbl {
-                    font-family: 'Outfit', sans-serif;
+                    font-family: var(--font-outfit), 'Outfit', sans-serif;
                     font-size: 13.5px;
                     font-weight: 800;
                     letter-spacing: 0.01em;

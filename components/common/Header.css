@@ -102,7 +102,7 @@
 }
 
 .header-logo-name {
-    font-family: 'Outfit', sans-serif;
+    font-family: var(--font-outfit), 'Outfit', sans-serif;
     font-size: 24px;
     font-weight: 800;
     color: #0f172a;
@@ -150,7 +150,7 @@
 .header-logo-tagline {
     display: block;
     width: 100%;
-    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-outfit), 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 8.5px;
     font-weight: 700;
     line-height: 1;

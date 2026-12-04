@@ -1,3 +1,4 @@
+import Script from 'next/script'
 import { createServerSupabase } from '@/lib/supabase-server'
 import { unstable_cache } from 'next/cache'
 
@@ -27,8 +28,10 @@ export const getGoogleConfig = unstable_cache(
 )
 
 /**
- * Server component — fetches Google API settings from DB and injects all tags.
- * Rendered in app/layout.js. Outputs nothing if no settings configured.
+ * Server component — fetches Google API settings from DB and injects tracking tags.
+ * Rendered inside <body> in app/layout.js (with <Script strategy="afterInteractive"> for
+ * external tag scripts and metadata verification handled in generateMetadata) so edge proxies
+ * like Cloudflare Google Tag Gateway injecting into <head> cannot cause React hydration #418/#423.
  */
 export default async function GoogleTagsProvider({ config = null }) {
     const cfg = config || (await getGoogleConfig())
@@ -36,7 +39,6 @@ export default async function GoogleTagsProvider({ config = null }) {
     const {
         gtmId, ga4Id,
         adsConversionId, adsConversionLabel,
-        searchConsoleVerification,
         schemaName, schemaPhone, schemaEmail,
         schemaAddress, schemaCity, schemaState, schemaPincode,
         schemaAreaServed, schemaPriceRange, schemaUrl, gmbProfileUrl
@@ -73,31 +75,34 @@ export default async function GoogleTagsProvider({ config = null }) {
 
     return (
         <>
-            {/* ── Google tag / Google Tag Manager (head snippet — placed first in <head>) ── */}
+            {/* ── Google tag / Google Tag Manager ── */}
             {gtmId && (
                 <>
-                    <script async src={`https://www.googletagmanager.com/gtm.js?id=${gtmId}`} />
                     <script
                         dangerouslySetInnerHTML={{
                             __html: `window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());`
                         }}
                     />
+                    <Script
+                        id="google-tag-manager"
+                        src={`https://www.googletagmanager.com/gtm.js?id=${gtmId}`}
+                        strategy="afterInteractive"
+                    />
                 </>
-            )}
-
-            {/* ── Google Search Console Verification ── */}
-            {searchConsoleVerification && (
-                <meta name="google-site-verification" content={searchConsoleVerification} />
             )}
 
             {/* ── Google Analytics 4 (only if no GTM) ── */}
             {ga4Id && !gtmId && (
                 <>
-                    <script async src={`https://www.googletagmanager.com/gtag/js?id=${ga4Id}`} />
                     <script
                         dangerouslySetInnerHTML={{
                             __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${ga4Id}');`
                         }}
+                    />
+                    <Script
+                        id="google-analytics-4"
+                        src={`https://www.googletagmanager.com/gtag/js?id=${ga4Id}`}
+                        strategy="afterInteractive"
                     />
                 </>
             )}
@@ -105,7 +110,6 @@ export default async function GoogleTagsProvider({ config = null }) {
             {/* ── Google Ads Global Site Tag (only if no GTM) ── */}
             {adsConversionId && !gtmId && (
                 <>
-                    <script async src={`https://www.googletagmanager.com/gtag/js?id=${adsConversionId}`} />
                     <script
                         dangerouslySetInnerHTML={{
                             __html: [
@@ -120,6 +124,11 @@ export default async function GoogleTagsProvider({ config = null }) {
                                 ga4Id ? `gtag('config','${ga4Id}');` : '',
                             ].join('')
                         }}
+                    />
+                    <Script
+                        id="google-ads-gtag"
+                        src={`https://www.googletagmanager.com/gtag/js?id=${adsConversionId}`}
+                        strategy="afterInteractive"
                     />
                 </>
             )}

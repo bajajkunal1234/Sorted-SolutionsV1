@@ -1,6 +1,7 @@
 import './globals.css'
 import { Suspense } from 'react'
 import Script from 'next/script'
+import { Outfit } from 'next/font/google'
 import GoogleTagsProvider, { GoogleTagsBodyNoscript, getGoogleConfig } from '@/components/GoogleTagsProvider'
 import ClickTracker from '@/components/ClickTracker'
 import FloatingCTA from '@/components/common/FloatingCTA'
@@ -10,19 +11,33 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 
 import { supabase } from '@/lib/supabase'
 
+const outfit = Outfit({
+    subsets: ['latin'],
+    weight: ['400', '500', '600', '700', '800'],
+    variable: '--font-outfit',
+    display: 'swap',
+})
+
 export async function generateMetadata() {
     let companyName = 'Sorted Solutions';
     let ogImageUrl = '/icon.jpg';
+    let searchConsoleVerification = '';
     
     try {
-        const { data } = await supabase
-            .from('print_settings')
-            .select('company_name, whatsapp_preview_url')
-            .limit(1);
+        const [{ data }, googleCfg] = await Promise.all([
+            supabase
+                .from('print_settings')
+                .select('company_name, whatsapp_preview_url')
+                .limit(1),
+            getGoogleConfig().catch(() => ({})),
+        ]);
             
         if (data && data[0]) {
             if (data[0].company_name) companyName = data[0].company_name;
             if (data[0].whatsapp_preview_url) ogImageUrl = data[0].whatsapp_preview_url;
+        }
+        if (googleCfg?.searchConsoleVerification) {
+            searchConsoleVerification = googleCfg.searchConsoleVerification;
         }
     } catch (e) {
         console.error('Error fetching dynamic metadata:', e);
@@ -32,6 +47,7 @@ export async function generateMetadata() {
         metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://sortedsolutions.in'),
         title: `${companyName} - Expert Appliance Repair Services`,
         description: 'Professional repair services for AC, Refrigerator, Washing Machine, RO, Oven, and more. On-time service with 90-day warranty.',
+        ...(searchConsoleVerification ? { verification: { google: searchConsoleVerification } } : {}),
         icons: {
             icon: [
                 { url: '/favicon-light.png', media: '(prefers-color-scheme: light)' },
@@ -79,10 +95,12 @@ export default async function RootLayout({ children }) {
     } catch (_) {}
 
     return (
-        <html lang="en" suppressHydrationWarning>
-            <head>
-                {/* Google tracking tags (GTM, GA4, Ads, Schema) — placed immediately after <head> */}
-                <GoogleTagsProvider config={googleConfig} />
+        <html lang="en" className={outfit.variable} suppressHydrationWarning>
+            {/* Keep <head> empty of custom React elements: Cloudflare Google Tag Gateway prepends scripts + whitespace text nodes inside <head>, which breaks React 18 head child hydration (#418/#423). Fonts & metadata are handled via next/font and generateMetadata(). */}
+            <head />
+            <body style={{ overflowX: 'hidden', maxWidth: '100vw' }} suppressHydrationWarning>
+                {/* GTM noscript iframe fallback — placed immediately after <body> opens as per Google specification */}
+                <GoogleTagsBodyNoscript config={googleConfig} />
                 <script
                     dangerouslySetInnerHTML={{
                         __html: `
@@ -222,18 +240,12 @@ export default async function RootLayout({ children }) {
                         `
                     }}
                 />
-                {/* Google Fonts - Outfit */}
-                <link rel="preconnect" href="https://fonts.googleapis.com" />
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-                <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-                {/* Manual ReCAPTCHA loading to ensure Firebase Auth identity verification */}
-                <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-            </head>
-            <body style={{ overflowX: 'hidden', maxWidth: '100vw' }} suppressHydrationWarning>
-                {/* GTM noscript iframe fallback — placed immediately after <body> opens as per Google specification */}
-                <GoogleTagsBodyNoscript config={googleConfig} />
+                {/* Google tracking tags (GTM, GA4, Ads, Schema) */}
+                <GoogleTagsProvider config={googleConfig} />
                 {/* Global Print Engine injected via next/script to prevent hydration drop */}
                 <Script src="/scripts/_print_func_inject.js?v=20260516_1" strategy="beforeInteractive" />
+                {/* Manual ReCAPTCHA loading to ensure Firebase Auth identity verification */}
+                <Script src="https://www.google.com/recaptcha/api.js" strategy="afterInteractive" />
                 {children}
                 {/*
                     Both ClickTracker and FloatingCTA are client components that use
