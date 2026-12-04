@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { MapPin, ChevronDown, ShoppingCart, User } from 'lucide-react';
+import { MapPin, ChevronDown, ShoppingCart, User, Phone } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
+import { trackStorefrontClick } from '@/lib/v2/trackClick';
 import ServiceSearchBox from './ServiceSearchBox';
 
 export default function DesktopHeader() {
@@ -16,6 +17,7 @@ export default function DesktopHeader() {
         setCartOpen,
         customerSession,
         brandLogos,
+        callPhoneNumber,
     } = useV2Cart();
 
     const locText = location.locality
@@ -23,6 +25,7 @@ export default function DesktopHeader() {
         : 'Mumbai — Select Locality';
 
     const headerLogo = brandLogos?.dayModeLogo || '/images/logos/logo-day.png';
+    const cleanCallTel = (callPhoneNumber || '+918928895590').replace(/[^+\d]/g, '');
 
     return (
         <header className="v2-desktop-header">
@@ -90,6 +93,16 @@ export default function DesktopHeader() {
                         <User size={16} />
                         <span suppressHydrationWarning>{customerSession?.name?.split(' ')[0] || 'Account'}</span>
                     </Link>
+
+                    <a
+                        href={`tel:${cleanCallTel}`}
+                        aria-label="Call Sorted Solutions"
+                        className="v2-desktop-call-btn"
+                        onClick={() => trackStorefrontClick('call')}
+                    >
+                        <Phone size={14} fill="currentColor" strokeWidth={2.2} />
+                        <span>Call</span>
+                    </a>
                 </nav>
             </div>
         </header>

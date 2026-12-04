@@ -224,7 +224,7 @@ export default function CategoryStorefront({
             const el = servicesSectionRef.current || document.getElementById('v2-services-section');
             if (el) {
                 const isDesktop = window.innerWidth >= 768;
-                const headerOffset = isDesktop ? 84 : 14;
+                const headerOffset = isDesktop ? 84 : 68;
                 scrollElementIntoViewWithOffset(el, headerOffset);
             }
             setJustSelectedPulse(true);
@@ -495,18 +495,6 @@ export default function CategoryStorefront({
 
     return (
         <div style={{ backgroundColor: '#ffffff', minHeight: '100vh', paddingBottom: 80 }}>
-            {/* Fallback Mobile Header when category hero banner is disabled */}
-            {hero.enabled === false && (
-                <div className="v2-cat-fallback-header">
-                    <HeroTopHeaderBar
-                        initialLogos={initialLogos}
-                        showBackButton={true}
-                        backHref={locationContext?.slug ? `/location/${locationContext.slug}` : '/'}
-                        backTitle={locationContext?.name ? `Back to ${locationContext.name}` : 'Back to Home'}
-                    />
-                </div>
-            )}
-
             <div className="v2-cat-page-shell">
                 {/* ══════════════ 1. TOP MEDIA & HERO BANNER (SPANS CENTER+RIGHT ON DESKTOP) ══════════════ */}
                 {hero.enabled !== false && (
@@ -615,7 +603,7 @@ export default function CategoryStorefront({
                             }}
                         />
 
-                        {/* Top Header Floating Bar: Back Button + Common Floating Logo | Locality + Call Button */}
+                        {/* Desktop Floating Back Arrow inside hero stage (mobile uses frozen MobileTopHeader) */}
                         <div className="v2-cat-floating-top">
                             <HeroTopHeaderBar
                                 initialLogos={initialLogos}

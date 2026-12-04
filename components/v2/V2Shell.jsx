@@ -2,6 +2,7 @@
 
 import { CartProvider } from './CartContext';
 import DesktopHeader from './DesktopHeader';
+import MobileTopHeader from './MobileTopHeader';
 import FloatingBottomDock from './FloatingBottomDock';
 import FloatingCartBar from './FloatingCartBar';
 import CartDrawer from './CartDrawer';
@@ -13,6 +14,7 @@ export default function V2Shell({ children, initialLogos = null, initialCallPhon
         <CartProvider initialLogos={initialLogos} initialCallPhone={initialCallPhone}>
             <div className="v2-root">
                 <DesktopHeader />
+                <MobileTopHeader initialLogos={initialLogos} initialCallPhone={initialCallPhone} />
                 <main className="v2-main">{children}</main>
                 <V2Footer />
                 <FloatingCartBar />

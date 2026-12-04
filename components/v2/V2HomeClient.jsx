@@ -7,7 +7,6 @@ import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import ServiceSearchBox from './ServiceSearchBox';
 import ServiceCard from './ServiceCard';
 import HeroCarousel from './HeroCarousel';
-import HeroTopHeaderBar from './HeroTopHeaderBar';
 import SlidingThumbnail from './SlidingThumbnail';
 import HomepageSections, { HomepageSectionDeepLinkHandler } from './HomepageSections';
 import CallAssistStrip from './CallAssistStrip';
@@ -38,21 +37,9 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                     <HeroCarousel
                         initialSlides={initialHeroSlides}
                         floatingHeader={
-                            <>
-                                {/* Top Floating Row: Brand Logo (Left) | Location Selector + Floating Call Pill (Right) */}
-                                <HeroTopHeaderBar
-                                    initialLogos={initialLogos}
-                                    phoneNumber={callAssist?.phoneNumber}
-                                    showBackButton={Boolean(locationContext)}
-                                    backHref="/"
-                                    backTitle="Back to Home"
-                                />
-
-                                {/* Floating Search Bar */}
-                                <div className="v2-hero-floating-search">
-                                    <ServiceSearchBox variant="mobile-hero" placeholder="Search for a service" />
-                                </div>
-                            </>
+                            <div className="v2-hero-floating-search">
+                                <ServiceSearchBox variant="mobile-hero" placeholder="Search for a service" />
+                            </div>
                         }
                     />
                 </section>
