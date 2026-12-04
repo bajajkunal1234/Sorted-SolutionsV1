@@ -92,6 +92,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
     const [uploadingStepIdx, setUploadingStepIdx] = useState(null);
     const [uploadingSlideIdx, setUploadingSlideIdx] = useState(null);
     const [uploadingDesktopSlideIdx, setUploadingDesktopSlideIdx] = useState(null);
+    const [compressingHeroTarget, setCompressingHeroTarget] = useState(null); // { idx, variant: 'mobile' | 'desktop' }
+    const [heroCompressionStats, setHeroCompressionStats] = useState({}); // { [`${idx}-${variant}`]: string }
     const [adminPreviewIdx, setAdminPreviewIdx] = useState(0);
 
     // Fetch all category pages & Our Process templates on mount
@@ -443,13 +445,116 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
         }
     };
 
-    // Generic upload handler with client-side compression & 413 protection
+    const formatBytes = (bytes) => {
+        const n = Number(bytes) || 0;
+        if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+        return `${Math.max(1, Math.round(n / 1024))} KB`;
+    };
+
+    // Generic upload handler for small transparent icons/thumbnails (preserves PNG alpha)
     const uploadFile = async (file, folder = 'ecom-v2/categories') => {
         return await uploadClientMedia(file, {
             folder,
             bucket: 'website-assets',
             preserveFormat: true
         });
+    };
+
+    // Fast compressed hero slide upload handler (converts PNG/JPG to ~150-250 KB WebP, GIFs to animated WebP)
+    const handleHeroSlideFileUpload = async (file, slideIdx, variant = 'mobile') => {
+        if (!file || slideIdx === null || !pageConfig?.hero?.slides) return;
+        const isDesktop = variant === 'desktop';
+        const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name || '');
+        const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+
+        setUploading(true);
+        setErrorMessage('');
+        try {
+            let capturedStats = null;
+            const url = await uploadClientMedia(file, {
+                folder: isDesktop ? 'ecom-v2/categories/hero/desktop' : 'ecom-v2/categories/hero',
+                bucket: 'website-assets',
+                preserveFormat: false,
+                compressGif: true,
+                maxSizeMB: 0.22,
+                maxWidthOrHeight: isDesktop ? 1400 : 1200,
+                onStats: (stats) => {
+                    capturedStats = stats;
+                }
+            });
+
+            const detectedType = isVideo ? 'video' : (isGif ? 'gif' : 'image');
+            setPageConfig(prev => {
+                const newSlides = [...(prev?.hero?.slides || [])];
+                if (!newSlides[slideIdx]) return prev;
+                newSlides[slideIdx] = isDesktop
+                    ? { ...newSlides[slideIdx], desktopMediaUrl: url, desktopMediaType: detectedType }
+                    : { ...newSlides[slideIdx], mediaUrl: url, mediaType: detectedType };
+                return { ...prev, hero: { ...prev.hero, slides: newSlides } };
+            });
+
+            if (capturedStats?.originalBytes) {
+                setHeroCompressionStats(prev => ({
+                    ...prev,
+                    [`${slideIdx}-${variant}`]: `Compressed: ${formatBytes(capturedStats.originalBytes)} → ${formatBytes(capturedStats.compressedBytes)} (${capturedStats.savedPercent > 0 ? `-${capturedStats.savedPercent}%` : 'optimized'})`
+                }));
+            }
+        } catch (err) {
+            setErrorMessage(`${isDesktop ? 'Desktop' : 'Mobile'} slide upload failed: ${err.message}`);
+        } finally {
+            setUploading(false);
+            setUploadingSlideIdx(null);
+            setUploadingDesktopSlideIdx(null);
+        }
+    };
+
+    const handleOptimizeHeroSlide = async (slideIdx, variant = 'mobile') => {
+        const slide = pageConfig?.hero?.slides?.[slideIdx];
+        if (!slide) return;
+        const isDesktop = variant === 'desktop';
+        const urlField = isDesktop ? 'desktopMediaUrl' : 'mediaUrl';
+        const typeField = isDesktop ? 'desktopMediaType' : 'mediaType';
+        const targetUrl = slide[urlField];
+        const targetType = slide[typeField] || 'image';
+        if (!targetUrl || targetType === 'video') return;
+
+        setCompressingHeroTarget({ idx: slideIdx, variant });
+        setErrorMessage('');
+        try {
+            const res = await fetch('/api/upload/optimize', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    url: targetUrl,
+                    folder: isDesktop ? 'ecom-v2/categories/hero/desktop' : 'ecom-v2/categories/hero',
+                    bucket: 'website-assets',
+                    maxDimension: isDesktop ? 1400 : 1200,
+                    quality: targetType === 'gif' ? 70 : 78
+                })
+            });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.error || 'Compression failed');
+
+            if (json.url && json.url !== targetUrl) {
+                setPageConfig(prev => {
+                    const newSlides = [...(prev?.hero?.slides || [])];
+                    if (!newSlides[slideIdx]) return prev;
+                    newSlides[slideIdx] = { ...newSlides[slideIdx], [urlField]: json.url };
+                    return { ...prev, hero: { ...prev.hero, slides: newSlides } };
+                });
+            }
+
+            setHeroCompressionStats(prev => ({
+                ...prev,
+                [`${slideIdx}-${variant}`]: json.optimized
+                    ? `Compressed: ${formatBytes(json.originalBytes)} → ${formatBytes(json.compressedBytes)} (-${json.savedPercent}%) — click Save Category Changes!`
+                    : `Already optimal (${formatBytes(json.originalBytes)})`
+            }));
+        } catch (err) {
+            setErrorMessage(`Compression failed: ${err.message}`);
+        } finally {
+            setCompressingHeroTarget(null);
+        }
     };
 
     // Filter pages by search query
@@ -908,7 +1013,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
 
                                 <div>
                                     <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                                        Rate Card Badge & Text
+                                        Rate Card Badge &amp; Text
                                     </label>
                                     <div style={{ display: 'flex', gap: 8 }}>
                                         <input
@@ -931,6 +1036,41 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                             }))}
                                             style={{ flex: 1, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                                         />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                                        Auto-Scroll Slide Behavior
+                                    </label>
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <select
+                                            value={Number(pageConfig.hero?.autoSlideSeconds) || 5}
+                                            onChange={(e) => setPageConfig(prev => ({
+                                                ...prev,
+                                                hero: { ...prev.hero, autoSlideSeconds: Number(e.target.value) }
+                                            }))}
+                                            style={{ padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 12.5, fontWeight: 600 }}
+                                        >
+                                            <option value={3}>3 seconds</option>
+                                            <option value={5}>5 seconds</option>
+                                            <option value={7}>7 seconds</option>
+                                            <option value={10}>10 seconds</option>
+                                            <option value={12}>12 seconds</option>
+                                            <option value={15}>15 seconds</option>
+                                        </select>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={pageConfig.hero?.enableVideoAdvance !== false}
+                                                onChange={(e) => setPageConfig(prev => ({
+                                                    ...prev,
+                                                    hero: { ...prev.hero, enableVideoAdvance: e.target.checked }
+                                                }))}
+                                                style={{ accentColor: '#6338f5' }}
+                                            />
+                                            <span>Advance after video ends</span>
+                                        </label>
                                     </div>
                                 </div>
                             </div>
@@ -989,7 +1129,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                     <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5, lineHeight: 1.5 }}>
                                         <li><strong>Mobile Canvas (<code>3:2</code>):</strong> <code>1200 × 800 px</code> or <code>1080 × 720 px</code> — keep top <strong>~24% (190 px)</strong> clean for floating Back arrow, Logo, Locality &amp; Call row, sides <strong>~7% (80 px)</strong> &amp; bottom <strong>~8% (65 px)</strong> clear for story bars.</li>
                                         <li><strong>Desktop Canvas (<code>2:1</code> / <code>16:9</code>):</strong> <code>1600 × 800 px</code> (<code>2:1</code>) or <code>1280 × 720 px</code> — spans Center + Right columns with <strong>no top 24% safe-zone padding needed</strong> (header sits above the 3-column grid).</li>
-                                        <li><strong>Animated GIF / Image / Video:</strong> Upload JPG/PNG/WebP/GIF under Image / GIF (GIFs under 4–8 MB), or MP4/WebM muted video under 15 MB.</li>
+                                        <li><strong>Auto-Compression:</strong> Images &amp; animated GIFs are automatically compressed to fast WebP (~120–300 KB) on upload for instant desktop &amp; mobile loading. Use <strong>Compress</strong> on older slides if needed.</li>
                                     </ul>
                                 </div>
 
@@ -1135,9 +1275,44 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         ) : (
                                                             <Upload size={12} />
                                                         )}
-                                                        {uploading && uploadingSlideIdx === idx ? 'Uploading...' : 'Upload Mobile'}
+                                                        {uploading && uploadingSlideIdx === idx ? 'Compressing...' : 'Upload Mobile'}
                                                     </button>
+
+                                                    {slide.mediaUrl && slide.mediaType !== 'video' && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={Boolean(compressingHeroTarget)}
+                                                            onClick={() => handleOptimizeHeroSlide(idx, 'mobile')}
+                                                            style={{
+                                                                padding: '7px 10px',
+                                                                borderRadius: 6,
+                                                                border: '1px solid rgba(16,185,129,0.45)',
+                                                                backgroundColor: 'rgba(16,185,129,0.1)',
+                                                                color: '#10b981',
+                                                                cursor: compressingHeroTarget ? 'not-allowed' : 'pointer',
+                                                                fontSize: 11.5,
+                                                                fontWeight: 700,
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: 4,
+                                                                flexShrink: 0
+                                                            }}
+                                                            title="Compress existing mobile image/GIF into fast WebP"
+                                                        >
+                                                            {compressingHeroTarget?.idx === idx && compressingHeroTarget?.variant === 'mobile' ? (
+                                                                <RefreshCw size={12} className="spin" />
+                                                            ) : (
+                                                                <Sparkles size={12} />
+                                                            )}
+                                                            <span>Compress</span>
+                                                        </button>
+                                                    )}
                                                 </div>
+                                                {heroCompressionStats[`${idx}-mobile`] && (
+                                                    <div style={{ fontSize: 11, fontWeight: 700, color: '#10b981' }}>
+                                                        ✓ {heroCompressionStats[`${idx}-mobile`]}
+                                                    </div>
+                                                )}
                                             </div>
 
                                             {/* 2. DESKTOP BANNER SECTION */}
@@ -1256,8 +1431,38 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         ) : (
                                                             <Upload size={12} />
                                                         )}
-                                                        {uploading && uploadingDesktopSlideIdx === idx ? 'Uploading...' : 'Upload Desktop'}
+                                                        {uploading && uploadingDesktopSlideIdx === idx ? 'Compressing...' : 'Upload Desktop'}
                                                     </button>
+
+                                                    {slide.desktopMediaUrl && (slide.desktopMediaType || 'image') !== 'video' && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={Boolean(compressingHeroTarget)}
+                                                            onClick={() => handleOptimizeHeroSlide(idx, 'desktop')}
+                                                            style={{
+                                                                padding: '7px 10px',
+                                                                borderRadius: 6,
+                                                                border: '1px solid rgba(16,185,129,0.45)',
+                                                                backgroundColor: 'rgba(16,185,129,0.1)',
+                                                                color: '#10b981',
+                                                                cursor: compressingHeroTarget ? 'not-allowed' : 'pointer',
+                                                                fontSize: 11.5,
+                                                                fontWeight: 700,
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: 4,
+                                                                flexShrink: 0
+                                                            }}
+                                                            title="Compress existing desktop image/GIF into fast WebP"
+                                                        >
+                                                            {compressingHeroTarget?.idx === idx && compressingHeroTarget?.variant === 'desktop' ? (
+                                                                <RefreshCw size={12} className="spin" />
+                                                            ) : (
+                                                                <Sparkles size={12} />
+                                                            )}
+                                                            <span>Compress</span>
+                                                        </button>
+                                                    )}
 
                                                     {slide.desktopMediaUrl && (
                                                         <button
@@ -1281,6 +1486,11 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         </button>
                                                     )}
                                                 </div>
+                                                {heroCompressionStats[`${idx}-desktop`] && (
+                                                    <div style={{ fontSize: 11, fontWeight: 700, color: '#10b981' }}>
+                                                        ✓ {heroCompressionStats[`${idx}-desktop`]}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     ))}
@@ -2039,25 +2249,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                 style={{ display: 'none' }}
                 onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    if (file && uploadingSlideIdx !== null && pageConfig?.hero?.slides) {
-                        setUploading(true);
-                        setErrorMessage('');
-                        try {
-                            const url = await uploadFile(file, 'ecom-v2/categories/hero');
-                            const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name || '');
-                            const newSlides = [...pageConfig.hero.slides];
-                            newSlides[uploadingSlideIdx] = {
-                                ...newSlides[uploadingSlideIdx],
-                                mediaUrl: url,
-                                mediaType: isVid ? 'video' : 'image'
-                            };
-                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
-                        } catch (err) {
-                            setErrorMessage('Slide upload failed: ' + err.message);
-                        } finally {
-                            setUploading(false);
-                            setUploadingSlideIdx(null);
-                        }
+                    if (file && uploadingSlideIdx !== null) {
+                        await handleHeroSlideFileUpload(file, uploadingSlideIdx, 'mobile');
                     }
                     e.target.value = '';
                 }}
@@ -2069,25 +2262,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                 style={{ display: 'none' }}
                 onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    if (file && uploadingDesktopSlideIdx !== null && pageConfig?.hero?.slides) {
-                        setUploading(true);
-                        setErrorMessage('');
-                        try {
-                            const url = await uploadFile(file, 'ecom-v2/categories/hero/desktop');
-                            const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name || '');
-                            const newSlides = [...pageConfig.hero.slides];
-                            newSlides[uploadingDesktopSlideIdx] = {
-                                ...newSlides[uploadingDesktopSlideIdx],
-                                desktopMediaUrl: url,
-                                desktopMediaType: isVid ? 'video' : 'image'
-                            };
-                            setPageConfig(prev => ({ ...prev, hero: { ...prev.hero, slides: newSlides } }));
-                        } catch (err) {
-                            setErrorMessage('Desktop slide upload failed: ' + err.message);
-                        } finally {
-                            setUploading(false);
-                            setUploadingDesktopSlideIdx(null);
-                        }
+                    if (file && uploadingDesktopSlideIdx !== null) {
+                        await handleHeroSlideFileUpload(file, uploadingDesktopSlideIdx, 'desktop');
                     }
                     e.target.value = '';
                 }}

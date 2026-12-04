@@ -192,13 +192,22 @@ export default function SubcategoryStorefront({
                         width: '100%',
                         position: 'relative',
                         backgroundColor: '#0f172a',
-                        overflow: 'hidden'
+                        overflow: 'hidden',
+                        touchAction: 'pan-y',
+                        userSelect: 'none'
                     }}
-                    onMouseEnter={() => setIsHeroPaused(true)}
-                    onMouseLeave={() => setIsHeroPaused(false)}
                     onTouchStart={handleHeroTouchStart}
                     onTouchMove={handleHeroTouchMove}
                     onTouchEnd={handleHeroTouchEnd}
+                    onPointerDown={(e) => {
+                        if (e.pointerType !== 'touch') heroTouchStartX.current = e.clientX;
+                    }}
+                    onPointerUp={(e) => {
+                        if (e.pointerType === 'touch') return;
+                        const delta = heroTouchStartX.current - e.clientX;
+                        if (delta > 45) nextHeroSlide();
+                        else if (delta < -45) prevHeroSlide();
+                    }}
                 >
                     <div style={{
                         width: '100%',
@@ -266,64 +275,6 @@ export default function SubcategoryStorefront({
                                 backTitle="Back to Services"
                             />
                         </div>
-
-                        {/* Desktop Navigation Arrows (Prev / Next) */}
-                        {totalHeroSlides > 1 && (
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={(e) => { e.stopPropagation(); prevHeroSlide(); }}
-                                    aria-label="Previous slide"
-                                    style={{
-                                        position: 'absolute',
-                                        left: 12,
-                                        top: '50%',
-                                        transform: 'translateY(-50%)',
-                                        width: 34,
-                                        height: 34,
-                                        borderRadius: '50%',
-                                        backgroundColor: 'rgba(0,0,0,0.45)',
-                                        color: '#ffffff',
-                                        border: 'none',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: 'pointer',
-                                        zIndex: 8,
-                                        backdropFilter: 'blur(4px)',
-                                        transition: 'background-color 0.15s ease'
-                                    }}
-                                >
-                                    <ChevronLeft size={18} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => { e.stopPropagation(); nextHeroSlide(); }}
-                                    aria-label="Next slide"
-                                    style={{
-                                        position: 'absolute',
-                                        right: 12,
-                                        top: '50%',
-                                        transform: 'translateY(-50%)',
-                                        width: 34,
-                                        height: 34,
-                                        borderRadius: '50%',
-                                        backgroundColor: 'rgba(0,0,0,0.45)',
-                                        color: '#ffffff',
-                                        border: 'none',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: 'pointer',
-                                        zIndex: 8,
-                                        backdropFilter: 'blur(4px)',
-                                        transition: 'background-color 0.15s ease'
-                                    }}
-                                >
-                                    <ChevronRight size={18} />
-                                </button>
-                            </>
-                        )}
 
                         {/* Segmented Stories Progress Bars (Urban Company style) */}
                         {totalHeroSlides > 1 ? (

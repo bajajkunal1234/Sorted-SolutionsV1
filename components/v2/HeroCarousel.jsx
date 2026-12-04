@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ChevronLeft, ChevronRight, User } from 'lucide-react';
+import { ArrowRight, User } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 import { normalizeStorefrontHref } from '@/lib/v2/catalogConfig';
 
@@ -177,6 +177,24 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
         }
     };
 
+    const pointerStartX = useRef(null);
+
+    const handlePointerDown = (e) => {
+        if (e.pointerType === 'touch') return;
+        pointerStartX.current = e.clientX;
+    };
+
+    const handlePointerUp = (e) => {
+        if (e.pointerType === 'touch' || pointerStartX.current === null) return;
+        const delta = pointerStartX.current - e.clientX;
+        pointerStartX.current = null;
+        if (Math.abs(delta) > 45) {
+            didSwipeRef.current = true;
+            if (delta > 0) nextSlide();
+            else prevSlide();
+        }
+    };
+
     const isSlideClickable = currentSlide.slideClickable !== false && Boolean(currentSlide.ctaLink);
 
     const handleSlideClick = () => {
@@ -195,11 +213,18 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
     return (
         <div
             className="v2-hero-carousel-wrap"
-            onMouseEnter={() => setIsPaused(true)}
-            onMouseLeave={() => setIsPaused(false)}
-            onTouchStart={handleTouchStart}
+            style={{ touchAction: 'pan-y', userSelect: 'none' }}
+            onTouchStart={(e) => {
+                setIsPaused(true);
+                handleTouchStart(e);
+            }}
             onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
+            onTouchEnd={() => {
+                setIsPaused(false);
+                handleTouchEnd();
+            }}
+            onPointerDown={handlePointerDown}
+            onPointerUp={handlePointerUp}
         >
             {/* Full-Bleed Changing Slide Media Layer (clipped inside stage so search dropdown is never clipped) */}
             <div
@@ -373,28 +398,6 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                         );
                     })}
                 </div>
-            )}
-
-            {/* Desktop-only subtle arrow controls */}
-            {total > 1 && (
-                <>
-                    <button
-                        type="button"
-                        onClick={prevSlide}
-                        aria-label="Previous slide"
-                        className="v2-hero-arrow-btn v2-hero-arrow-left"
-                    >
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={nextSlide}
-                        aria-label="Next slide"
-                        className="v2-hero-arrow-btn v2-hero-arrow-right"
-                    >
-                        <ChevronRight size={16} />
-                    </button>
-                </>
             )}
         </div>
     );

@@ -354,12 +354,14 @@ export default function CategoryStorefront({
     const [isHeroPaused, setIsHeroPaused] = useState(false);
     const heroTouchStartX = useRef(0);
     const heroTouchEndX = useRef(0);
+    const heroPointerStartX = useRef(null);
     const heroVideoRef = useRef(null);
 
     const autoSlideSeconds = Number(hero.autoSlideSeconds) || 5;
     const enableVideoAdvance = hero.enableVideoAdvance !== false;
     const totalHeroSlides = heroSlides.length;
-    const activeHeroSlide = heroSlides[currentHeroIdx] || heroSlides[0] || {};
+    const safeHeroIdx = totalHeroSlides > 0 ? currentHeroIdx % totalHeroSlides : 0;
+    const activeHeroSlide = heroSlides[safeHeroIdx] || heroSlides[0] || {};
 
     const nextHeroSlide = useCallback(() => {
         if (totalHeroSlides <= 1) return;
@@ -387,7 +389,7 @@ export default function CategoryStorefront({
         }, autoSlideSeconds * 1000);
 
         return () => clearTimeout(timer);
-    }, [currentHeroIdx, totalHeroSlides, autoSlideSeconds, isHeroPaused, activeHeroSlide.mediaType, enableVideoAdvance, nextHeroSlide]);
+    }, [safeHeroIdx, totalHeroSlides, autoSlideSeconds, isHeroPaused, activeHeroSlide.mediaType, enableVideoAdvance, nextHeroSlide]);
 
     const handleHeroTouchStart = (e) => {
         heroTouchStartX.current = e.touches[0].clientX;
@@ -401,6 +403,22 @@ export default function CategoryStorefront({
         if (diff > 40) {
             nextHeroSlide();
         } else if (diff < -40) {
+            prevHeroSlide();
+        }
+    };
+
+    const handleHeroPointerDown = (e) => {
+        if (e.pointerType === 'touch') return;
+        heroPointerStartX.current = e.clientX;
+    };
+
+    const handleHeroPointerUp = (e) => {
+        if (e.pointerType === 'touch' || heroPointerStartX.current === null) return;
+        const diff = heroPointerStartX.current - e.clientX;
+        heroPointerStartX.current = null;
+        if (diff > 45) {
+            nextHeroSlide();
+        } else if (diff < -45) {
             prevHeroSlide();
         }
     };
@@ -500,11 +518,11 @@ export default function CategoryStorefront({
                 {hero.enabled !== false && (
                     <section
                         className="v2-cat-hero-section"
-                        style={{ position: 'relative', width: '100%', overflow: 'hidden', backgroundColor: '#000000' }}
+                        style={{ position: 'relative', width: '100%', overflow: 'hidden', backgroundColor: '#000000', touchAction: 'pan-y', userSelect: 'none' }}
                         onTouchStart={handleHeroTouchStart}
                         onTouchEnd={handleHeroTouchEnd}
-                        onMouseEnter={() => setIsHeroPaused(true)}
-                        onMouseLeave={() => setIsHeroPaused(false)}
+                        onPointerDown={handleHeroPointerDown}
+                        onPointerUp={handleHeroPointerUp}
                     >
                         <div
                             className="v2-cat-hero-stage"
@@ -516,78 +534,87 @@ export default function CategoryStorefront({
                                 overflow: 'hidden'
                             }}
                         >
-                            {/* Mobile / Default Slide Media */}
-                            {activeHeroSlide.mediaType === 'video' ? (
-                                <video
-                                    ref={heroVideoRef}
-                                    key={`cat-mob-v-${activeHeroSlide.mediaUrl}`}
-                                    src={activeHeroSlide.mediaUrl}
-                                    autoPlay
-                                    muted
-                                    playsInline
-                                    onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
-                                    className={activeHeroSlide.desktopMediaUrl ? 'v2-hero-mobile-only' : undefined}
-                                    style={{
-                                        width: '100%',
-                                        height: '100%',
-                                        objectFit: 'cover',
-                                        display: 'block'
-                                    }}
-                                />
-                            ) : (
-                                <img
-                                    key={`cat-mob-i-${activeHeroSlide.mediaUrl || currentHeroIdx}`}
-                                    src={activeHeroSlide.mediaUrl}
-                                    alt={activeHeroSlide.title || hero.title || category?.name || 'Category'}
-                                    className={activeHeroSlide.desktopMediaUrl ? 'v2-hero-mobile-only' : undefined}
-                                    style={{
-                                        width: '100%',
-                                        height: '100%',
-                                        objectFit: 'cover',
-                                        display: 'block'
-                                    }}
-                                    onError={(e) => {
-                                        e.currentTarget.src = category?.banner || '/images/banners/banner_speed_90_mins.png';
-                                    }}
-                                />
-                            )}
+                            {/* Preload & crossfade all image/GIF slides for instant 0ms switching */}
+                            {heroSlides.map((slide, idx) => {
+                                const isActive = idx === safeHeroIdx;
+                                const hasDeskOverride = Boolean(slide.desktopMediaUrl);
+                                const deskType = slide.desktopMediaType || 'image';
 
-                            {/* Desktop Slide Media Override (when uploaded in Admin) */}
-                            {activeHeroSlide.desktopMediaUrl && (
-                                (activeHeroSlide.desktopMediaType || 'image') === 'video' ? (
-                                    <video
-                                        key={`cat-desk-v-${activeHeroSlide.desktopMediaUrl}`}
-                                        src={activeHeroSlide.desktopMediaUrl}
-                                        autoPlay
-                                        muted
-                                        playsInline
-                                        onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
-                                        className="v2-hero-desktop-only"
+                                return (
+                                    <div
+                                        key={slide.id || idx}
                                         style={{
-                                            width: '100%',
-                                            height: '100%',
-                                            objectFit: 'cover',
-                                            display: 'block'
+                                            position: 'absolute',
+                                            inset: 0,
+                                            opacity: isActive ? 1 : 0,
+                                            zIndex: isActive ? 1 : 0,
+                                            transition: 'opacity 0.35s ease',
+                                            pointerEvents: 'none'
                                         }}
-                                    />
-                                ) : (
-                                    <img
-                                        key={`cat-desk-i-${activeHeroSlide.desktopMediaUrl}`}
-                                        src={activeHeroSlide.desktopMediaUrl}
-                                        alt={activeHeroSlide.title || hero.title || category?.name || 'Category'}
-                                        className="v2-hero-desktop-only"
-                                        style={{
-                                            width: '100%',
-                                            height: '100%',
-                                            objectFit: 'cover',
-                                            display: 'block'
-                                        }}
-                                        onError={(e) => {
-                                            e.currentTarget.src = activeHeroSlide.mediaUrl || category?.banner || '/images/banners/banner_speed_90_mins.png';
-                                        }}
-                                    />
-                                )
-                            )}
+                                    >
+                                        {slide.mediaType === 'video' ? (
+                                            isActive && (
+                                                <video
+                                                    ref={heroVideoRef}
+                                                    key={`cat-mob-v-${slide.mediaUrl}`}
+                                                    src={slide.mediaUrl}
+                                                    autoPlay
+                                                    muted
+                                                    playsInline
+                                                    loop={!enableVideoAdvance}
+                                                    onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
+                                                    className={hasDeskOverride ? 'v2-hero-mobile-only' : undefined}
+                                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                />
+                                            )
+                                        ) : (
+                                            <img
+                                                src={slide.mediaUrl}
+                                                alt={slide.title || hero.title || category?.name || 'Category'}
+                                                loading="eager"
+                                                decoding="async"
+                                                draggable={false}
+                                                className={hasDeskOverride ? 'v2-hero-mobile-only' : undefined}
+                                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                onError={(e) => {
+                                                    e.currentTarget.src = category?.banner || '/images/banners/banner_speed_90_mins.png';
+                                                }}
+                                            />
+                                        )}
+
+                                        {hasDeskOverride && (
+                                            deskType === 'video' ? (
+                                                isActive && (
+                                                    <video
+                                                        key={`cat-desk-v-${slide.desktopMediaUrl}`}
+                                                        src={slide.desktopMediaUrl}
+                                                        autoPlay
+                                                        muted
+                                                        playsInline
+                                                        loop={!enableVideoAdvance}
+                                                        onEnded={enableVideoAdvance ? nextHeroSlide : undefined}
+                                                        className="v2-hero-desktop-only"
+                                                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                    />
+                                                )
+                                            ) : (
+                                                <img
+                                                    src={slide.desktopMediaUrl}
+                                                    alt={slide.title || hero.title || category?.name || 'Category'}
+                                                    loading="eager"
+                                                    decoding="async"
+                                                    draggable={false}
+                                                    className="v2-hero-desktop-only"
+                                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                    onError={(e) => {
+                                                        e.currentTarget.src = slide.mediaUrl || category?.banner || '/images/banners/banner_speed_90_mins.png';
+                                                    }}
+                                                />
+                                            )
+                                        )}
+                                    </div>
+                                );
+                            })}
 
                         {/* Top Gradient for Header Controls Visibility */}
                         <div
@@ -613,64 +640,6 @@ export default function CategoryStorefront({
                             />
                         </div>
 
-                        {/* Desktop Navigation Arrows (Prev / Next) */}
-                        {totalHeroSlides > 1 && (
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={(e) => { e.stopPropagation(); prevHeroSlide(); }}
-                                    aria-label="Previous slide"
-                                    style={{
-                                        position: 'absolute',
-                                        left: 16,
-                                        top: '50%',
-                                        transform: 'translateY(-50%)',
-                                        width: 36,
-                                        height: 36,
-                                        borderRadius: '50%',
-                                        backgroundColor: 'rgba(0, 0, 0, 0.45)',
-                                        color: '#ffffff',
-                                        border: 'none',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: 'pointer',
-                                        zIndex: 10,
-                                        backdropFilter: 'blur(4px)',
-                                        transition: 'background-color 0.15s ease'
-                                    }}
-                                >
-                                    <ChevronLeft size={20} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => { e.stopPropagation(); nextHeroSlide(); }}
-                                    aria-label="Next slide"
-                                    style={{
-                                        position: 'absolute',
-                                        right: 16,
-                                        top: '50%',
-                                        transform: 'translateY(-50%)',
-                                        width: 36,
-                                        height: 36,
-                                        borderRadius: '50%',
-                                        backgroundColor: 'rgba(0, 0, 0, 0.45)',
-                                        color: '#ffffff',
-                                        border: 'none',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: 'pointer',
-                                        zIndex: 10,
-                                        backdropFilter: 'blur(4px)',
-                                        transition: 'background-color 0.15s ease'
-                                    }}
-                                >
-                                    <ChevronRight size={20} />
-                                </button>
-                            </>
-                        )}
-
                         {/* Story Progress Bars (Bottom of Slide) */}
                         {totalHeroSlides > 1 ? (
                             <div style={{
@@ -683,8 +652,8 @@ export default function CategoryStorefront({
                                 zIndex: 10
                             }}>
                                 {heroSlides.map((slide, idx) => {
-                                    const isPassed = idx < currentHeroIdx;
-                                    const isCurrent = idx === currentHeroIdx;
+                                    const isPassed = idx < safeHeroIdx;
+                                    const isCurrent = idx === safeHeroIdx;
                                     return (
                                         <button
                                             key={slide.id || idx}
@@ -704,7 +673,7 @@ export default function CategoryStorefront({
                                             aria-label={`Go to slide ${idx + 1}`}
                                         >
                                             <div
-                                                key={`cat-slide-${currentHeroIdx}-${idx}`}
+                                                key={`cat-slide-${safeHeroIdx}-${idx}`}
                                                 style={{
                                                     width: isPassed ? '100%' : isCurrent ? '100%' : '0%',
                                                     height: '100%',
