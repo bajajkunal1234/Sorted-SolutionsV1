@@ -42,6 +42,36 @@ function findServiceByToken(list = [], token = '') {
     );
 }
 
+function scrollElementIntoViewWithOffset(el, headerOffset) {
+    if (!el || typeof window === 'undefined') return;
+
+    // 1. Check any intermediate scrollable container (excluding html)
+    let node = el.parentElement;
+    while (node && node !== document.documentElement) {
+        const style = window.getComputedStyle(node);
+        const overflowY = style.overflowY;
+        const canScrollY = (overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 2;
+        if (canScrollY) {
+            const nodeTop = node === document.body ? 0 : node.getBoundingClientRect().top;
+            const targetTop = Math.max(0, node.scrollTop + (el.getBoundingClientRect().top - nodeTop) - headerOffset);
+            node.scrollTo({ top: targetTop, behavior: 'smooth' });
+            return;
+        }
+        node = node.parentElement;
+    }
+
+    // 2. Fallback to root scrolling element / window
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > docEl.clientHeight + 2) {
+        const currentTop = window.scrollY || docEl.scrollTop || 0;
+        const targetTop = Math.max(0, currentTop + el.getBoundingClientRect().top - headerOffset);
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+        return;
+    }
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function getSubSlugFromPath(currentPath, catSlug) {
     if (!currentPath || !catSlug) return null;
     const prefix = `/services/${catSlug}/`;
@@ -195,8 +225,7 @@ export default function CategoryStorefront({
             if (el) {
                 const isDesktop = window.innerWidth >= 768;
                 const headerOffset = isDesktop ? 84 : 14;
-                const targetTop = Math.max(0, window.scrollY + el.getBoundingClientRect().top - headerOffset);
-                window.scrollTo({ top: targetTop, behavior: 'smooth' });
+                scrollElementIntoViewWithOffset(el, headerOffset);
             }
             setJustSelectedPulse(true);
             pulseTimer = setTimeout(() => setJustSelectedPulse(false), 750);

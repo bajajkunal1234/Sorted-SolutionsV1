@@ -1,4 +1,13 @@
 /* Scoped styles for /v2 Urban Company-inspired storefront & customer portal */
+/* Override globals.css `html, body { height: 100%; overflow-x: hidden; }` which turns <body>
+   into a nested scroll container and breaks window.scrollTo() and position: sticky */
+html:has(.v2-root),
+body:has(.v2-root) {
+    height: auto;
+    min-height: 100%;
+    overflow-x: clip;
+}
+
 .v2-root {
     --v2-brand: #6338f5;
     --v2-brand-dark: #4b23d4;
