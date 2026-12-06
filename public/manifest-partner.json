@@ -1,0 +1,27 @@
+{
+    "name": "Sorted Partner – Service Partner App",
+    "short_name": "Sorted Partner",
+    "description": "Manage service jobs, targets, earnings, and partner onboarding for Sorted Solutions",
+    "start_url": "/partner",
+    "scope": "/partner",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#ffffff",
+    "orientation": "portrait-primary",
+    "categories": ["business", "productivity"],
+    "lang": "en",
+    "icons": [
+        {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}

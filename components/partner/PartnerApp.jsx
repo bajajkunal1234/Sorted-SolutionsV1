@@ -1,0 +1,1991 @@
+'use client';
+
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import {
+    Home, FileText, Clock, Target, Wallet, Menu, Bell, AlertTriangle,
+    Calendar, ChevronRight, ArrowRight, HelpCircle, X, CheckCircle2,
+    MapPin, Wrench, ShieldCheck, LogOut, Phone, MessageCircle,
+    Sparkles, Lock, Award, IndianRupee, RefreshCw, Loader2, User,
+    SlidersHorizontal, ChevronDown, Check, Briefcase
+} from 'lucide-react';
+import {
+    DEFAULT_PARTNER_SETTINGS,
+    CORE_APPLIANCE_OPTIONS,
+    formatShortDayLabel,
+    getGreetingByISTHour,
+    getISTDateYMD,
+} from '@/lib/partnerConfig';
+import { JOB_STATUSES } from '@/lib/jobStatuses';
+import PartnerOnboardingWizard from './PartnerOnboardingWizard';
+import JobDetailView from '@/components/technician/JobDetailView';
+
+const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
+    ssr: false,
+    loading: () => <div style={{ height: 260, borderRadius: 12, backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12.5, color: '#64748b' }}>Loading Map...</div>,
+});
+
+const STORAGE_KEY_SESSION = 'partnerSession';
+const STORAGE_KEY_DATA = 'partnerData';
+
+// Lazy Firebase Auth loader for safe SSR/WebView rendering
+let _fbAuthMod = null;
+let _fbAuthInst = null;
+async function getFirebaseAuthClient() {
+    if (!_fbAuthMod || !_fbAuthInst) {
+        const [fb, fa] = await Promise.all([import('@/lib/firebase'), import('firebase/auth')]);
+        _fbAuthInst = fb.auth;
+        _fbAuthMod = fa;
+    }
+    return { auth: _fbAuthInst, ..._fbAuthMod };
+}
+
+function getStatusBadgeMeta(canonicalStatus) {
+    switch (canonicalStatus) {
+        case 'cancelled':
+            return { label: 'Cancelled by customer', bg: '#fef2f2', color: '#dc2626', dot: '#ef4444' };
+        case 'parts_ordered':
+        case 'cx_reschedule':
+            return { label: 'Job paused', bg: '#fef3c7', color: '#b45309', dot: '#f59e0b' };
+        case 'diagnosing_quoting':
+        case 'quotation_sent':
+            return { label: 'Job not closed', bg: '#fff7ed', color: '#c2410c', dot: '#ea580c' };
+        case 'work_in_progress':
+            return { label: 'In progress', bg: '#eff6ff', color: '#1d4ed8', dot: '#2563eb' };
+        case 'closed':
+            return { label: 'Completed', bg: '#ecfdf5', color: '#047857', dot: '#10b981' };
+        default:
+            return { label: JOB_STATUSES[canonicalStatus]?.label || 'Scheduled', bg: '#f1f5f9', color: '#334155', dot: '#64748b' };
+    }
+}
+
+function formatTimeDisplay(timeStr, fallbackIso) {
+    if (timeStr && String(timeStr).trim()) {
+        return String(timeStr).trim();
+    }
+    if (fallbackIso) {
+        try {
+            return new Date(fallbackIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+        } catch {}
+    }
+    return 'Today';
+}
+
+export default function PartnerApp() {
+    // Session & Core State
+    const [booting, setBooting] = useState(true);
+    const [session, setSession] = useState(null); // { technicianId, session_token }
+    const [partner, setPartner] = useState(null);
+    const [settings, setSettings] = useState(DEFAULT_PARTNER_SETTINGS);
+    const [appliancesCatalog, setAppliancesCatalog] = useState(CORE_APPLIANCE_OPTIONS);
+    const [dashboard, setDashboard] = useState(null);
+    const [loadingDash, setLoadingDash] = useState(false);
+
+    // UI Navigation State (5 bottom tabs + Left Drawer from Home)
+    const [activeTab, setActiveTab] = useState('home'); // 'home' | 'new' | 'ongoing' | 'target' | 'money'
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [showWizard, setShowWizard] = useState(false);
+
+    // Modals & Sheets
+    const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+    const [showEmergencyModal, setShowEmergencyModal] = useState(false);
+    const [showHelpModal, setShowHelpModal] = useState(false);
+    const [showAvailabilityModal, setShowAvailabilityModal] = useState(false);
+    const [showCoverageModal, setShowCoverageModal] = useState(false);
+    const [showTopupModal, setShowTopupModal] = useState(false);
+    const [activeJobModal, setActiveJobModal] = useState(null);
+
+    // Action Feedback States
+    const [toast, setToast] = useState(null);
+    const [emergencyNote, setEmergencyNote] = useState('');
+    const [topupAmount, setTopupAmount] = useState('500');
+    const [topupRef, setTopupRef] = useState('');
+    const [actionBusy, setActionBusy] = useState(false);
+
+    // Pre-Auth (Join / Login on Homepage) State
+    const [authMode, setAuthMode] = useState('join'); // 'join' | 'login'
+    const [authPhone, setAuthPhone] = useState('');
+    const [authName, setAuthName] = useState('');
+    const [authPassword, setAuthPassword] = useState('');
+    const [authOtpSent, setAuthOtpSent] = useState(false);
+    const [authOtpCode, setAuthOtpCode] = useState('');
+    const [authError, setAuthError] = useState('');
+    const [authBusy, setAuthBusy] = useState(false);
+    const [confirmOtherDevice, setConfirmOtherDevice] = useState(false);
+    const confirmationResultRef = useRef(null);
+    const recaptchaVerifierRef = useRef(null);
+
+    const showToast = (msg, type = 'success') => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 3500);
+    };
+
+    const persistSession = (techId, sessionToken, partnerObj) => {
+        try { recaptchaVerifierRef.current?.clear?.(); } catch {}
+        recaptchaVerifierRef.current = null;
+        confirmationResultRef.current = null;
+        const s = { technicianId: techId, session_token: sessionToken };
+        setSession(s);
+        setPartner(partnerObj);
+        try {
+            localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(s));
+            localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(partnerObj));
+            // Keep technicianSession synced so shared JobDetailView calls work seamlessly
+            localStorage.setItem('technicianSession', JSON.stringify(s));
+            localStorage.setItem('technicianData', JSON.stringify(partnerObj));
+        } catch {}
+        setAuthOtpSent(false);
+        setAuthOtpCode('');
+        setAuthPassword('');
+        setAuthError('');
+        setConfirmOtherDevice(false);
+    };
+
+    const clearAllSession = async () => {
+        if (session?.technicianId) {
+            fetch('/api/partner/auth', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'logout', technicianId: session.technicianId }),
+            }).catch(() => {});
+        }
+        try {
+            localStorage.removeItem(STORAGE_KEY_SESSION);
+            localStorage.removeItem(STORAGE_KEY_DATA);
+            localStorage.removeItem('technicianSession');
+            localStorage.removeItem('technicianData');
+        } catch {}
+        try { recaptchaVerifierRef.current?.clear?.(); } catch {}
+        recaptchaVerifierRef.current = null;
+        confirmationResultRef.current = null;
+        setAuthPhone('');
+        setAuthName('');
+        setAuthPassword('');
+        setAuthOtpSent(false);
+        setAuthOtpCode('');
+        setAuthError('');
+        setConfirmOtherDevice(false);
+        setSession(null);
+        setPartner(null);
+        setDashboard(null);
+        setShowWizard(false);
+        setDrawerOpen(false);
+    };
+
+    // Load public Partner App settings + restore saved session
+    useEffect(() => {
+        let mounted = true;
+        async function boot() {
+            try {
+                const settingsRes = await fetch('/api/partner/settings').then(r => r.json()).catch(() => null);
+                if (mounted && settingsRes?.success) {
+                    setSettings(settingsRes.settings || DEFAULT_PARTNER_SETTINGS);
+                    if (Array.isArray(settingsRes.appliances) && settingsRes.appliances.length > 0) {
+                        setAppliancesCatalog(settingsRes.appliances);
+                    }
+                }
+
+                const rawSess =
+                    localStorage.getItem(STORAGE_KEY_SESSION) ||
+                    localStorage.getItem('technicianSession');
+                if (rawSess) {
+                    const parsed = JSON.parse(rawSess);
+                    if (parsed?.technicianId && parsed?.session_token) {
+                        setSession(parsed);
+                        const cachedPartner = localStorage.getItem(STORAGE_KEY_DATA) || localStorage.getItem('technicianData');
+                        if (cachedPartner) {
+                            try { setPartner(JSON.parse(cachedPartner)); } catch {}
+                        }
+                    }
+                }
+            } finally {
+                if (mounted) setBooting(false);
+            }
+        }
+        boot();
+        return () => { mounted = false; };
+    }, []);
+
+    const fetchDashboard = useCallback(async (sessOverride = null) => {
+        const activeSess = sessOverride || session;
+        if (!activeSess?.technicianId || !activeSess?.session_token) return;
+        setLoadingDash(true);
+        try {
+            const res = await fetch(`/api/partner/dashboard?technicianId=${activeSess.technicianId}`, {
+                headers: { 'x-session-token': activeSess.session_token },
+                cache: 'no-store',
+            });
+            const data = await res.json();
+            if (res.status === 401 || res.status === 403 || res.status === 404) {
+                clearAllSession();
+                return;
+            }
+            if (data.success) {
+                setDashboard(data);
+                setPartner(data.partner);
+                if (data.settings) setSettings(data.settings);
+                try {
+                    localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data.partner));
+                } catch {}
+            }
+        } catch (err) {
+            console.error('[PartnerApp] fetchDashboard error:', err);
+        } finally {
+            setLoadingDash(false);
+        }
+    }, [session]);
+
+    useEffect(() => {
+        if (session?.technicianId) {
+            fetchDashboard();
+        }
+    }, [session, fetchDashboard]);
+
+    // Firebase OTP Send
+    const handleSendOtp = async () => {
+        setAuthError('');
+        const phone10 = authPhone.replace(/\D/g, '').slice(-10);
+        if (phone10.length !== 10) {
+            setAuthError('Please enter a valid 10-digit mobile number.');
+            return;
+        }
+        if (authMode === 'join' && !authName.trim()) {
+            // Check first if phone already exists
+            const check = await fetch(`/api/partner/auth?phone=${phone10}`).then(r => r.json()).catch(() => ({}));
+            if (!check?.exists) {
+                setAuthError('Please enter your full name to join.');
+                return;
+            }
+        }
+
+        setAuthBusy(true);
+        try {
+            const { auth, RecaptchaVerifier, signInWithPhoneNumber } = await getFirebaseAuthClient();
+            const container = document.getElementById('partner-recaptcha-box');
+            if (container) container.innerHTML = '';
+            const verifier = new RecaptchaVerifier(auth, 'partner-recaptcha-box', { size: 'invisible' });
+            await verifier.render();
+            recaptchaVerifierRef.current = verifier;
+            const confirmation = await signInWithPhoneNumber(auth, `+91${phone10}`, verifier);
+            confirmationResultRef.current = confirmation;
+            setAuthOtpSent(true);
+            showToast(`OTP sent to +91 ${phone10}`);
+        } catch (err) {
+            console.error('[Partner OTP Send Error]:', err);
+            try { recaptchaVerifierRef.current?.clear?.(); } catch {}
+            setAuthError(err.message || 'Could not send OTP. Try password login or verify Firebase setup.');
+        } finally {
+            setAuthBusy(false);
+        }
+    };
+
+    const handleCompleteAuth = async () => {
+        setAuthError('');
+        const phone10 = authPhone.replace(/\D/g, '').slice(-10);
+        setAuthBusy(true);
+        try {
+            const requireOtp = settings?.onboarding?.requireOtpVerification !== false;
+
+            if (authMode === 'join') {
+                let firebaseUid = null;
+                let otpVerified = false;
+
+                if (requireOtp) {
+                    if (!authOtpSent || !confirmationResultRef.current) {
+                        setAuthError('Please request and verify mobile OTP first.');
+                        setAuthBusy(false);
+                        return;
+                    }
+                    const cred = await confirmationResultRef.current.confirm(authOtpCode.trim());
+                    firebaseUid = cred?.user?.uid || null;
+                    otpVerified = true;
+                }
+
+                const res = await fetch('/api/partner/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'register_or_resume',
+                        phone: phone10,
+                        name: authName.trim(),
+                        password: authPassword.trim(),
+                        otpVerified,
+                        firebaseUid,
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error || 'Could not start onboarding');
+
+                persistSession(data.partner.id, data.sessionToken, data.partner);
+                const status = data.partner.onboarding_status;
+                if (status === 'draft' || status === 'revision_requested') {
+                    setShowWizard(true);
+                }
+                await fetchDashboard({ technicianId: data.partner.id, session_token: data.sessionToken });
+                return;
+            }
+
+            // Login Mode
+            if (authOtpSent && confirmationResultRef.current && authOtpCode.trim().length === 6) {
+                const cred = await confirmationResultRef.current.confirm(authOtpCode.trim());
+                const res = await fetch('/api/partner/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'login_otp',
+                        phone: phone10,
+                        firebaseUid: cred?.user?.uid || null,
+                        confirm_logout_other_device: confirmOtherDevice,
+                    }),
+                });
+                const data = await res.json();
+                if (res.status === 409 && data.require_confirmation) {
+                    setConfirmOtherDevice(true);
+                    setAuthError(data.message);
+                    setAuthBusy(false);
+                    return;
+                }
+                if (!res.ok || !data.success) throw new Error(data.error || 'Login failed');
+                persistSession(data.partner.id, data.sessionToken, data.partner);
+                if (['draft', 'revision_requested'].includes(data.partner.onboarding_status)) {
+                    setShowWizard(true);
+                }
+                await fetchDashboard({ technicianId: data.partner.id, session_token: data.sessionToken });
+                return;
+            }
+
+            // Password login fallback
+            const res = await fetch('/api/partner/auth', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'login_password',
+                    phone: authPhone.trim(),
+                    password: authPassword,
+                    confirm_logout_other_device: confirmOtherDevice,
+                }),
+            });
+            const data = await res.json();
+            if (res.status === 409 && data.require_confirmation) {
+                setConfirmOtherDevice(true);
+                setAuthError(data.message);
+                setAuthBusy(false);
+                return;
+            }
+            if (!res.ok || !data.success) throw new Error(data.error || 'Login failed');
+            persistSession(data.partner.id, data.sessionToken, data.partner);
+            if (['draft', 'revision_requested'].includes(data.partner.onboarding_status)) {
+                setShowWizard(true);
+            }
+            await fetchDashboard({ technicianId: data.partner.id, session_token: data.sessionToken });
+        } catch (err) {
+            setAuthError(err.message || 'Authentication failed');
+        } finally {
+            setAuthBusy(false);
+        }
+    };
+
+    const callDashboardAction = async (payload) => {
+        if (!session) return null;
+        const res = await fetch('/api/partner/dashboard', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-session-token': session.session_token,
+            },
+            body: JSON.stringify({ technicianId: session.technicianId, ...payload }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || 'Action failed');
+        }
+        return data;
+    };
+
+    const handleToggleDayAvailability = async (date, currentStatus) => {
+        const nextStatus = currentStatus === 'available' ? 'unavailable' : 'available';
+        try {
+            await callDashboardAction({ action: 'toggle_availability', date, status: nextStatus });
+            showToast(`${formatShortDayLabel(date)} marked ${nextStatus.toUpperCase()}`);
+            fetchDashboard();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    const handleAcceptOffer = async (jobId) => {
+        setActionBusy(true);
+        try {
+            await callDashboardAction({ action: 'accept_offer', jobId });
+            showToast('Job accepted and moved to Ongoing!');
+            await fetchDashboard();
+            setActiveTab('ongoing');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    const handleRejectOffer = async (jobId) => {
+        setActionBusy(true);
+        try {
+            await callDashboardAction({ action: 'reject_offer', jobId });
+            showToast('Offer declined');
+            await fetchDashboard();
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    const handleSendEmergency = async () => {
+        setActionBusy(true);
+        try {
+            await callDashboardAction({ action: 'trigger_emergency', note: emergencyNote });
+            setShowEmergencyModal(false);
+            setEmergencyNote('');
+            showToast('Emergency SOS sent to Sorted Admin!');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    const handleSubmitTopup = async () => {
+        setActionBusy(true);
+        try {
+            await callDashboardAction({
+                action: 'wallet_topup_request',
+                amount: Number(topupAmount),
+                reference: topupRef,
+            });
+            setShowTopupModal(false);
+            setTopupRef('');
+            showToast('Recharge request submitted to Admin!');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    const obStatus = partner?.onboarding_status || 'draft';
+    const isApproved = obStatus === 'approved' && partner?.is_active !== false;
+    const tierKey = partner?.partner_tier || 'freelance';
+    const tierCfg = settings?.tiers?.[tierKey] || DEFAULT_PARTNER_SETTINGS.tiers.freelance;
+    const appCfg = settings?.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
+    const firstName = partner?.name ? String(partner.name).trim().split(' ')[0] : 'partner';
+
+    const todayJobs = dashboard?.todayJobs || [];
+    const newOffers = dashboard?.newOffers || [];
+    const ongoingJobs = dashboard?.ongoingJobs || [];
+    const targetStats = dashboard?.targetStats || {};
+    const moneySummary = dashboard?.moneySummary || {};
+    const quickAvailability = dashboard?.quickAvailability || [
+        { date: getISTDateYMD(0), status: 'available' },
+        { date: getISTDateYMD(1), status: 'available' },
+    ];
+    const creditsDisplay = Number(partner?.free_leads_remaining || 0) > 0
+        ? `${partner.free_leads_remaining}`
+        : `₹${Math.round(Number(partner?.wallet_balance || 0))}`;
+
+    // ── RENDER: LOADING ────────────────────────────────────────────────────────
+    if (booting) {
+        return (
+            <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', color: '#0f172a' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                    <Loader2 size={28} className="spin" color="#111827" />
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>Loading Sorted Partner...</span>
+                </div>
+            </div>
+        );
+    }
+
+    // ── RENDER: PRE-AUTH / SELF-ONBOARDING ENTRY ON /partner ──────────────────
+    if (!session || !partner) {
+        const requireOtp = settings?.onboarding?.requireOtpVerification !== false;
+        return (
+            <div style={{
+                minHeight: '100dvh',
+                backgroundColor: '#f8fafc',
+                display: 'flex',
+                justifyContent: 'center',
+                paddingTop: 'env(safe-area-inset-top)',
+                paddingBottom: 'env(safe-area-inset-bottom)',
+            }}>
+                <div style={{
+                    width: '100%',
+                    maxWidth: 460,
+                    backgroundColor: '#ffffff',
+                    minHeight: '100dvh',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    boxShadow: '0 0 40px rgba(15,23,42,0.06)',
+                }}>
+                    <div id="partner-recaptcha-box" style={{ position: 'fixed', bottom: 0, right: 0, pointerEvents: 'none' }} />
+                    {/* Warm Header Hero matching Partner Aesthetic */}
+                    <div style={{
+                        padding: '28px 20px 22px',
+                        background: 'linear-gradient(180deg, #faebd7 0%, #fef9f2 100%)',
+                        borderBottom: '1px solid #f3e5d0',
+                    }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff', fontSize: 11, fontWeight: 800, marginBottom: 12 }}>
+                            <Sparkles size={12} color="#fbbf24" /> SORTED PARTNER APP
+                        </div>
+                        <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.25 }}>
+                            {settings?.onboarding?.welcomeHeadline || 'Join Sorted Solutions as a Service Partner'}
+                        </h1>
+                        <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.45 }}>
+                            {settings?.onboarding?.welcomeSubtitle}
+                        </p>
+
+                        {/* 3-Tier Roadmap Strip */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginTop: 14 }}>
+                            <div style={{ padding: '8px 6px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #fde68a', textAlign: 'center' }}>
+                                <div style={{ fontSize: 10, fontWeight: 800, color: '#b45309' }}>LEVEL 1</div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>Freelance</div>
+                                <div style={{ fontSize: 10, color: '#64748b' }}>5 Free Leads</div>
+                            </div>
+                            <div style={{ padding: '8px 6px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #c7d2fe', textAlign: 'center' }}>
+                                <div style={{ fontSize: 10, fontWeight: 800, color: '#4338ca' }}>LEVEL 2</div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>Hybrid</div>
+                                <div style={{ fontSize: 10, color: '#64748b' }}>₹10k Base + Inc</div>
+                            </div>
+                            <div style={{ padding: '8px 6px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #a7f3d0', textAlign: 'center' }}>
+                                <div style={{ fontSize: 10, fontWeight: 800, color: '#047857' }}>LEVEL 3</div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>Salaried</div>
+                                <div style={{ fontSize: 10, color: '#64748b' }}>Up to ₹1.5L Inc</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Switch Join vs Login */}
+                    <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, borderRadius: 12, backgroundColor: '#f1f5f9' }}>
+                            <button
+                                type="button"
+                                onClick={() => { setAuthMode('join'); setAuthError(''); setAuthOtpSent(false); setConfirmOtherDevice(false); }}
+                                style={{
+                                    padding: '10px 8px', borderRadius: 9, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
+                                    backgroundColor: authMode === 'join' ? '#ffffff' : 'transparent',
+                                    color: authMode === 'join' ? '#0f172a' : '#64748b',
+                                    boxShadow: authMode === 'join' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                                }}
+                            >
+                                New Partner Join
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => { setAuthMode('login'); setAuthError(''); setAuthOtpSent(false); setConfirmOtherDevice(false); }}
+                                style={{
+                                    padding: '10px 8px', borderRadius: 9, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
+                                    backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
+                                    color: authMode === 'login' ? '#0f172a' : '#64748b',
+                                    boxShadow: authMode === 'login' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                                }}
+                            >
+                                Partner Login
+                            </button>
+                        </div>
+
+                        {authError && (
+                            <div style={{ padding: '10px 12px', borderRadius: 10, backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 12.5 }}>
+                                {authError}
+                            </div>
+                        )}
+
+                        {authMode === 'join' && (
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Full Name *</label>
+                                <input
+                                    type="text"
+                                    value={authName}
+                                    onChange={e => setAuthName(e.target.value)}
+                                    placeholder="e.g. Rajesh Sharma"
+                                    style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
+                                />
+                            </div>
+                        )}
+
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                                {authMode === 'join' ? 'Mobile Number *' : 'Mobile Number or Username *'}
+                            </label>
+                            <input
+                                type={authMode === 'join' ? 'tel' : 'text'}
+                                value={authPhone}
+                                onChange={e => setAuthPhone(e.target.value)}
+                                placeholder={authMode === 'join' ? '10-digit mobile number' : '98XXXXXXXX or username'}
+                                style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
+                            />
+                        </div>
+
+                        {(!requireOtp || authMode === 'login') && !authOtpSent && (
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                                    {authMode === 'join' ? 'Create 4+ Digit PIN / Password *' : 'Password'}
+                                </label>
+                                <input
+                                    type="password"
+                                    value={authPassword}
+                                    onChange={e => setAuthPassword(e.target.value)}
+                                    placeholder="Enter password / PIN"
+                                    style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
+                                />
+                            </div>
+                        )}
+
+                        {authOtpSent && (
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#047857', marginBottom: 4 }}>Enter 6-Digit SMS OTP *</label>
+                                <input
+                                    type="tel"
+                                    maxLength={6}
+                                    value={authOtpCode}
+                                    onChange={e => setAuthOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    placeholder="••••••"
+                                    style={{ width: '100%', padding: '12px', borderRadius: 10, border: '1.5px solid #10b981', fontSize: 18, fontWeight: 800, letterSpacing: 6, textAlign: 'center', boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
+                                />
+                            </div>
+                        )}
+
+                        {requireOtp && !authOtpSent ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <button
+                                    type="button"
+                                    onClick={handleSendOtp}
+                                    disabled={authBusy}
+                                    style={{
+                                        width: '100%', padding: '13px', borderRadius: 12, border: 'none',
+                                        backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13.5, cursor: 'pointer',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    {authBusy ? <Loader2 size={16} className="spin" /> : null}
+                                    <span>{authMode === 'join' ? 'Send OTP & Start Onboarding' : 'Send OTP to Login'} →</span>
+                                </button>
+                                {authMode === 'login' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleCompleteAuth}
+                                        disabled={authBusy || !authPassword}
+                                        style={{
+                                            width: '100%', padding: '12px', borderRadius: 12, border: '1px solid #cbd5e1',
+                                            backgroundColor: authPassword ? '#ffffff' : '#f8fafc',
+                                            color: authPassword ? '#0f172a' : '#64748b',
+                                            fontWeight: 700, fontSize: 13.5, cursor: authPassword ? 'pointer' : 'not-allowed',
+                                        }}
+                                    >
+                                        {confirmOtherDevice ? 'Confirm & Login with Password' : 'Login with Password'}
+                                    </button>
+                                )}
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleCompleteAuth}
+                                disabled={authBusy}
+                                style={{
+                                    width: '100%', padding: '13px', borderRadius: 12, border: 'none',
+                                    backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 14, cursor: 'pointer',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                                }}
+                            >
+                                {authBusy ? <Loader2 size={16} className="spin" /> : null}
+                                <span>
+                                    {authMode === 'join'
+                                        ? 'Start Self-Onboarding →'
+                                        : confirmOtherDevice
+                                        ? 'Confirm Logout Other Device & Enter'
+                                        : 'Verify & Enter Partner App →'}
+                                </span>
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // ── RENDER: LOGGED IN 5-TAB PARTNER SHELL ──────────────────────────────────
+    const visibleTabs = [
+        { id: 'home', label: 'Home', icon: Home },
+        { id: 'new', label: 'New', icon: FileText, badge: newOffers.length || 0, badgeBg: '#2563eb' },
+        { id: 'ongoing', label: 'Ongoing', icon: Clock, badge: ongoingJobs.length || 0, badgeBg: '#ef4444' },
+        { id: 'target', label: 'Target', icon: Target },
+        { id: 'money', label: 'Money', icon: Wallet },
+    ].filter(t => appCfg.enabledTabs?.[t.id] !== false);
+
+    return (
+        <div style={{
+            minHeight: '100dvh',
+            backgroundColor: '#f1f5f9',
+            display: 'flex',
+            justifyContent: 'center',
+            fontFamily: 'var(--font-outfit, Inter, -apple-system, sans-serif)',
+        }}>
+            {/* App Frame (native width on phone, clean app frame on desktop) */}
+            <div style={{
+                width: '100%',
+                maxWidth: 480,
+                minHeight: '100dvh',
+                backgroundColor: '#ffffff',
+                position: 'relative',
+                display: 'flex',
+                flexDirection: 'column',
+                boxShadow: '0 0 40px rgba(15,23,42,0.08)',
+                paddingBottom: 'calc(68px + env(safe-area-inset-bottom))',
+            }}>
+                {/* Toast Notification */}
+                {toast && (
+                    <div style={{
+                        position: 'fixed',
+                        top: 16,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 5000,
+                        backgroundColor: toast.type === 'error' ? '#dc2626' : '#111827',
+                        color: '#ffffff',
+                        padding: '10px 16px',
+                        borderRadius: 999,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.22)',
+                        maxWidth: '90vw',
+                        textAlign: 'center',
+                    }}>
+                        {toast.msg}
+                    </div>
+                )}
+
+                {/* ═══════════════ HOMEPAGE TOP BAR & CONTENT (UC PARTNER LAYOUT) ═══════════════ */}
+                {activeTab === 'home' && (
+                    <>
+                        {/* Warm Top Strip matching Screenshot */}
+                        <div style={{
+                            background: 'linear-gradient(180deg, #f9ebd6 0%, #fef6ea 72%, #ffffff 100%)',
+                            paddingTop: 'calc(12px + env(safe-area-inset-top))',
+                        }}>
+                            {/* Header Bar: Left Hamburger (opens Left Nav Drawer) + Right Credits/Bell/Emergency */}
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '6px 14px 14px',
+                            }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setDrawerOpen(true)}
+                                    aria-label="Open menu"
+                                    style={{
+                                        background: 'transparent',
+                                        border: 'none',
+                                        padding: 6,
+                                        cursor: 'pointer',
+                                        color: '#111827',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                    }}
+                                >
+                                    <Menu size={22} strokeWidth={2.2} />
+                                </button>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    {appCfg.showCoinsBadge !== false && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('money')}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: 5,
+                                                padding: '5px 10px',
+                                                borderRadius: 999,
+                                                backgroundColor: '#ffffff',
+                                                border: '1px solid #e2e8f0',
+                                                color: '#0f172a',
+                                                fontSize: 12.5,
+                                                fontWeight: 800,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <span>{creditsDisplay}</span>
+                                            <span style={{
+                                                width: 14, height: 14, borderRadius: '50%',
+                                                border: '1.8px solid #334155',
+                                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 9,
+                                            }}>◎</span>
+                                        </button>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowNotificationsModal(true)}
+                                        aria-label="Notifications"
+                                        style={{
+                                            position: 'relative',
+                                            width: 34,
+                                            height: 34,
+                                            borderRadius: '50%',
+                                            backgroundColor: '#ffffff',
+                                            border: '1px solid #e2e8f0',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            color: '#111827',
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <Bell size={16} />
+                                        {(dashboard?.unreadNotifications || 0) > 0 && (
+                                            <span style={{
+                                                position: 'absolute',
+                                                top: -3,
+                                                right: -3,
+                                                minWidth: 16,
+                                                height: 16,
+                                                borderRadius: 999,
+                                                backgroundColor: '#4f46e5',
+                                                color: '#ffffff',
+                                                fontSize: 10,
+                                                fontWeight: 800,
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                padding: '0 4px',
+                                            }}>
+                                                {dashboard.unreadNotifications}
+                                            </span>
+                                        )}
+                                    </button>
+
+                                    {appCfg.showEmergencyButton !== false && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEmergencyModal(true)}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: 4,
+                                                padding: '6px 11px',
+                                                borderRadius: 999,
+                                                backgroundColor: '#ffffff',
+                                                border: '1px solid #cbd5e1',
+                                                color: '#111827',
+                                                fontSize: 12,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <span>Emergency</span>
+                                            <AlertTriangle size={13} color="#dc2626" />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Warm Greeting Strip */}
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '0 18px 18px',
+                            }}>
+                                <div>
+                                    <h2 style={{ margin: '0 0 3px', fontSize: 19, fontWeight: 800, color: '#0f172a' }}>
+                                        {getGreetingByISTHour()}, {firstName}!
+                                    </h2>
+                                    <p style={{ margin: 0, fontSize: 12.5, color: '#475569' }}>
+                                        {isApproved
+                                            ? "Let's help you finish your workday"
+                                            : obStatus === 'submitted'
+                                            ? 'Your onboarding application is being verified'
+                                            : 'Complete onboarding to start claiming jobs'}
+                                    </p>
+                                </div>
+                                <div style={{
+                                    width: 44, height: 26, borderTopLeftRadius: 44, borderTopRightRadius: 44,
+                                    background: 'linear-gradient(180deg, #f59e0b 0%, #fde68a 100%)',
+                                    flexShrink: 0,
+                                }} />
+                            </div>
+                        </div>
+
+                        {/* Admin Announcement Banner (if active) */}
+                        {appCfg.bannerActive && appCfg.homeAnnouncement && (
+                            <div style={{ margin: '0 16px 12px', padding: '9px 12px', borderRadius: 10, backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: 12, fontWeight: 600 }}>
+                                {appCfg.homeAnnouncement}
+                            </div>
+                        )}
+
+                        {/* ── SELF-ONBOARDING BLOCK RIGHT ON HOMEPAGE ── */}
+                        {(showWizard || !isApproved) && settings?.onboarding?.showOnboardingBannerOnHome !== false && (
+                            <div style={{ padding: '0 16px 14px' }}>
+                                {showWizard ? (
+                                    <PartnerOnboardingWizard
+                                        partner={partner}
+                                        sessionToken={session.session_token}
+                                        settings={settings}
+                                        appliancesCatalog={appliancesCatalog}
+                                        onSaved={(updated) => setPartner(updated)}
+                                        onCompleted={(updated, autoApproved) => {
+                                            setPartner(updated);
+                                            setShowWizard(false);
+                                            fetchDashboard();
+                                            showToast(
+                                                autoApproved
+                                                    ? 'Congratulations! Your Partner account is now LIVE!'
+                                                    : 'Application submitted! Admin review in progress.'
+                                            );
+                                        }}
+                                        onClose={() => setShowWizard(false)}
+                                    />
+                                ) : (
+                                    <div style={{
+                                        borderRadius: 16,
+                                        padding: 16,
+                                        border: `1.5px solid ${
+                                            obStatus === 'submitted' ? '#93c5fd'
+                                            : obStatus === 'rejected' ? '#fca5a5'
+                                            : '#fcd34d'
+                                        }`,
+                                        background: obStatus === 'submitted'
+                                            ? '#eff6ff'
+                                            : obStatus === 'rejected'
+                                            ? '#fef2f2'
+                                            : 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+                                    }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                                            <div>
+                                                <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.4, color: obStatus === 'submitted' ? '#1d4ed8' : obStatus === 'rejected' ? '#b91c1c' : '#b45309' }}>
+                                                    {obStatus === 'submitted'
+                                                        ? 'Verification Under Review'
+                                                        : obStatus === 'revision_requested'
+                                                        ? 'Revision Requested by Admin'
+                                                        : obStatus === 'rejected'
+                                                        ? 'Application Declined'
+                                                        : `Self-Onboarding · Step ${partner.onboarding_step || 1} of 5`}
+                                                </div>
+                                                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginTop: 3 }}>
+                                                    {obStatus === 'submitted'
+                                                        ? 'Profile Submitted — Awaiting L1 Activation'
+                                                        : obStatus === 'rejected'
+                                                        ? 'Contact Sorted Partner Support'
+                                                        : 'Finish Your Partner Onboarding'}
+                                                </div>
+                                            </div>
+                                            <span style={{
+                                                padding: '3px 8px',
+                                                borderRadius: 999,
+                                                backgroundColor: '#ffffff',
+                                                fontSize: 11,
+                                                fontWeight: 700,
+                                                color: '#0f172a',
+                                                border: '1px solid #e2e8f0',
+                                            }}>
+                                                {tierCfg.shortLabel || 'L1 Freelance'}
+                                            </span>
+                                        </div>
+
+                                        {partner.onboarding_review_notes && (
+                                            <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, backgroundColor: '#ffffff', fontSize: 12, color: '#991b1b' }}>
+                                                <strong>Note:</strong> {partner.onboarding_review_notes}
+                                            </div>
+                                        )}
+
+                                        <div style={{ display: 'flex', gap: 10, marginTop: 10, fontSize: 11.5, color: '#475569' }}>
+                                            <span>Pincodes: <strong>{(partner.service_pincodes || []).length}</strong></span>
+                                            <span>•</span>
+                                            <span>Skills: <strong>{(partner.skills || []).length}</strong></span>
+                                            {partner.quiz_score != null && (
+                                                <>
+                                                    <span>•</span>
+                                                    <span>Quiz: <strong>{partner.quiz_score}%</strong></span>
+                                                </>
+                                            )}
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowWizard(true)}
+                                            style={{
+                                                marginTop: 12,
+                                                width: '100%',
+                                                padding: '11px 14px',
+                                                borderRadius: 11,
+                                                border: 'none',
+                                                backgroundColor: '#111827',
+                                                color: '#ffffff',
+                                                fontWeight: 700,
+                                                fontSize: 13.5,
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: 6,
+                                            }}
+                                        >
+                                            <span>
+                                                {obStatus === 'submitted' ? 'Review / Edit Onboarding Details' : 'Continue Onboarding →'}
+                                            </span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Availability Strip matching Screenshot ("Sun, Dec 06 · AVAILABLE | Mon, Dec 07 · AVAILABLE | Calendar") */}
+                        <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr auto',
+                            alignItems: 'center',
+                            borderTop: '1px solid #e2e8f0',
+                            borderBottom: '1px solid #e2e8f0',
+                            backgroundColor: '#ffffff',
+                        }}>
+                            {quickAvailability.map((day, idx) => {
+                                const avail = day.status === 'available';
+                                return (
+                                    <button
+                                        key={day.date}
+                                        type="button"
+                                        onClick={() => handleToggleDayAvailability(day.date, day.status)}
+                                        style={{
+                                            padding: '12px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            borderRight: idx === 0 ? '1px solid #e2e8f0' : 'none',
+                                            textAlign: 'left',
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                                            {formatShortDayLabel(day.date)}
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, fontSize: 11, fontWeight: 700, color: avail ? '#047857' : '#dc2626' }}>
+                                            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: avail ? '#10b981' : '#ef4444' }} />
+                                            <span>{avail ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                            <button
+                                type="button"
+                                onClick={() => setShowAvailabilityModal(true)}
+                                aria-label="Open Availability Calendar"
+                                style={{
+                                    padding: '16px 16px',
+                                    background: 'none',
+                                    border: 'none',
+                                    borderLeft: '1px solid #e2e8f0',
+                                    cursor: 'pointer',
+                                    color: '#334155',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                }}
+                            >
+                                <Calendar size={18} />
+                            </button>
+                        </div>
+
+                        {/* "New jobs >" Summary Row */}
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('new')}
+                            style={{
+                                width: '100%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '16px 18px',
+                                backgroundColor: '#ffffff',
+                                border: 'none',
+                                borderBottom: '1px solid #e2e8f0',
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                            }}
+                        >
+                            <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                                {newOffers.length === 0 ? 'No new jobs' : `${newOffers.length} new job${newOffers.length > 1 ? 's' : ''}`}
+                            </span>
+                            <ChevronRight size={18} color="#475569" />
+                        </button>
+
+                        {/* "Jobs today >" Header & Card Feed */}
+                        <div style={{ backgroundColor: '#ffffff' }}>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('ongoing')}
+                                style={{
+                                    width: '100%',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    padding: '16px 18px 10px',
+                                    backgroundColor: '#ffffff',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    textAlign: 'left',
+                                }}
+                            >
+                                <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                                    {todayJobs.length} {todayJobs.length === 1 ? 'job' : 'jobs'} today
+                                </span>
+                                <ChevronRight size={18} color="#475569" />
+                            </button>
+
+                            {loadingDash && todayJobs.length === 0 ? (
+                                <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+                                    Refreshing today's jobs...
+                                </div>
+                            ) : todayJobs.length === 0 ? (
+                                <div style={{ padding: '14px 18px 26px', color: '#64748b', fontSize: 13 }}>
+                                    {isApproved
+                                        ? 'No jobs scheduled for today yet. Check New tab for open leads.'
+                                        : 'Once your onboarding is verified, your daily schedule and nearby job offers appear here.'}
+                                </div>
+                            ) : (
+                                <div>
+                                    {todayJobs.map(job => {
+                                        const badge = getStatusBadgeMeta(job.canonical_status);
+                                        const timeText = formatTimeDisplay(job.scheduled_time, job.created_at);
+                                        const isInstant = String(job.priority || '').toLowerCase() === 'urgent' || String(job.scheduled_time || '').toLowerCase().includes('instant');
+                                        return (
+                                            <div
+                                                key={job.id}
+                                                onClick={() => setActiveJobModal(job)}
+                                                style={{
+                                                    padding: '14px 18px',
+                                                    borderBottom: '1px solid #f1f5f9',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: 12,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <div style={{ minWidth: 0, flex: 1 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+                                                        <span style={{
+                                                            padding: '2px 8px',
+                                                            borderRadius: 6,
+                                                            backgroundColor: badge.bg,
+                                                            color: badge.color,
+                                                            fontSize: 11,
+                                                            fontWeight: 700,
+                                                        }}>
+                                                            {badge.label}
+                                                        </span>
+                                                        <span style={{
+                                                            padding: '2px 7px',
+                                                            borderRadius: 6,
+                                                            backgroundColor: '#f8fafc',
+                                                            border: '1px solid #e2e8f0',
+                                                            color: '#047857',
+                                                            fontSize: 10.5,
+                                                            fontWeight: 700,
+                                                        }}>
+                                                            {isInstant ? '⚡ Instant' : (job.appliance || job.category || 'Service')}
+                                                        </span>
+                                                    </div>
+                                                    <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', letterSpacing: -0.2 }}>
+                                                        {timeText}
+                                                    </div>
+                                                    <div style={{ fontSize: 13.5, color: '#334155', fontWeight: 500, marginTop: 2 }}>
+                                                        {job.customer_name || job.customer?.name || 'Customer'}
+                                                        {job.property?.locality ? ` · ${job.property.locality}` : ''}
+                                                    </div>
+                                                </div>
+                                                <ArrowRight size={17} color="#64748b" />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
+
+                {/* ═══════════════ NEW JOBS / OFFERS TAB ═══════════════ */}
+                {activeTab === 'new' && (
+                    <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>New Job Offers</h2>
+                                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
+                                    {tierCfg.label} · {Number(partner.free_leads_remaining || 0) > 0
+                                        ? `${partner.free_leads_remaining} free leads remaining`
+                                        : `₹${tierCfg.leadFee || 0} per lead`}
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => fetchDashboard()} style={{ padding: 8, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: '#ffffff', cursor: 'pointer', color: '#334155' }}>
+                                <RefreshCw size={16} />
+                            </button>
+                        </div>
+
+                        {!isApproved ? (
+                            <div style={{ padding: 20, borderRadius: 14, backgroundColor: '#fffbeb', border: '1px solid #fde68a', textAlign: 'center' }}>
+                                <Lock size={28} color="#d97706" style={{ marginBottom: 8 }} />
+                                <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a' }}>Complete Onboarding to Receive New Jobs</div>
+                                <p style={{ fontSize: 12.5, color: '#64748b', margin: '6px 0 12px' }}>
+                                    New job offers matching your selected Mumbai pincodes unlock immediately once approved.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => { setActiveTab('home'); setShowWizard(true); }}
+                                    style={{ padding: '10px 16px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                >
+                                    Go to Onboarding
+                                </button>
+                            </div>
+                        ) : newOffers.length === 0 ? (
+                            <div style={{ padding: 36, textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 14 }}>
+                                <Briefcase size={32} style={{ opacity: 0.4, marginBottom: 8 }} />
+                                <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>No new open jobs right now</div>
+                                <div style={{ fontSize: 12, marginTop: 4 }}>Make sure your availability is ON and your pincode coverage map covers busy zones.</div>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {newOffers.map(offer => (
+                                    <div key={offer.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                            <span style={{
+                                                padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
+                                                backgroundColor: offer.matchesZone ? '#eff6ff' : '#f1f5f9',
+                                                color: offer.matchesZone ? '#1d4ed8' : '#475569',
+                                            }}>
+                                                {offer.matchesZone ? 'In Your Pincode Zone' : 'Nearby Zone'} {offer.pincode ? `· ${offer.pincode}` : ''}
+                                            </span>
+                                            <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead ? '#047857' : '#b45309' }}>
+                                                {offer.usesFreeLead ? 'FREE (1 Free Lead)' : offer.leadFee > 0 ? `Lead Fee: ₹${offer.leadFee}` : '₹0 Lead Fee'}
+                                            </span>
+                                        </div>
+                                        <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                                            {offer.appliance || offer.category} {offer.brand ? `· ${offer.brand}` : ''}
+                                        </div>
+                                        <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
+                                            {offer.issue || offer.description || 'Diagnostic & Service Visit'}
+                                        </div>
+                                        <div style={{ fontSize: 12, color: '#64748b', marginTop: 6, display: 'flex', gap: 10 }}>
+                                            <span>{offer.property?.locality || 'Mumbai'}</span>
+                                            <span>•</span>
+                                            <span>{offer.scheduled_date || 'Today'} {offer.scheduled_time || ''}</span>
+                                        </div>
+                                        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRejectOffer(offer.id)}
+                                                disabled={actionBusy}
+                                                style={{ flex: 1, padding: '10px', borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                            >
+                                                Decline
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleAcceptOffer(offer.id)}
+                                                disabled={actionBusy}
+                                                style={{ flex: 2, padding: '10px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                            >
+                                                Accept Job
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* ═══════════════ ONGOING JOBS TAB ═══════════════ */}
+                {activeTab === 'ongoing' && (
+                    <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>
+                                    Ongoing Jobs ({ongoingJobs.length})
+                                </h2>
+                                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
+                                    Tap any job to check in, upload photos, create quote/invoice, or collect payment
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => fetchDashboard()} style={{ padding: 8, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: '#ffffff', cursor: 'pointer', color: '#334155' }}>
+                                <RefreshCw size={16} />
+                            </button>
+                        </div>
+
+                        {ongoingJobs.length === 0 ? (
+                            <div style={{ padding: 36, textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 14 }}>
+                                <Clock size={32} style={{ opacity: 0.4, marginBottom: 8 }} />
+                                <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>No ongoing jobs right now</div>
+                                <div style={{ fontSize: 12, marginTop: 4 }}>Accepted and admin-assigned jobs appear here.</div>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {ongoingJobs.map(job => {
+                                    const badge = getStatusBadgeMeta(job.canonical_status);
+                                    return (
+                                        <div
+                                            key={job.id}
+                                            onClick={() => setActiveJobModal(job)}
+                                            style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff', cursor: 'pointer' }}
+                                        >
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                                <span style={{ padding: '3px 8px', borderRadius: 6, backgroundColor: badge.bg, color: badge.color, fontSize: 11, fontWeight: 700 }}>
+                                                    {badge.label}
+                                                </span>
+                                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b' }}>#{job.job_number}</span>
+                                            </div>
+                                            <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                                                {job.customer_name || job.customer?.name || 'Customer'}
+                                            </div>
+                                            <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
+                                                {job.appliance || job.category} {job.issue ? `· ${job.issue}` : ''}
+                                            </div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, fontSize: 12, color: '#64748b' }}>
+                                                <span>{job.property?.locality || 'Mumbai'} · {job.scheduled_time || 'Scheduled'}</span>
+                                                <span style={{ color: '#2563eb', fontWeight: 700 }}>Open Job →</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* ═══════════════ TARGET & CAREER LADDER TAB ═══════════════ */}
+                {activeTab === 'target' && (
+                    <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div>
+                            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Targets & Career Path</h2>
+                            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>Track your tier progression: L1 Freelancer → L2 Hybrid → L3 Salaried</p>
+                        </div>
+
+                        {/* Current Tier Card */}
+                        <div style={{ padding: 16, borderRadius: 16, backgroundColor: '#111827', color: '#ffffff' }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase' }}>
+                                Current Partner Level {tierCfg.level || 1}
+                            </div>
+                            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{tierCfg.label}</div>
+                            <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>{tierCfg.tagline}</div>
+
+                            {tierKey === 'freelance' && (
+                                <div style={{ marginTop: 14, padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 5 }}>
+                                        <span>Progress to L2 Hybrid Milestone</span>
+                                        <strong>{targetStats.jobsCompletedTotal || 0} / {tierCfg.minJobsToPromote || 25} jobs</strong>
+                                    </div>
+                                    <div style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+                                        <div style={{ width: `${Math.min(100, Math.round(((targetStats.jobsCompletedTotal || 0) / (tierCfg.minJobsToPromote || 25)) * 100))}%`, height: '100%', backgroundColor: '#fbbf24' }} />
+                                    </div>
+                                </div>
+                            )}
+                            {tierKey === 'hybrid' && (
+                                <div style={{ marginTop: 14, padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 5 }}>
+                                        <span>Monthly ₹10,000 Salary Gate</span>
+                                        <strong>{targetStats.jobsCompletedMonth || 0} / {targetStats.hybridGoalJobs || 50} jobs</strong>
+                                    </div>
+                                    <div style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+                                        <div style={{ width: `${Math.min(100, Math.round(((targetStats.jobsCompletedMonth || 0) / (targetStats.hybridGoalJobs || 50)) * 100))}%`, height: '100%', backgroundColor: '#10b981' }} />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Live KPIs Grid */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                            <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>First-Time Fix (FTFR)</div>
+                                <div style={{ fontSize: 22, fontWeight: 800, color: '#047857', marginTop: 4 }}>{targetStats.ftfrPercent ?? 100}%</div>
+                            </div>
+                            <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Avg Rating</div>
+                                <div style={{ fontSize: 22, fontWeight: 800, color: '#d97706', marginTop: 4 }}>{targetStats.avgRating ?? 5.0} ★</div>
+                            </div>
+                            <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Jobs Closed (Month)</div>
+                                <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>{targetStats.jobsCompletedMonth || 0}</div>
+                            </div>
+                            <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Incentive Cap</div>
+                                <div style={{ fontSize: 20, fontWeight: 800, color: '#4f46e5', marginTop: 4 }}>
+                                    {Number(tierCfg.incentiveCap || 0) > 0 ? `₹${Number(tierCfg.incentiveCap).toLocaleString('en-IN')}` : 'L2+ Only'}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tier Bifurcation Rules Reference */}
+                        <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Partner Tier Benefits Comparison</div>
+                            {['freelance', 'hybrid', 'salaried'].map(k => {
+                                const t = settings?.tiers?.[k];
+                                if (!t) return null;
+                                const active = k === tierKey;
+                                return (
+                                    <div key={k} style={{ padding: '10px 12px', borderRadius: 10, border: `1.5px solid ${active ? '#111827' : '#e2e8f0'}`, backgroundColor: active ? '#f8fafc' : '#ffffff', marginBottom: 8 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <strong style={{ fontSize: 13, color: '#0f172a' }}>L{t.level}. {t.label}</strong>
+                                            {active && <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff' }}>YOU ARE HERE</span>}
+                                        </div>
+                                        <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4, lineHeight: 1.45 }}>
+                                            Lead Fee: <strong>{t.leadFee ? `₹${t.leadFee}` : 'Free'}</strong> {t.freeLeadsIncluded ? `(${t.freeLeadsIncluded} free)` : ''} · Commission: <strong>{t.commissionCapPercent ? `Up to ${t.commissionCapPercent}%` : 'Salaried'}</strong> · Incentive Cap: <strong>{t.incentiveCap ? `₹${Number(t.incentiveCap).toLocaleString('en-IN')}` : 'N/A'}</strong>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ MONEY / WALLET TAB ═══════════════ */}
+                {activeTab === 'money' && (
+                    <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Money & Wallet</h2>
+                                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>{tierCfg.label} Economics & Payouts</p>
+                            </div>
+                            <button type="button" onClick={() => setShowTopupModal(true)} style={{ padding: '8px 14px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
+                                + Recharge Wallet
+                            </button>
+                        </div>
+
+                        <div style={{ padding: 16, borderRadius: 16, background: 'linear-gradient(135deg, #064e3b 0%, #047857 100%)', color: '#ffffff' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <div>
+                                    <div style={{ fontSize: 11.5, opacity: 0.85 }}>Wallet Balance</div>
+                                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 2 }}>
+                                        ₹{Number(moneySummary.walletBalance ?? partner.wallet_balance ?? 0).toLocaleString('en-IN')}
+                                    </div>
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                    <div style={{ fontSize: 11.5, opacity: 0.85 }}>Free Leads Left</div>
+                                    <div style={{ fontSize: 22, fontWeight: 800, color: '#fde68a' }}>
+                                        {moneySummary.freeLeadsRemaining ?? partner.free_leads_remaining ?? 0}
+                                    </div>
+                                </div>
+                            </div>
+                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)', display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+                                <span>Min Required: ₹{tierCfg.minWalletBalance || 0}</span>
+                                <span>Monthly Billed: ₹{Number(targetStats.monthRevenue || 0).toLocaleString('en-IN')}</span>
+                            </div>
+                        </div>
+
+                        {/* Wallet Transactions */}
+                        <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Wallet & Credit Activity</div>
+                            {(moneySummary.transactions || []).length === 0 ? (
+                                <div style={{ fontSize: 12.5, color: '#64748b', padding: '12px 0' }}>
+                                    No wallet transactions recorded yet. Free leads and job lead fees appear here.
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {(moneySummary.transactions || []).map(tx => (
+                                        <div key={tx.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
+                                            <div>
+                                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{tx.description || tx.tx_type}</div>
+                                                <div style={{ fontSize: 11, color: '#64748b' }}>{new Date(tx.created_at).toLocaleString('en-IN')}</div>
+                                            </div>
+                                            <div style={{ fontSize: 13, fontWeight: 800, color: Number(tx.amount) >= 0 ? '#047857' : '#dc2626' }}>
+                                                {tx.tx_type === 'free_lead_grant'
+                                                    ? `${tx.amount} Free`
+                                                    : `${Number(tx.amount) >= 0 ? '+' : ''}₹${tx.amount}`}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ FLOATING "? HELP" DARK PILL ON HOMEPAGE ═══════════════ */}
+                {activeTab === 'home' && appCfg.showHelpPill !== false && !showWizard && (
+                    <button
+                        type="button"
+                        onClick={() => setShowHelpModal(true)}
+                        style={{
+                            position: 'fixed',
+                            bottom: 'calc(80px + env(safe-area-inset-bottom))',
+                            right: 'max(16px, calc(50% - 224px))',
+                            zIndex: 900,
+                            padding: '10px 16px',
+                            borderRadius: 999,
+                            border: 'none',
+                            backgroundColor: '#1f2937',
+                            color: '#ffffff',
+                            fontSize: 13,
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            boxShadow: '0 6px 20px rgba(0,0,0,0.22)',
+                            cursor: 'pointer',
+                        }}
+                    >
+                        <HelpCircle size={16} /> Help
+                    </button>
+                )}
+
+                {/* ═══════════════ 5 BOTTOM NAVIGATION TABS ═══════════════ */}
+                <nav style={{
+                    position: 'fixed',
+                    bottom: 0,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: '100%',
+                    maxWidth: 480,
+                    backgroundColor: '#ffffff',
+                    borderTop: '1px solid #e2e8f0',
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${visibleTabs.length}, 1fr)`,
+                    paddingBottom: 'env(safe-area-inset-bottom)',
+                    zIndex: 1000,
+                }}>
+                    {visibleTabs.map(tab => {
+                        const Icon = tab.icon;
+                        const active = activeTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setActiveTab(tab.id)}
+                                style={{
+                                    padding: '10px 4px 8px',
+                                    background: 'none',
+                                    border: 'none',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: 3,
+                                    color: active ? '#0f172a' : '#64748b',
+                                    fontWeight: active ? 800 : 500,
+                                    fontSize: 11,
+                                    cursor: 'pointer',
+                                    position: 'relative',
+                                }}
+                            >
+                                <div style={{ position: 'relative', display: 'inline-flex' }}>
+                                    <Icon size={20} strokeWidth={active ? 2.4 : 1.8} />
+                                    {tab.badge > 0 && (
+                                        <span style={{
+                                            position: 'absolute',
+                                            top: -5,
+                                            right: -9,
+                                            minWidth: 16,
+                                            height: 16,
+                                            borderRadius: 999,
+                                            backgroundColor: tab.badgeBg || '#ef4444',
+                                            color: '#ffffff',
+                                            fontSize: 9.5,
+                                            fontWeight: 800,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            padding: '0 4px',
+                                            border: '1.5px solid #ffffff',
+                                        }}>
+                                            {tab.badge}
+                                        </span>
+                                    )}
+                                </div>
+                                <span>{tab.label}</span>
+                            </button>
+                        );
+                    })}
+                </nav>
+
+                {/* ═══════════════ LEFT NAVIGATION DRAWER (FROM HOMEPAGE) ═══════════════ */}
+                {drawerOpen && (
+                    <div
+                        onClick={() => setDrawerOpen(false)}
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            zIndex: 3000,
+                            backgroundColor: 'rgba(15, 23, 42, 0.5)',
+                            display: 'flex',
+                        }}
+                    >
+                        <div
+                            onClick={e => e.stopPropagation()}
+                            style={{
+                                width: '82%',
+                                maxWidth: 320,
+                                height: '100%',
+                                backgroundColor: '#ffffff',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                paddingTop: 'env(safe-area-inset-top)',
+                                paddingBottom: 'env(safe-area-inset-bottom)',
+                                boxShadow: '4px 0 30px rgba(0,0,0,0.2)',
+                                overflowY: 'auto',
+                            }}
+                        >
+                            {/* Drawer Profile Header */}
+                            <div style={{ padding: '20px 16px', background: 'linear-gradient(135deg, #faebd7 0%, #fffbeb 100%)', borderBottom: '1px solid #f3e5d0' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                                        <div style={{ width: 52, height: 52, borderRadius: '50%', backgroundColor: '#ffffff', border: '2px solid #e2e8f0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                            {partner.photo_url ? (
+                                                <img src={partner.photo_url} alt={partner.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                            ) : (
+                                                <User size={24} color="#64748b" />
+                                            )}
+                                        </div>
+                                        <div>
+                                            <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a' }}>{partner.name}</div>
+                                            <div style={{ fontSize: 12, color: '#475569' }}>{partner.phone}</div>
+                                            <div style={{ display: 'flex', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                                                <span style={{ padding: '2px 7px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff', fontSize: 10, fontWeight: 700 }}>
+                                                    {tierCfg.shortLabel || 'L1 Freelance'}
+                                                </span>
+                                                <span style={{
+                                                    padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700,
+                                                    backgroundColor: isApproved ? '#d1fae5' : '#fef3c7',
+                                                    color: isApproved ? '#047857' : '#b45309',
+                                                }}>
+                                                    {isApproved ? 'Verified' : obStatus.replace('_', ' ')}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button type="button" onClick={() => setDrawerOpen(false)} style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', color: '#334155' }}>
+                                        <X size={20} />
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Drawer Items */}
+                            <div style={{ padding: '10px 10px', flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                {[
+                                    { icon: Home, label: 'Home Dashboard', onClick: () => { setActiveTab('home'); setShowWizard(false); setDrawerOpen(false); } },
+                                    { icon: ShieldCheck, label: 'Partner Onboarding & KYC', onClick: () => { setActiveTab('home'); setShowWizard(true); setDrawerOpen(false); } },
+                                    { icon: MapPin, label: `Work Pincodes Map (${(partner.service_pincodes || []).length})`, onClick: () => { setShowCoverageModal(true); setDrawerOpen(false); } },
+                                    { icon: Calendar, label: 'Availability & Weekly Off', onClick: () => { setShowAvailabilityModal(true); setDrawerOpen(false); } },
+                                    { icon: Target, label: 'Targets & Promotion Path', onClick: () => { setActiveTab('target'); setDrawerOpen(false); } },
+                                    { icon: Wallet, label: 'Money, Credits & Wallet', onClick: () => { setActiveTab('money'); setDrawerOpen(false); } },
+                                    { icon: HelpCircle, label: 'Help, SOPs & Support', onClick: () => { setShowHelpModal(true); setDrawerOpen(false); } },
+                                ].map((item, idx) => {
+                                    const Icon = item.icon;
+                                    return (
+                                        <button
+                                            key={idx}
+                                            type="button"
+                                            onClick={item.onClick}
+                                            style={{
+                                                display: 'flex', alignItems: 'center', gap: 12, width: '100%',
+                                                padding: '12px 12px', borderRadius: 10, border: 'none',
+                                                backgroundColor: 'transparent', color: '#0f172a',
+                                                fontSize: 13.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer',
+                                            }}
+                                        >
+                                            <Icon size={18} color="#475569" />
+                                            <span>{item.label}</span>
+                                        </button>
+                                    );
+                                })}
+
+                                {isApproved && (
+                                    <a
+                                        href="/technician/dashboard"
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: 12,
+                                            padding: '12px 12px', borderRadius: 10, textDecoration: 'none',
+                                            color: '#2563eb', fontSize: 13, fontWeight: 700, marginTop: 6,
+                                            backgroundColor: '#eff6ff',
+                                        }}
+                                    >
+                                        <Wrench size={17} />
+                                        <span>Open Classic Tech Portal</span>
+                                    </a>
+                                )}
+                            </div>
+
+                            <div style={{ padding: 14, borderTop: '1px solid #e2e8f0' }}>
+                                <button
+                                    type="button"
+                                    onClick={clearAllSession}
+                                    style={{
+                                        width: '100%', padding: '11px', borderRadius: 10,
+                                        border: '1px solid #fecaca', backgroundColor: '#fef2f2',
+                                        color: '#dc2626', fontSize: 13, fontWeight: 700,
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer',
+                                    }}
+                                >
+                                    <LogOut size={16} /> Sign Out
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ SERVICE PINCODES MAP MODAL (FROM DRAWER) ═══════════════ */}
+                {showCoverageModal && (
+                    <div onClick={() => setShowCoverageModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '90dvh', overflowY: 'auto', backgroundColor: '#ffffff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Service Area Pincodes</h3>
+                                    <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                                        {tierCfg.locationsControl === 'company' && isApproved
+                                            ? 'Managed by Sorted Operations for your tier'
+                                            : 'Tap map or search to add/remove pincodes live'}
+                                    </div>
+                                </div>
+                                <button type="button" onClick={() => setShowCoverageModal(false)} style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', color: '#475569' }}>
+                                    <X size={20} />
+                                </button>
+                            </div>
+                            <PincodeCoverageMap
+                                includedPincodes={partner.service_pincodes || []}
+                                excludedPincodes={partner.excluded_pincodes || []}
+                                baseLat={partner.base_latitude}
+                                baseLng={partner.base_longitude}
+                                radiusKm={partner.coverage_radius_km || 6}
+                                readOnly={tierCfg.locationsControl === 'company' && isApproved}
+                                height="320px"
+                                onChange={async (patch) => {
+                                    setPartner(prev => ({
+                                        ...prev,
+                                        service_pincodes: patch.included_pincodes,
+                                        excluded_pincodes: patch.excluded_pincodes,
+                                        base_latitude: patch.baseLat,
+                                        base_longitude: patch.baseLng,
+                                        coverage_radius_km: patch.coverageRadiusKm,
+                                    }));
+                                    try {
+                                        await callDashboardAction({
+                                            action: 'update_coverage',
+                                            service_pincodes: patch.included_pincodes,
+                                            excluded_pincodes: patch.excluded_pincodes,
+                                            base_latitude: patch.baseLat,
+                                            base_longitude: patch.baseLng,
+                                            coverage_radius_km: patch.coverageRadiusKm,
+                                        });
+                                    } catch (e) {
+                                        showToast(e.message, 'error');
+                                    }
+                                }}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ AVAILABILITY & EMERGENCY OPT-IN MODAL ═══════════════ */}
+                {showAvailabilityModal && (
+                    <div onClick={() => setShowAvailabilityModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '85dvh', overflowY: 'auto', backgroundColor: '#ffffff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Availability & Emergency Jobs</h3>
+                                <button type="button" onClick={() => setShowAvailabilityModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                            </div>
+
+                            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderRadius: 12, backgroundColor: '#fef3c7', marginBottom: 14, cursor: 'pointer' }}>
+                                <div>
+                                    <div style={{ fontWeight: 700, fontSize: 13, color: '#92400e' }}>Emergency Job Opt-In</div>
+                                    <div style={{ fontSize: 11.5, color: '#b45309' }}>Receive urgent same-day / priority dispatch alerts</div>
+                                </div>
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(partner.emergency_opt_in)}
+                                    onChange={async (e) => {
+                                        const v = e.target.checked;
+                                        setPartner(p => ({ ...p, emergency_opt_in: v }));
+                                        await callDashboardAction({ action: 'toggle_emergency_optin', emergency_opt_in: v }).catch(() => {});
+                                    }}
+                                />
+                            </label>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                {Array.from({ length: 7 }).map((_, i) => {
+                                    const ymd = getISTDateYMD(i);
+                                    const overrides = dashboard?.availabilityOverrides || {};
+                                    const st = overrides[ymd] || 'available';
+                                    return (
+                                        <div key={ymd} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                                            <div>
+                                                <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{formatShortDayLabel(ymd)}</div>
+                                                <div style={{ fontSize: 11, color: '#64748b' }}>{ymd}</div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggleDayAvailability(ymd, st)}
+                                                style={{
+                                                    padding: '6px 12px', borderRadius: 999, border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+                                                    backgroundColor: st === 'available' ? '#d1fae5' : '#fef2f2',
+                                                    color: st === 'available' ? '#047857' : '#dc2626',
+                                                }}
+                                            >
+                                                {st === 'available' ? 'AVAILABLE' : 'UNAVAILABLE'}
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ NOTIFICATIONS MODAL ═══════════════ */}
+                {showNotificationsModal && (
+                    <div onClick={() => setShowNotificationsModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '80dvh', overflowY: 'auto', backgroundColor: '#ffffff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Notifications</h3>
+                                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => callDashboardAction({ action: 'mark_notifications_read' }).then(() => fetchDashboard())}
+                                        style={{ fontSize: 11.5, fontWeight: 700, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer' }}
+                                    >
+                                        Mark all read
+                                    </button>
+                                    <button type="button" onClick={() => setShowNotificationsModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                                </div>
+                            </div>
+                            {(dashboard?.notifications || []).length === 0 ? (
+                                <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13 }}>No notifications yet.</div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {dashboard.notifications.map(n => (
+                                        <div key={n.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: n.is_read ? '#ffffff' : '#eff6ff' }}>
+                                            <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{n.title}</div>
+                                            <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{n.message}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ EMERGENCY MODAL ═══════════════ */}
+                {showEmergencyModal && (
+                    <div onClick={() => setShowEmergencyModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, backgroundColor: '#ffffff', borderRadius: 18, padding: 18 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#dc2626', fontWeight: 800, fontSize: 16 }}>
+                                    <AlertTriangle size={20} /> Partner Emergency Desk
+                                </div>
+                                <button type="button" onClick={() => setShowEmergencyModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                            </div>
+                            <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 12px' }}>
+                                Need urgent safety assistance, customer escalation, or immediate dispatch backup?
+                            </p>
+                            <textarea
+                                value={emergencyNote}
+                                onChange={e => setEmergencyNote(e.target.value)}
+                                placeholder="Describe the emergency briefly (optional)..."
+                                style={{ width: '100%', minHeight: 74, padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, boxSizing: 'border-box', marginBottom: 10 }}
+                            />
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <button
+                                    type="button"
+                                    onClick={handleSendEmergency}
+                                    disabled={actionBusy}
+                                    style={{ width: '100%', padding: 12, borderRadius: 10, border: 'none', backgroundColor: '#dc2626', color: '#ffffff', fontWeight: 800, fontSize: 13.5, cursor: 'pointer' }}
+                                >
+                                    Send Urgent SOS Alert to Admin
+                                </button>
+                                <a
+                                    href={`tel:${appCfg.emergencyPhone || '+918928895590'}`}
+                                    style={{ width: '100%', padding: 11, borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', color: '#0f172a', fontWeight: 700, fontSize: 13, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, boxSizing: 'border-box' }}
+                                >
+                                    <Phone size={15} /> Call Control Room Now
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ HELP MODAL ═══════════════ */}
+                {showHelpModal && (
+                    <div onClick={() => setShowHelpModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, backgroundColor: '#ffffff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Sorted Partner Help Desk</h3>
+                                <button type="button" onClick={() => setShowHelpModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <a
+                                    href={`https://wa.me/${String(appCfg.helpWhatsapp || '+918928895590').replace(/\D/g, '')}?text=${encodeURIComponent(`Hi Sorted Team, Partner ${partner.name} (${partner.phone}) needs support.`)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ padding: 13, borderRadius: 12, backgroundColor: '#ecfdf5', color: '#047857', fontWeight: 700, fontSize: 13.5, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }}
+                                >
+                                    <MessageCircle size={18} /> WhatsApp Partner Desk
+                                </a>
+                                <a
+                                    href={`tel:${appCfg.emergencyPhone || '+918928895590'}`}
+                                    style={{ padding: 13, borderRadius: 12, backgroundColor: '#f1f5f9', color: '#0f172a', fontWeight: 700, fontSize: 13.5, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }}
+                                >
+                                    <Phone size={18} /> Call Partner Helpline
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ WALLET RECHARGE MODAL ═══════════════ */}
+                {showTopupModal && (
+                    <div onClick={() => setShowTopupModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, backgroundColor: '#ffffff', borderRadius: 16, padding: 18 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Request Wallet Recharge</h3>
+                                <button type="button" onClick={() => setShowTopupModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                            </div>
+                            <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>
+                                Min balance for {tierCfg.label}: ₹{tierCfg.minWalletBalance || 0}. Enter recharge amount & UTR reference.
+                            </p>
+                            <input
+                                type="number"
+                                value={topupAmount}
+                                onChange={e => setTopupAmount(e.target.value)}
+                                placeholder="Amount (₹)"
+                                style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', marginBottom: 8, boxSizing: 'border-box', fontSize: 14 }}
+                            />
+                            <input
+                                type="text"
+                                value={topupRef}
+                                onChange={e => setTopupRef(e.target.value)}
+                                placeholder="UPI / UTR Reference (optional)"
+                                style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', marginBottom: 12, boxSizing: 'border-box', fontSize: 13 }}
+                            />
+                            <button
+                                type="button"
+                                onClick={handleSubmitTopup}
+                                disabled={actionBusy}
+                                style={{ width: '100%', padding: 12, borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13.5, cursor: 'pointer' }}
+                            >
+                                Submit Recharge Request
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ EMBEDDED JOB WORKSPACE MODAL ═══════════════ */}
+                {activeJobModal && (
+                    <div
+                        data-theme="dark"
+                        style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: '#0f172a', color: '#f8fafc', overflowY: 'auto' }}
+                    >
+                        <JobDetailView
+                            job={activeJobModal}
+                            onClose={() => {
+                                setActiveJobModal(null);
+                                fetchDashboard();
+                            }}
+                            onJobUpdate={() => fetchDashboard()}
+                        />
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}

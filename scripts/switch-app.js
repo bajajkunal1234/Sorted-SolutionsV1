@@ -3,9 +3,9 @@ const path = require('path');
 
 const target = process.argv[2];
 
-if (target !== 'admin' && target !== 'technician') {
-    console.error('Error: Please specify target: "admin" or "technician"');
-    console.error('Usage: node scripts/switch-app.js <admin|technician>');
+if (target !== 'admin' && target !== 'technician' && target !== 'partner') {
+    console.error('Error: Please specify target: "admin", "technician", or "partner"');
+    console.error('Usage: node scripts/switch-app.js <admin|technician|partner>');
     process.exit(1);
 }
 
@@ -31,9 +31,15 @@ function updateFile(filePath, replaceFn) {
 console.log(`Switching target to: ${target.toUpperCase()}...`);
 
 const appId = `in.sortedsolutions.${target}`;
-const appName = target === 'admin' ? 'Sorted Admin' : 'Sorted Technician';
-const serverUrl = target === 'admin' 
-    ? 'https://sortedsolutions.in/admin' 
+const appName = target === 'admin'
+    ? 'Sorted Admin'
+    : target === 'partner'
+    ? 'Sorted Partner'
+    : 'Sorted Technician';
+const serverUrl = target === 'admin'
+    ? 'https://sortedsolutions.in/admin'
+    : target === 'partner'
+    ? 'https://sortedsolutions.in/partner'
     : 'https://sortedsolutions.in/technician/dashboard';
 
 const updateCapacitorConfig = (content) => {

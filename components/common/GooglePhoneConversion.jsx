@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 
-const EXCLUDED_PATHS = ['/admin', '/technician', '/login', '/newera', '/print', '/sitemap-page'];
+const EXCLUDED_PATHS = ['/admin', '/technician', '/partner', '/login', '/newera', '/print', '/sitemap-page'];
 const CONVERSION_TARGET = 'AW-17188462382/woHECJyJpIQcEK6-jIRA';
 const DEFAULT_CONVERSION_NUMBER = '+91-8928895590';
 const PHONE_TEXT_RE = /(?:\+?91[-\s]?)?8928895590/g;

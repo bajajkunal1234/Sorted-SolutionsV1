@@ -15,7 +15,7 @@ const WA_URL = `https://wa.me/${PHONE.replace('+', '')}?text=${WA_MSG}`
 
 // Routes where the legacy floating FABs should NOT appear
 // (Storefront V2 pages have their own bottom dock, cart bar, and call/WA strip)
-const HIDDEN_PREFIXES = ['/admin', '/technician', '/customer', '/login', '/sitemap-page', '/newera', '/print', '/v2', '/services', '/checkout', '/contact', '/about', '/terms', '/privacy', '/accessibility']
+const HIDDEN_PREFIXES = ['/admin', '/technician', '/partner', '/customer', '/login', '/sitemap-page', '/newera', '/print', '/v2', '/services', '/checkout', '/contact', '/about', '/terms', '/privacy', '/accessibility']
 
 /* ── Inline SVGs ─────────────────────────────────────────────────────────── */
 

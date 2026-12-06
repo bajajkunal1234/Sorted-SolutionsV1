@@ -1,0 +1,490 @@
+import { NextResponse } from 'next/server';
+import { createServerSupabase } from '@/lib/supabase-server';
+import { authenticatePartnerRequest, sanitizePartner } from '@/lib/partnerAuth';
+import {
+    PARTNER_SETTINGS_KEY,
+    mergePartnerSettings,
+    getISTDateYMD,
+} from '@/lib/partnerConfig';
+import { normaliseStatus } from '@/lib/jobStatuses';
+import { getPincodeForLocality } from '@/lib/data/mumbaiLocalities';
+import { logInteractionServer } from '@/lib/log-interaction-server';
+
+export const dynamic = 'force-dynamic';
+
+function extractJobPincode(job) {
+    if (job?.property?.pincode) return String(job.property.pincode).trim();
+    if (job?.property?.locality) {
+        const pin = getPincodeForLocality(job.property.locality);
+        if (pin) return pin;
+    }
+    if (typeof job?.notes === 'string') {
+        try {
+            const parsed = JSON.parse(job.notes);
+            const pin = parsed?.customer?.address?.pincode || parsed?.pincode;
+            if (pin) return String(pin).trim();
+        } catch {}
+    }
+    return '';
+}
+
+export async function GET(request) {
+    try {
+        const supabase = createServerSupabase();
+        const authResult = await authenticatePartnerRequest(supabase, request);
+        if (authResult.error) {
+            return NextResponse.json({ success: false, error: authResult.error }, { status: authResult.status });
+        }
+
+        const { partner } = authResult;
+        const todayYMD = getISTDateYMD(0);
+        const tomorrowYMD = getISTDateYMD(1);
+        const nextWeekYMD = getISTDateYMD(13);
+
+        const [
+            settingsRes,
+            jobsRes,
+            availRes,
+            walletTxRes,
+            notifRes,
+            invoicesRes,
+            handoversRes,
+            expensesRes,
+        ] = await Promise.all([
+            supabase.from('website_settings').select('value').eq('key', PARTNER_SETTINGS_KEY).maybeSingle(),
+            supabase
+                .from('jobs')
+                .select(`
+                    *,
+                    customer:accounts(id, name, mobile, phone),
+                    quotations(id, quote_number, total_amount, status),
+                    sales_invoices(id, invoice_number, total_amount, paid_amount, status)
+                `)
+                .eq('technician_id', partner.id)
+                .order('scheduled_date', { ascending: true })
+                .order('created_at', { ascending: false })
+                .limit(200),
+            supabase
+                .from('partner_availability')
+                .select('*')
+                .eq('technician_id', partner.id)
+                .gte('date', todayYMD)
+                .lte('date', nextWeekYMD),
+            supabase
+                .from('partner_wallet_transactions')
+                .select('*')
+                .eq('technician_id', partner.id)
+                .order('created_at', { ascending: false })
+                .limit(50),
+            supabase
+                .from('app_notifications')
+                .select('id, title, message, link, is_read, created_at')
+                .eq('recipient_type', 'technician')
+                .eq('recipient_id', String(partner.id))
+                .order('created_at', { ascending: false })
+                .limit(25),
+            supabase
+                .from('sales_invoices')
+                .select('id, invoice_number, date, total_amount, paid_amount, status, job_id')
+                .eq('technician_id', partner.id)
+                .neq('status', 'cancelled')
+                .order('date', { ascending: false })
+                .limit(50),
+            supabase
+                .from('technician_cash_handovers')
+                .select('*')
+                .eq('technician_id', partner.id)
+                .order('created_at', { ascending: false })
+                .limit(30),
+            supabase
+                .from('expenses')
+                .select('*')
+                .eq('technician_id', partner.id)
+                .order('created_at', { ascending: false })
+                .limit(30),
+        ]);
+
+        const settings = mergePartnerSettings(settingsRes.data?.value || {});
+        const tierKey = partner.partner_tier || 'freelance';
+        const tierPolicy = settings.tiers[tierKey] || settings.tiers.freelance;
+        const isApproved = (partner.onboarding_status || 'approved') === 'approved' && partner.is_active !== false;
+
+        // Open/New job offers pool (only shown to approved partners)
+        let newOffers = [];
+        if (isApproved) {
+            const { data: openPool } = await supabase
+                .from('jobs')
+                .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at')
+                .is('technician_id', null)
+                .in('status', ['new_job_request', 'booking_request'])
+                .order('created_at', { ascending: false })
+                .limit(30);
+
+            const includedPins = new Set((partner.service_pincodes || []).map(String));
+            const excludedPins = new Set((partner.excluded_pincodes || []).map(String));
+
+            newOffers = (openPool || []).map(j => {
+                const pin = extractJobPincode(j);
+                const matchesZone = includedPins.size === 0 ? true : (pin ? includedPins.has(pin) : false);
+                const isExcluded = pin ? excludedPins.has(pin) : false;
+                return {
+                    ...j,
+                    pincode: pin,
+                    matchesZone,
+                    isExcluded,
+                    leadFee: partner.free_leads_remaining > 0 ? 0 : Number(tierPolicy.leadFee || 0),
+                    usesFreeLead: partner.free_leads_remaining > 0 && Number(tierPolicy.leadFee || 0) > 0,
+                };
+            }).filter(j => !j.isExcluded);
+        }
+
+        const allAssignedJobs = (jobsRes.data || []).map(j => ({
+            ...j,
+            canonical_status: normaliseStatus(j.status),
+        }));
+
+        const ongoingJobs = allAssignedJobs.filter(j =>
+            !['closed', 'cancelled', 'new_job_request'].includes(j.canonical_status)
+        );
+
+        const todayJobs = allAssignedJobs.filter(j => {
+            const sched = j.scheduled_date ? String(j.scheduled_date).slice(0, 10) : '';
+            const comp = j.completed_at ? String(j.completed_at).slice(0, 10) : '';
+            return sched === todayYMD || comp === todayYMD || (!['closed', 'cancelled'].includes(j.canonical_status) && (!sched || sched <= todayYMD));
+        });
+
+        // Build 2-day + 14-day availability map
+        const availMap = {};
+        (availRes.data || []).forEach(row => {
+            availMap[row.date] = row.status;
+        });
+        const weeklyOff = String(partner.weekly_off_day || 'Sunday').toLowerCase();
+        const getDefaultDayStatus = (ymd) => {
+            if (availMap[ymd]) return availMap[ymd];
+            const d = new Date(`${ymd}T00:00:00`);
+            const weekday = d.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+            return weekday === weeklyOff ? 'unavailable' : 'available';
+        };
+
+        const quickAvailability = [
+            { date: todayYMD, status: getDefaultDayStatus(todayYMD) },
+            { date: tomorrowYMD, status: getDefaultDayStatus(tomorrowYMD) },
+        ];
+
+        // Compute Target KPIs
+        const closedJobs = allAssignedJobs.filter(j => j.canonical_status === 'closed');
+        const repeatClosed = closedJobs.filter(j => Boolean(j.warranty)).length;
+        const ftfrPercent = closedJobs.length > 0
+            ? Math.round(((closedJobs.length - repeatClosed) / closedJobs.length) * 100)
+            : 100;
+
+        const ratedJobs = closedJobs.filter(j => Number(j.customer_rating) > 0);
+        const avgRating = ratedJobs.length > 0
+            ? Number((ratedJobs.reduce((s, j) => s + Number(j.customer_rating), 0) / ratedJobs.length).toFixed(1))
+            : Number(partner.rating || 5.0);
+
+        const monthPrefix = todayYMD.slice(0, 7);
+        const monthInvoices = (invoicesRes.data || []).filter(inv => String(inv.date || '').startsWith(monthPrefix));
+        const monthRevenue = monthInvoices.reduce((s, inv) => s + (Number(inv.total_amount) || 0), 0);
+        const totalEarningsEstimate = tierPolicy.commissionCapPercent > 0
+            ? Math.round(monthRevenue * ((100 - tierPolicy.commissionCapPercent) / 100))
+            : Number(tierPolicy.basicSalary || 0);
+
+        const unreadNotifications = (notifRes.data || []).filter(n => !n.is_read).length;
+
+        return NextResponse.json({
+            success: true,
+            todayYMD,
+            partner: sanitizePartner(partner),
+            tierPolicy,
+            settings,
+            quickAvailability,
+            availabilityOverrides: availMap,
+            todayJobs,
+            newOffers,
+            ongoingJobs,
+            notifications: notifRes.data || [],
+            unreadNotifications,
+            targetStats: {
+                jobsCompletedTotal: closedJobs.length,
+                jobsCompletedMonth: closedJobs.filter(j => String(j.completed_at || j.scheduled_date || '').startsWith(monthPrefix)).length,
+                hybridGoalJobs: Number(settings.tiers.hybrid?.salaryEligibilityJobs || 50),
+                ftfrPercent,
+                avgRating,
+                ratedCount: ratedJobs.length,
+                monthRevenue,
+                totalEarningsEstimate,
+                incentiveCap: Number(tierPolicy.incentiveCap || 0),
+                commissionCapPercent: Number(tierPolicy.commissionCapPercent || 0),
+            },
+            moneySummary: {
+                walletBalance: Number(partner.wallet_balance || 0),
+                freeLeadsRemaining: Number(partner.free_leads_remaining ?? 0),
+                minWalletRequired: Number(tierPolicy.minWalletBalance || 0),
+                leadFee: Number(tierPolicy.leadFee || 0),
+                commissionCapPercent: Number(tierPolicy.commissionCapPercent || 0),
+                transactions: walletTxRes.data || [],
+                recentInvoices: invoicesRes.data || [],
+                handovers: handoversRes.data || [],
+                expenses: expensesRes.data || [],
+            },
+        });
+    } catch (error) {
+        console.error('[GET /api/partner/dashboard]', error);
+        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+}
+
+export async function POST(request) {
+    try {
+        const supabase = createServerSupabase();
+        const body = await request.json();
+        const authResult = await authenticatePartnerRequest(supabase, request, body.technicianId);
+        if (authResult.error) {
+            return NextResponse.json({ success: false, error: authResult.error }, { status: authResult.status });
+        }
+
+        const { partner } = authResult;
+        const { action } = body;
+
+        // 1. Toggle daily availability
+        if (action === 'toggle_availability') {
+            const { date, status } = body;
+            if (!date || !['available', 'unavailable', 'emergency_only'].includes(status)) {
+                return NextResponse.json({ success: false, error: 'Valid date and availability status required' }, { status: 400 });
+            }
+
+            const { data, error } = await supabase
+                .from('partner_availability')
+                .upsert({
+                    technician_id: partner.id,
+                    date,
+                    status,
+                    updated_at: new Date().toISOString(),
+                }, { onConflict: 'technician_id,date' })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return NextResponse.json({ success: true, availability: data });
+        }
+
+        // 2. Toggle emergency opt-in
+        if (action === 'toggle_emergency_optin') {
+            const nextVal = Boolean(body.emergency_opt_in);
+            await supabase
+                .from('technicians')
+                .update({ emergency_opt_in: nextVal, updated_at: new Date().toISOString() })
+                .eq('id', partner.id);
+            return NextResponse.json({ success: true, emergency_opt_in: nextVal });
+        }
+
+        // 3. Update Pincode Coverage Map
+        if (action === 'update_coverage') {
+            const includedPins = Array.isArray(body.service_pincodes)
+                ? [...new Set(body.service_pincodes.map(p => String(p).trim()).filter(Boolean))]
+                : [];
+            const excludedPins = Array.isArray(body.excluded_pincodes)
+                ? [...new Set(body.excluded_pincodes.map(p => String(p).trim()).filter(Boolean))]
+                : [];
+
+            const nextOnboardingData = {
+                ...(partner.onboarding_data || {}),
+                included_pincodes: includedPins,
+                excluded_pincodes: excludedPins,
+                baseLat: body.base_latitude ?? partner.base_latitude,
+                baseLng: body.base_longitude ?? partner.base_longitude,
+                coverageRadiusKm: body.coverage_radius_km ?? partner.coverage_radius_km,
+            };
+
+            const { data: updated, error } = await supabase
+                .from('technicians')
+                .update({
+                    service_pincodes: includedPins,
+                    excluded_pincodes: excludedPins,
+                    base_latitude: body.base_latitude ?? partner.base_latitude,
+                    base_longitude: body.base_longitude ?? partner.base_longitude,
+                    coverage_radius_km: body.coverage_radius_km ?? partner.coverage_radius_km,
+                    onboarding_data: nextOnboardingData,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', partner.id)
+                .select('*')
+                .single();
+
+            if (error) throw error;
+            return NextResponse.json({ success: true, partner: sanitizePartner(updated) });
+        }
+
+        // 4. Accept Offered Job (deducts free lead or wallet lead fee according to tier)
+        if (action === 'accept_offer') {
+            if ((partner.onboarding_status || 'approved') !== 'approved' || partner.is_active === false) {
+                return NextResponse.json({ success: false, error: 'Complete onboarding approval before accepting jobs' }, { status: 403 });
+            }
+
+            const { jobId } = body;
+            if (!jobId) {
+                return NextResponse.json({ success: false, error: 'jobId required' }, { status: 400 });
+            }
+
+            const { data: settingsRow } = await supabase.from('website_settings').select('value').eq('key', PARTNER_SETTINGS_KEY).maybeSingle();
+            const settings = mergePartnerSettings(settingsRow?.value || {});
+            const tierCfg = settings.tiers[partner.partner_tier || 'freelance'] || settings.tiers.freelance;
+            const leadFee = Number(tierCfg.leadFee || 0);
+            const minWallet = Number(tierCfg.minWalletBalance || 0);
+
+            let newFreeLeads = Number(partner.free_leads_remaining ?? 0);
+            let newWallet = Number(partner.wallet_balance || 0);
+            let txType = null;
+            let txAmount = 0;
+
+            if (leadFee > 0) {
+                if (newFreeLeads > 0) {
+                    newFreeLeads -= 1;
+                    txType = 'free_lead_grant';
+                    txAmount = 0;
+                } else {
+                    if (newWallet < minWallet || newWallet < leadFee) {
+                        return NextResponse.json({
+                            success: false,
+                            insufficientWallet: true,
+                            error: `Minimum wallet balance ₹${Math.max(minWallet, leadFee)} required to claim leads.`,
+                        }, { status: 402 });
+                    }
+                    newWallet -= leadFee;
+                    txType = 'lead_fee_debit';
+                    txAmount = -leadFee;
+                }
+            }
+
+            // Atomically assign job if still unclaimed
+            const { data: claimedJob, error: claimErr } = await supabase
+                .from('jobs')
+                .update({
+                    technician_id: partner.id,
+                    technician_name: partner.name,
+                    status: 'scheduled',
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', jobId)
+                .is('technician_id', null)
+                .select('*')
+                .maybeSingle();
+
+            if (claimErr) throw claimErr;
+            if (!claimedJob) {
+                return NextResponse.json({ success: false, error: 'This job was already claimed by another partner' }, { status: 409 });
+            }
+
+            await supabase
+                .from('technicians')
+                .update({
+                    free_leads_remaining: newFreeLeads,
+                    wallet_balance: newWallet,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', partner.id);
+
+            if (txType) {
+                await supabase.from('partner_wallet_transactions').insert({
+                    technician_id: partner.id,
+                    tx_type: txType,
+                    amount: txAmount,
+                    balance_after: newWallet,
+                    job_id: claimedJob.id,
+                    description: txType === 'free_lead_grant'
+                        ? `Free lead #${claimedJob.job_number} claimed (${newFreeLeads} free leads remaining)`
+                        : `Lead fee debited for job #${claimedJob.job_number}`,
+                }).catch(() => {});
+            }
+
+            await supabase.from('job_interactions').insert({
+                job_id: claimedJob.id,
+                type: 'technician-assigned',
+                message: `Accepted by partner ${partner.name} (${tierCfg.label})`,
+                user_name: partner.name,
+            }).catch(() => {});
+
+            return NextResponse.json({
+                success: true,
+                job: claimedJob,
+                free_leads_remaining: newFreeLeads,
+                wallet_balance: newWallet,
+            });
+        }
+
+        // 5. Reject Offered Job (clean metric logging — zero penalty for L1 reject)
+        if (action === 'reject_offer') {
+            const { jobId, reason } = body;
+            await logInteractionServer({
+                type: 'partner-offer-rejected',
+                category: 'job',
+                jobId: jobId || null,
+                performedByName: partner.name,
+                description: `Partner declined job offer${reason ? `: ${reason}` : ''}`,
+                metadata: { technician_id: partner.id, reason: reason || null },
+                source: 'Partner App',
+            }).catch(() => {});
+            return NextResponse.json({ success: true });
+        }
+
+        // 6. Trigger Emergency SOS alert
+        if (action === 'trigger_emergency') {
+            const note = String(body.note || 'Partner pressed Emergency SOS button').trim();
+            await Promise.all([
+                supabase.from('app_notifications').insert({
+                    recipient_type: 'admin',
+                    recipient_id: 'admin',
+                    title: `EMERGENCY ALERT: ${partner.name}`,
+                    message: `${note} (Phone: ${partner.phone || 'N/A'})`,
+                    link: '/admin?tab=reports',
+                    is_read: false,
+                }),
+                logInteractionServer({
+                    type: 'partner-emergency-sos',
+                    category: 'job',
+                    performedByName: partner.name,
+                    description: note,
+                    metadata: { technician_id: partner.id, lat: body.lat || null, lng: body.lng || null },
+                    source: 'Partner App',
+                }),
+            ]).catch(() => {});
+            return NextResponse.json({ success: true, message: 'Emergency alert sent to Sorted Admin Desk' });
+        }
+
+        // 7. Submit Wallet Top-up Request / Reference
+        if (action === 'wallet_topup_request') {
+            const amount = Number(body.amount || 0);
+            const reference = String(body.reference || '').trim();
+            if (amount <= 0) {
+                return NextResponse.json({ success: false, error: 'Enter a valid recharge amount' }, { status: 400 });
+            }
+
+            await supabase.from('app_notifications').insert({
+                recipient_type: 'admin',
+                recipient_id: 'admin',
+                title: `Wallet Recharge Request: ₹${amount}`,
+                message: `${partner.name} requested ₹${amount} wallet top-up${reference ? ` (Ref: ${reference})` : ''}.`,
+                link: '/admin?tab=reports',
+                is_read: false,
+            }).catch(() => {});
+
+            return NextResponse.json({ success: true, message: 'Recharge request submitted for verification' });
+        }
+
+        // 8. Mark notifications read
+        if (action === 'mark_notifications_read') {
+            await supabase
+                .from('app_notifications')
+                .update({ is_read: true })
+                .eq('recipient_type', 'technician')
+                .eq('recipient_id', String(partner.id));
+            return NextResponse.json({ success: true });
+        }
+
+        return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
+    } catch (error) {
+        console.error('[POST /api/partner/dashboard]', error);
+        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react';
-import { FileText, Globe, DollarSign, Settings, Calendar, CalendarClock, Printer, List, TrendingUp, Clock, Shield, Award, MessageSquare, QrCode, Package, History, ChevronRight, Building2, Moon, Sun, Search, Users, Database, Bell, Home, Smartphone, BookOpen, Mail, Download, Store, CreditCard, CheckCircle2 } from 'lucide-react';
+import { FileText, Globe, DollarSign, Settings, Calendar, CalendarClock, Printer, List, TrendingUp, Clock, Shield, Award, MessageSquare, QrCode, Package, History, ChevronRight, Building2, Moon, Sun, Search, Users, Database, Bell, Home, Smartphone, BookOpen, Mail, Download, Store, CreditCard, CheckCircle2, UserCheck } from 'lucide-react';
 import DaybookView from './reports/DaybookView';
 import StorePOSReport from './reports/StorePOSReport';
 import DayPlannerTab from './reports/DayPlannerTab';
@@ -22,6 +22,7 @@ import CompanyDetailsModal from './CompanyDetailsModal';
 import TechnicianManagement from './reports/TechnicianManagement';
 import AdminPropertiesTab from './reports/AdminPropertiesTab';
 import CustomerAppSettings from './reports/CustomerAppSettings';
+import PartnerAppSettings from './reports/PartnerAppSettings';
 import AutocompleteSearch from '@/components/admin/AutocompleteSearch';
 import AdminSupportPanel from '@/components/admin/support/AdminSupportPanel';
 import SupportInbox from './reports/SupportInbox';
@@ -91,6 +92,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
         { id: 'pos-sales', label: 'Store POS Sales Summary', icon: Store, component: StorePOSReport, color: '#f59e0b', description: 'Frequently sold POS items & quantities, bills, payment modes (UPI vs Cash), and revenue summary' },
         { id: 'inventory-reports', label: 'Inventory Reports', icon: Package, component: InventoryReports, color: '#10b981', description: 'Analyse stock, valuation and product performance by category and brand' },
         { id: 'customer-app', label: 'Customer App', icon: Smartphone, component: CustomerAppSettings, color: '#ec4899', description: 'Manage customer app homepage banners' },
+        { id: 'partner-app', label: 'Partner App', icon: UserCheck, component: PartnerAppSettings, color: '#f59e0b', description: 'Manage partner onboarding settings, KYC review queue, pincode map & L1/L2/L3 tiers' },
         { id: 'notifications', label: 'Notification Center', icon: Bell, component: NotificationCenter, color: '#f59e0b', description: 'Manage push, WhatsApp notifications, templates and triggers' },
         { id: 'qrcodes', label: 'QR Codes', icon: QrCode, component: QRCodeManager, color: '#eab308', description: 'Generate and manage QR codes' },
         { id: 'sql', label: 'SQL Runner', icon: Database, component: SQLRunnerPage, color: '#ef4444', description: 'Run raw SQL queries (Admin Only)' },
@@ -109,6 +111,9 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
         { id: 'pos-sales', label: 'Store POS Sales Summary', icon: Store, color: '#f59e0b', description: 'Over-the-counter sales, bills, and UPI vs cash split', type: 'section' },
         { id: 'day-planner', label: 'Payment Reminders (Planner)', icon: DollarSign, color: '#10b981', description: 'Schedule and manage payment due dates', type: 'section' },
         { id: 'day-planner', label: 'Visit Reminders (Planner)', icon: CalendarClock, color: '#8b5cf6', description: 'Schedule client, site, and technician visits', type: 'section' },
+        { id: 'partner-app', subTab: 'onboarding', label: 'Partner Onboarding Settings', icon: UserCheck, color: '#f59e0b', description: 'Configure self-onboarding wizard, KYC requirements, agreement & quiz', type: 'section' },
+        { id: 'partner-app', subTab: 'applications', label: 'Partner Applications Queue', icon: UserCheck, color: '#3b82f6', description: 'Review & approve pending partner onboardings and KYC documents', type: 'section' },
+        { id: 'partner-app', subTab: 'tiers', label: 'Partner Tiers & Economics (L1/L2/L3)', icon: Award, color: '#10b981', description: 'Configure Freelance, Hybrid and Salaried rules, commissions & wallet', type: 'section' },
         ...categoryGroups.map(g => ({
             id: g.id,
             label: g.label,
