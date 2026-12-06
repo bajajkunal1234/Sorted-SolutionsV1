@@ -331,6 +331,8 @@ export async function POST(request) {
             (body.under_name || '').toLowerCase().includes('technician') ||
             (body.under_name || '').toLowerCase().includes('creditor');
 
+        const imageUrl = body.image_url || body.accountImage || null;
+
         if (isCustomer) {
             const formattedAddress = body.mailing_address 
                 ? (typeof body.mailing_address === 'string' ? { text: body.mailing_address } : body.mailing_address) 
@@ -343,6 +345,7 @@ export async function POST(request) {
                 gstin: body.gstin || '',
                 address: formattedAddress,
                 properties: body.properties || [],
+                ...(imageUrl ? { image_url: imageUrl } : {}),
                 ledger_id: data.id
             }, { onConflict: 'ledger_id' });
 
@@ -397,28 +400,38 @@ export async function POST(request) {
             for (const p of body.properties) {
                 const address = p.address?.trim() || '';
                 if (!address) continue;
-                
-                const { data: newProp } = await supabase
+
+                const lat = p.latitude ?? p.lat ?? null;
+                const lng = p.longitude ?? p.lng ?? null;
+
+                const { data: newProp, error: propInsertErr } = await supabase
                     .from('properties')
                     .insert({
                         address: address,
-                        flat_number: p.flat_number || '',
-                        building_name: p.building_name || '',
+                        flat_number: p.flat_number?.trim() || null,
+                        building_name: p.building_name?.trim() || null,
                         locality: p.locality || '',
                         city: p.city || 'Mumbai',
                         pincode: p.pincode || '',
                         property_type: p.property_type || 'residential',
+                        latitude: lat !== '' && lat !== undefined ? lat : null,
+                        longitude: lng !== '' && lng !== undefined ? lng : null,
                         created_by: 'Admin'
                     })
                     .select()
                     .single();
-                    
+
+                if (propInsertErr) {
+                    console.error('[accounts POST] Property insert failed:', propInsertErr.message);
+                }
+
                 if (newProp) {
                     await supabase
                         .from('customer_properties')
                         .insert({
                             property_id: newProp.id,
                             account_id: data.id,
+                            linked_at: new Date().toISOString(),
                             is_active: true
                         });
                 }
@@ -445,7 +458,9 @@ export async function POST(request) {
             source: 'Admin App'
         });
 
-        return NextResponse.json({ success: true, data }, {
+        const responsePayload = imageUrl ? { ...data, accountImage: imageUrl } : data;
+
+        return NextResponse.json({ success: true, data: responsePayload }, {
             headers: {
                 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
                 'Pragma': 'no-cache',
@@ -568,6 +583,8 @@ export async function PUT(request) {
             const formattedAddress = rawAddress 
                 ? (typeof rawAddress === 'string' ? { text: rawAddress } : rawAddress) 
                 : {};
+            const hasImageUpdate = updates.image_url !== undefined || updates.accountImage !== undefined;
+            const resolvedImage = updates.image_url !== undefined ? updates.image_url : updates.accountImage;
             const { error: customerError } = await supabase.from('customers').upsert({
                 name: updates.name || data.name,
                 phone: updates.mobile || data.mobile,
@@ -576,6 +593,7 @@ export async function PUT(request) {
                 gstin: updates.gstin || data.gstin,
                 address: formattedAddress,
                 properties: updates.properties || data.properties,
+                ...(hasImageUpdate ? { image_url: resolvedImage || null } : {}),
                 ledger_id: id
             }, { onConflict: 'ledger_id' });
 

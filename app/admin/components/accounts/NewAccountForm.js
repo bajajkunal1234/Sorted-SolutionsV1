@@ -1,16 +1,13 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react';
-import { X, Save, Upload, Trash2, Plus, AlertCircle, Calendar, UserPlus, Loader2 } from 'lucide-react';
-import { coaFieldMappings, sampleLedgers } from '@/lib/data/accountingData';
-import { acquisitionSources } from '@/lib/data/interactionTypes';
+import { X, Upload, Trash2, Plus, AlertCircle, UserPlus, Loader2 } from 'lucide-react';
+import { coaFieldMappings } from '@/lib/data/accountingData';
 import GroupCreationModal from './GroupCreationModal';
 import { accountGroupsAPI } from '@/lib/adminAPI';
 import ConfirmDialog from '@/app/admin/components/common/ConfirmDialog';
 import SystemNumberField, { useVoucherPreview } from '@/app/admin/components/common/SystemNumberField';
 import {
-    generateSKU,
-    generateShortKU,
     checkDuplicateName,
     getRequiredFields,
     validateAccountData,
@@ -22,6 +19,20 @@ import dynamic from 'next/dynamic';
 import LocalityCombobox from '@/components/common/LocalityCombobox';
 import { getLocalityForPincode } from '@/lib/data/mumbaiLocalities';
 
+const getTodayLocalDate = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+const getDefaultFYStartDate = () => {
+    const now = new Date();
+    const fyYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${fyYear}-04-01`;
+};
+
 const ClientPinDropMap = dynamic(() => import('@/components/common/PinDropMap'), {
     ssr: false,
     loading: () => <div style={{ height: '200px', borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px dashed rgba(99,102,241,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tertiary)', fontSize: 13 }}>🗺️ Loading map...</div>
@@ -29,8 +40,9 @@ const ClientPinDropMap = dynamic(() => import('@/components/common/PinDropMap'),
 
 function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propGroups = [], onGroupCreated, initialData = null, ledgers = [], saving = false }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [imageUploading, setImageUploading] = useState(false);
     const submittingRef = useRef(false);
-    const isBusy = Boolean(saving || isSubmitting);
+    const isBusy = Boolean(saving || isSubmitting || imageUploading);
 
     // Common fields
     const [formData, setFormData] = useState({
@@ -40,10 +52,10 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         under: initialData?.under || preselectedType || '',
         openingBalance: initialData?.opening_balance || 0,
         balanceType: initialData?.balance_type || 'dr',
-        asOnDate: initialData?.as_on_date || '2026-04-01',
+        asOnDate: initialData?.as_on_date || getDefaultFYStartDate(),
 
         // Dynamic fields will be added based on 'under' selection
-        accountImage: initialData?.image_url || null,
+        accountImage: initialData?.accountImage || initialData?.image_url || null,
         contactPerson: initialData?.contact_person || '',
         mobile: formatMobileNumber(initialData?.mobile || ''),
         alternateMobile: formatMobileNumber(initialData?.alternate_mobile || ''),
@@ -101,7 +113,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         tipAmount: initialData?.tip_amount || '',
         campaignCategory: initialData?.campaign_category || '',
         leadChannel: '',
-        leadArrivalDate: new Date().toISOString().split('T')[0],
+        leadArrivalDate: getTodayLocalDate(),
 
         // Status
         status: initialData?.status || 'active'
@@ -109,7 +121,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
 
     const [errors, setErrors] = useState({});
     const [duplicateWarning, setDuplicateWarning] = useState(null);
-    const [imagePreview, setImagePreview] = useState(initialData?.image_url || null);
+    const [imagePreview, setImagePreview] = useState(initialData?.accountImage || initialData?.image_url || null);
     const [showGroupForm, setShowGroupForm] = useState(false);
     const [checkingLead, setCheckingLead] = useState(false);
     const [leadExists, setLeadExists] = useState(false);
@@ -177,14 +189,15 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                 
             return () => { active = false; };
         } else {
+            const todayLocal = getTodayLocalDate();
             setLeadExists(false);
             setExistingLeadInfo(null);
             setCheckingLead(false);
-            if (formData.leadChannel || formData.leadArrivalDate !== new Date().toISOString().split('T')[0]) {
+            if (formData.leadChannel || formData.leadArrivalDate !== todayLocal) {
                 setFormData(prev => ({ 
                     ...prev, 
                     leadChannel: '',
-                    leadArrivalDate: new Date().toISOString().split('T')[0]
+                    leadArrivalDate: todayLocal
                 }));
             }
         }
@@ -205,23 +218,10 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                     if (data && data.length > 0) {
                         setLocalLedgers(data);
                     }
-                }).catch(err => console.error('Failed to pre-fetch accounts for SKU generation:', err));
+                }).catch(err => console.error('Failed to pre-fetch accounts for validation:', err));
             });
         }
     }, [ledgers]);
-
-    // Auto-generate SKU/KU dynamically
-    useEffect(() => {
-        if (!initialData) {
-            const liveLedgers = localLedgers.length > 0 ? localLedgers : (typeof sampleLedgers !== 'undefined' ? sampleLedgers : []);
-            if (liveLedgers.length === 0) {
-                setFormData(prev => prev.sku !== '' ? { ...prev, sku: '' } : prev);
-            } else {
-                const newKU = generateShortKU(formData.under, liveLedgers, groups);
-                setFormData(prev => prev.sku !== newKU ? { ...prev, sku: newKU } : prev);
-            }
-        }
-    }, [formData.under, groups, localLedgers, initialData]);
 
     const selectedGroupName = (groups.find(g => g.id === formData.under)?.name || formData.under || '').toLowerCase();
     const accountVoucherType = (selectedGroupName.includes('customer') || selectedGroupName.includes('debtor'))
@@ -229,7 +229,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         : (selectedGroupName.includes('supplier') || selectedGroupName.includes('vendor') || selectedGroupName.includes('creditor'))
             ? 'account_supplier'
             : 'account_general';
-    const previewAccountSKU = useVoucherPreview(initialData ? null : accountVoucherType, initialData?.sku, formData.sku);
+    const previewAccountSKU = useVoucherPreview(initialData?.id ? null : accountVoucherType, initialData?.sku, '');
 
     // Update 'under' if preselectedType or groups change
     useEffect(() => {
@@ -238,18 +238,11 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         }
     }, [preselectedType, groups]);
 
-    // Default As on Date to start of FY 2026-27 for all new accounts
-    useEffect(() => {
-        if (!initialData) {
-            setFormData(prev => ({ ...prev, asOnDate: '2026-04-01' }));
-        }
-    }, [initialData]);
-
-    // Check for duplicate names against live ledgers (only if name changed and not editing)
+    // Check for duplicate names against live ledgers (only if name changed and not editing self)
     useEffect(() => {
         if (formData.name.trim() && formData.name !== initialData?.name) {
-            const liveLedgers = localLedgers.length > 0 ? localLedgers : (typeof sampleLedgers !== 'undefined' ? sampleLedgers : []);
-            const duplicate = checkDuplicateName(formData.name, liveLedgers);
+            const otherAccounts = localLedgers.filter(acc => acc.id !== initialData?.id);
+            const duplicate = checkDuplicateName(formData.name, otherAccounts);
             setDuplicateWarning(duplicate);
         } else {
             setDuplicateWarning(null);
@@ -262,7 +255,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
             formData.mobile.trim() !== '' ||
             formData.email.trim() !== '' ||
             formData.contactPerson.trim() !== '' ||
-            properties.some(p => p.name.trim() !== '' || p.address.trim() !== '');
+            properties.some(p => (p.name || '').trim() !== '' || (p.address || '').trim() !== '');
         setIsFormDirty(hasData);
     }, [formData, properties]);
 
@@ -270,27 +263,53 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
     const requiredFields = getRequiredFields(formData.under, groups);
     const showField = (fieldName) => requiredFields.includes(fieldName);
 
-    // Handle image upload
-    const handleImageUpload = (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            if (file.size > 2 * 1024 * 1024) {
-                setErrors(prev => ({ ...prev, accountImage: 'Image size should be less than 2MB' }));
-                return;
+    // Handle image upload (persists via /api/upload to Supabase Storage)
+    const handleImageUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            setErrors(prev => ({ ...prev, accountImage: 'Please select a valid image file (JPG, PNG, or GIF)' }));
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            setErrors(prev => ({ ...prev, accountImage: 'Image size should be less than 2MB' }));
+            return;
+        }
+
+        setErrors(prev => { const { accountImage, ...rest } = prev; return rest; });
+        const localUrl = URL.createObjectURL(file);
+        setImagePreview(localUrl);
+        setImageUploading(true);
+
+        try {
+            const uploadForm = new FormData();
+            uploadForm.append('file', file);
+            uploadForm.append('bucket', 'media');
+            uploadForm.append('folder', 'accounts');
+
+            const res = await fetch('/api/upload', { method: 'POST', body: uploadForm });
+            const json = await res.json();
+            if (!res.ok || !json.success || !json.url) {
+                throw new Error(json.error || 'Image upload failed');
             }
 
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setImagePreview(reader.result);
-                setFormData(prev => ({ ...prev, accountImage: reader.result }));
-            };
-            reader.readAsDataURL(file);
+            setImagePreview(json.url);
+            setFormData(prev => ({ ...prev, accountImage: json.url }));
+        } catch (err) {
+            console.error('Failed to upload account image:', err);
+            setImagePreview(formData.accountImage || null);
+            setErrors(prev => ({ ...prev, accountImage: `Image upload failed: ${err.message}` }));
+        } finally {
+            URL.revokeObjectURL(localUrl);
+            setImageUploading(false);
         }
     };
 
     const handleImageDelete = () => {
         setImagePreview(null);
         setFormData(prev => ({ ...prev, accountImage: null }));
+        setErrors(prev => { const { accountImage, ...rest } = prev; return rest; });
     };
 
     // Handle close with confirmation
@@ -302,19 +321,65 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         }
     };
 
-    // Property management functions
+    // Property management functions (immutable state updates)
     const addProperty = () => {
-        setProperties([...properties, { id: Date.now(), name: '', flat_number: '', building_name: '', address: '', locality: '', pincode: '', contactPerson: '', contactPhone: '' }]);
+        setProperties(prev => [...prev, {
+            id: Date.now(),
+            name: '',
+            flat_number: '',
+            building_name: '',
+            address: '',
+            locality: '',
+            pincode: '',
+            city: 'Mumbai',
+            property_type: 'residential',
+            contactPerson: '',
+            contactPhone: ''
+        }]);
     };
 
     const deleteProperty = (index) => {
-        setProperties(properties.filter((_, i) => i !== index));
+        setProperties(prev => prev.filter((_, i) => i !== index));
+        setErrors(prev => {
+            if (!prev.properties) return prev;
+            const { properties: _, ...rest } = prev;
+            return rest;
+        });
+    };
+
+    const updatePropertyFields = (index, patch) => {
+        setProperties(prev => prev.map((prop, i) => (i === index ? { ...prop, ...patch } : prop)));
+        setErrors(prev => {
+            if (!prev.properties) return prev;
+            const { properties: _, ...rest } = prev;
+            return rest;
+        });
     };
 
     const updateProperty = (index, field, value) => {
-        const updated = [...properties];
-        updated[index][field] = value;
-        setProperties(updated);
+        updatePropertyFields(index, { [field]: value });
+    };
+
+    // Email validation
+    const handleEmailChange = (value) => {
+        setFormData(prev => ({ ...prev, email: value }));
+        if (errors.email) {
+            setErrors(prev => { const { email, ...rest } = prev; return rest; });
+        }
+    };
+
+    const handleEmailBlur = () => {
+        const val = formData.email.trim();
+        if (!val) {
+            setErrors(prev => { const { email, ...rest } = prev; return rest; });
+            return;
+        }
+        const validation = validateEmail(val);
+        if (!validation.isValid) {
+            setErrors(prev => ({ ...prev, email: validation.error }));
+        } else {
+            setErrors(prev => { const { email, ...rest } = prev; return rest; });
+        }
     };
 
     // ── Mobile: format as +91-XXXXX XXXXX on blur ──────────────────────────
@@ -388,11 +453,11 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
             return;
         }
 
-        // Duplicate check against existing accounts
+        // Duplicate check against existing non-archived accounts
         const formatted = formatMobileNumber(raw);
-        const allAccounts = localLedgers.length > 0 ? localLedgers : (typeof sampleLedgers !== 'undefined' ? sampleLedgers : []);
-        const duplicate = allAccounts.find(acc =>
+        const duplicate = localLedgers.find(acc =>
             acc.id !== initialData?.id &&
+            acc.status !== 'archived' &&
             acc.mobile &&
             normalizeMobile(acc.mobile) === digits
         );
@@ -411,66 +476,48 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
     // GSTIN validation
     const handleGSTINChange = (value) => {
         const val = value.toUpperCase();
-        setFormData({ ...formData, gstin: val });
+        setFormData(prev => ({ ...prev, gstin: val }));
         if (val.trim()) {
             const validation = validateGSTIN(val);
             if (!validation.isValid) {
                 setErrors(prev => ({ ...prev, gstin: validation.error }));
             } else {
-                setErrors(prev => {
-                    const { gstin, ...rest } = prev;
-                    return rest;
-                });
+                setErrors(prev => { const { gstin, ...rest } = prev; return rest; });
             }
         } else {
-            setErrors(prev => {
-                const { gstin, ...rest } = prev;
-                return rest;
-            });
+            setErrors(prev => { const { gstin, ...rest } = prev; return rest; });
         }
     };
 
     // PAN validation
     const handlePANChange = (value) => {
         const val = value.toUpperCase();
-        setFormData({ ...formData, pan: val });
+        setFormData(prev => ({ ...prev, pan: val }));
         if (val.trim()) {
             const validation = validatePAN(val);
             if (!validation.isValid) {
                 setErrors(prev => ({ ...prev, pan: validation.error }));
             } else {
-                setErrors(prev => {
-                    const { pan, ...rest } = prev;
-                    return rest;
-                });
+                setErrors(prev => { const { pan, ...rest } = prev; return rest; });
             }
         } else {
-            setErrors(prev => {
-                const { pan, ...rest } = prev;
-                return rest;
-            });
+            setErrors(prev => { const { pan, ...rest } = prev; return rest; });
         }
     };
 
     // IFSC validation
     const handleIFSCChange = (value) => {
         const val = value.toUpperCase();
-        setFormData({ ...formData, ifscCode: val });
+        setFormData(prev => ({ ...prev, ifscCode: val }));
         if (val.trim()) {
             const validation = validateIFSC(val);
             if (!validation.isValid) {
                 setErrors(prev => ({ ...prev, ifscCode: validation.error }));
             } else {
-                setErrors(prev => {
-                    const { ifscCode, ...rest } = prev;
-                    return rest;
-                });
+                setErrors(prev => { const { ifscCode, ...rest } = prev; return rest; });
             }
         } else {
-            setErrors(prev => {
-                const { ifscCode, ...rest } = prev;
-                return rest;
-            });
+            setErrors(prev => { const { ifscCode, ...rest } = prev; return rest; });
         }
     };
 
@@ -501,8 +548,11 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
             }
         }
 
+        const isSupplierGroup = formData.under?.includes('creditor') || formData.under?.includes('supplier');
         if (showField('customerDescription') && !formData.customerDescription?.trim()) {
-            validationErrors.customerDescription = 'Customer Description is required';
+            validationErrors.customerDescription = isSupplierGroup
+                ? 'Supplier Address / Notes is required'
+                : 'Customer Description is required';
         }
 
         if (showField('acquisitionSource') && !formData.acquisitionSource) {
@@ -510,32 +560,50 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         }
 
         // ── Duplicate checks (direct, synchronous — don't rely on async state) ──
-        const allAccounts = localLedgers.length > 0
-            ? localLedgers
-            : (typeof sampleLedgers !== 'undefined' ? sampleLedgers : []);
-
-        // 1. Duplicate by name (case-insensitive, excluding self when editing)
+        // 1. Duplicate by name (case-insensitive across all accounts, excluding self when editing)
         const nameTrimmed = formData.name.trim().toLowerCase();
-        const nameDupe = allAccounts.find(acc =>
-            acc.id !== initialData?.id &&
-            acc.name?.trim().toLowerCase() === nameTrimmed
-        );
+        const nameDupe = nameTrimmed
+            ? localLedgers.find(acc => acc.id !== initialData?.id && acc.name?.trim().toLowerCase() === nameTrimmed)
+            : null;
         if (nameDupe) {
             validationErrors.name = `Account name already exists: "${nameDupe.name}" (${nameDupe.sku || nameDupe.id})`;
         }
 
-        // 2. Duplicate by mobile (normalised digits, excluding self when editing)
+        // 2. Duplicate by mobile (non-archived accounts only, excluding self when editing)
         if (formData.mobile.trim() && !validationErrors.mobile) {
             const newDigits = normalizeMobile(formData.mobile);
             if (newDigits.length === 10) {
-                const mobileDupe = allAccounts.find(acc =>
+                const mobileDupe = localLedgers.find(acc =>
                     acc.id !== initialData?.id &&
+                    acc.status !== 'archived' &&
                     acc.mobile &&
                     normalizeMobile(acc.mobile) === newDigits
                 );
                 if (mobileDupe) {
                     validationErrors.mobile = `Mobile already used by: "${mobileDupe.name}" (${mobileDupe.sku || mobileDupe.id})`;
                 }
+            }
+        }
+
+        // 3. Validate customer/supplier properties if any part is filled
+        let preparedProperties;
+        if (showField('properties')) {
+            const invalidProp = properties.find(p => {
+                const isNotEmpty = (p.name || '').trim() || (p.address || '').trim() || (p.flat_number || '').trim() || (p.building_name || '').trim() || (p.locality || '').trim() || (p.pincode || '').trim();
+                if (!isNotEmpty) return false;
+                const pin = (p.pincode || '').trim();
+                return !(p.address || '').trim() || !(p.locality || '').trim() || !pin || !/^\d{6}$/.test(pin);
+            });
+
+            if (invalidProp) {
+                validationErrors.properties = 'For each property added, please fill Street Address/Area, Locality, and a valid 6-digit Pincode.';
+            } else {
+                preparedProperties = properties
+                    .filter(p => (p.name || '').trim() || (p.address || '').trim() || (p.flat_number || '').trim() || (p.building_name || '').trim())
+                    .map(p => ({
+                        ...p,
+                        locality: (p.locality === '__other__' ? '' : (p.locality || '').trim()) || getLocalityForPincode(p.pincode) || '',
+                    }));
             }
         }
         // ─────────────────────────────────────────────────────────────────────────
@@ -548,8 +616,8 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         // Map camelCase to snake_case for Supabase
         const account = {
             id: initialData?.id, // Include ID if editing
-            name: formData.name,
-            sku: initialData ? formData.sku : '',
+            name: formData.name.trim(),
+            sku: initialData?.id ? formData.sku : '',
             alias: formData.alias,
             under: formData.under,
             type: (() => {
@@ -557,10 +625,10 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                 while (currentGroupId) {
                     const group = groups.find(g => g.id === currentGroupId);
                     if (!group) break;
-                    
+
                     const groupIdLower = (group.id || '').toLowerCase();
                     const groupNameLower = (group.name || '').toLowerCase();
-                    
+
                     if (groupIdLower.includes('customer') || groupIdLower.includes('debtor') || groupNameLower.includes('customer') || groupNameLower.includes('debtor')) {
                         return 'customer';
                     }
@@ -576,19 +644,21 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                     if (groupIdLower.includes('cash') || groupNameLower.includes('cash')) {
                         return 'cash';
                     }
-                    
+
                     currentGroupId = group.parent;
                 }
-                
+
                 return groups.find(g => g.id === formData.under)?.nature || coaFieldMappings[formData.under]?.defaultNature || 'asset';
             })(),
             opening_balance: parseFloat(formData.openingBalance) || 0,
             balance_type: formData.balanceType,
             as_on_date: formData.asOnDate,
+            image_url: formData.accountImage || null,
+            accountImage: formData.accountImage || null,
             contact_person: formData.contactPerson,
             mobile: normalizeMobile(formData.mobile),
             alternate_mobile: normalizeMobile(formData.alternateMobile),
-            email: formData.email,
+            email: formData.email.trim(),
             mailing_name: formData.mailingName,
             mailing_address: formData.customerDescription,
             gstin: formData.gstin,
@@ -596,56 +666,39 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
             state_name: formData.stateName,
             country: formData.country,
             credit_limit: parseFloat(formData.creditLimit) || 0,
-            credit_period: parseInt(formData.creditPeriod) || 0,
+            credit_period: parseInt(formData.creditPeriod, 10) || 0,
             bank_name: formData.bankName,
             account_number: formData.accountNumber,
             ifsc_code: formData.ifscCode,
+            micr_code: formData.micrCode,
             branch: formData.branch,
+            account_type: formData.accountType,
+            enable_cheque_printing: Boolean(formData.enableChequePrinting),
             tax_rate: parseFloat(formData.taxRate) || 0,
-            tax_type: formData.gstGroupType || formData.taxType || '',
-            gst_ledger_nature: formData.gstLedgerNature || '',
-            gst_applicable: formData.gstApplicable,
+            rounding_method: formData.roundingMethod,
+            currency: formData.currency || 'INR',
+            gst_applicable: Boolean(formData.gstApplicable),
             acquisition_source: formData.acquisitionSource,
             referred_by: formData.referredBy,
             tip_amount: parseFloat(formData.tipAmount || '0'),
             campaign_category: formData.campaignCategory || '',
             leadChannel: formData.leadChannel,
             leadArrivalDate: formData.leadArrivalDate,
-            status: initialData?.status || 'active',
+            status: formData.status || initialData?.status || 'active',
             // Fixed Asset Fields
             asset_category: formData.assetCategory,
             purchase_date: formData.purchaseDate || null,
             purchase_value: parseFloat(formData.purchaseValue) || 0,
             depreciation_method: formData.depreciationMethod,
             depreciation_rate: parseFloat(formData.depreciationRate) || 0,
-            useful_life: parseFloat(formData.useful_life) || 0,
+            useful_life: parseFloat(formData.usefulLife) || 0,
             // Do not inject a client timestamp on creation; let server / Postgres default it
             ...(initialData?.created_at ? { created_at: initialData.created_at } : {}),
             ...(initialData?.updated_at ? { updated_at: new Date().toISOString() } : {})
         };
 
-        // Add properties if applicable
         if (showField('properties')) {
-            // Validate property fields if any part of a property is filled (flat_number and building_name are optional)
-            const invalidProp = properties.find(p => {
-                const isNotEmpty = p.name.trim() || p.address.trim() || p.flat_number?.trim() || p.building_name?.trim() || p.locality?.trim() || p.pincode?.trim();
-                if (isNotEmpty) {
-                    return !p.address?.trim() || !p.locality?.trim() || !p.pincode?.trim();
-                }
-                return false;
-            });
-
-            if (invalidProp) {
-                setErrors(prev => ({ ...prev, properties: 'Please fill all mandatory property fields (Street Address/Area, Locality, Pincode) for the added properties.' }));
-                return;
-            }
-
-            account.properties = properties
-                .filter(p => p.name.trim() !== '' || p.address.trim() !== '' || p.flat_number?.trim() || p.building_name?.trim())
-                .map(p => ({
-                    ...p,
-                    locality: (p.locality === '__other__' ? '' : (p.locality || '').trim()) || getLocalityForPincode(p.pincode) || '',
-                }));
+            account.properties = preparedProperties || [];
         }
 
         try {
@@ -727,24 +780,6 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         return null;
     };
 
-    // Add local state for date text so typing/backspace doesn't fight YYYY-MM-DD constraint
-    const [dateInputStr, setDateInputStr] = useState(() => {
-        if (!formData.asOnDate) return '';
-        const parts = formData.asOnDate.split('-');
-        if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-        return '';
-    });
-    
-    // Sync local date text back when asOnDate changes externally (e.g. edit mode initialization)
-    useEffect(() => {
-        if (formData.asOnDate) {
-            const parts = formData.asOnDate.split('-');
-            if (parts.length === 3 && dateInputStr.length !== 10) {
-                setDateInputStr(`${parts[2]}/${parts[1]}/${parts[0]}`);
-            }
-        }
-    }, [formData.asOnDate]);
-
     const handleImportFromContacts = async () => {
         if (typeof window === 'undefined' || !('contacts' in navigator)) {
             alert('Contact Picker is not supported on this device/browser.');
@@ -792,7 +827,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                 >
                     {/* Header */}
                     <div className="modal-header">
-                        <h2 className="modal-title">Create New Account</h2>
+                        <h2 className="modal-title">{initialData?.id ? 'Edit Account' : 'Create New Account'}</h2>
                         <button className="btn-icon" onClick={handleClose} disabled={isBusy}>
                             <X size={20} />
                         </button>
@@ -848,10 +883,14 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                             type="text"
                                             className="form-input"
                                             value={formData.name}
-                                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setFormData(prev => ({ ...prev, name: val }));
+                                                if (errors.name) setErrors(prev => { const { name: _, ...rest } = prev; return rest; });
+                                            }}
                                             placeholder="Enter account name"
                                             required
-                                            style={{ borderColor: duplicateWarning ? '#ef4444' : undefined }}
+                                            style={{ borderColor: (duplicateWarning || errors.name) ? '#ef4444' : undefined }}
                                         />
                                         {duplicateWarning && (
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-xs)', marginTop: 'var(--spacing-xs)', color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>
@@ -860,7 +899,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                             </div>
                                         )}
                                         {errors.name && (
-                                            <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>{errors.name}</span>
+                                            <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)', display: 'block', marginTop: 'var(--spacing-xs)' }}>{errors.name}</span>
                                         )}
                                     </div>
                                 </div>
@@ -872,9 +911,13 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                         <select
                                             className="form-select"
                                             value={formData.under}
-                                            onChange={(e) => setFormData({ ...formData, under: e.target.value })}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setFormData(prev => ({ ...prev, under: val }));
+                                                if (errors.under) setErrors(prev => { const { under: _, ...rest } = prev; return rest; });
+                                            }}
                                             required
-                                            style={{ flex: 1 }}
+                                            style={{ flex: 1, borderColor: errors.under ? '#ef4444' : undefined }}
                                         >
                                             <option value="">Select Account Group</option>
                                             {groups.map(group => (
@@ -893,6 +936,9 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                             New Group
                                         </button>
                                     </div>
+                                    {errors.under && (
+                                        <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)', display: 'block', marginTop: 'var(--spacing-xs)' }}>{errors.under}</span>
+                                    )}
                                 </div>
 
                                 {/* Opening Balance */}
@@ -952,7 +998,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                         Additional Details
                                     </h3>
 
-                                    {/* Account Image (for Sundry Debtors/Creditors) */}
+                                    {/* Account Image (for Sundry Debtors/Creditors/Technicians) */}
                                     {showField('accountImage') && (
                                         <div className="form-group" style={{ marginBottom: 'var(--spacing-lg)' }}>
                                             <label className="form-label">Account Image</label>
@@ -963,16 +1009,22 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                         type="file"
                                                         accept="image/*"
                                                         onChange={handleImageUpload}
+                                                        disabled={imageUploading || isBusy}
                                                         style={{ display: 'none' }}
                                                         id="account-image-upload"
                                                     />
-                                                    <label htmlFor="account-image-upload" className="btn btn-secondary" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs)' }}>
-                                                        <Upload size={16} />
-                                                        Upload Image
+                                                    <label htmlFor="account-image-upload" className="btn btn-secondary" style={{ cursor: imageUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs)', opacity: imageUploading ? 0.7 : 1 }}>
+                                                        {imageUploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                                                        {imageUploading ? 'Uploading...' : 'Upload Image'}
                                                     </label>
                                                     <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', marginTop: 'var(--spacing-xs)' }}>
                                                         Max 2MB. JPG, PNG, or GIF
                                                     </p>
+                                                    {errors.accountImage && (
+                                                        <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)', display: 'block', marginTop: '4px' }}>
+                                                            {errors.accountImage}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>
@@ -1042,11 +1094,13 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                         type="email"
                                                         className="form-input"
                                                         value={formData.email}
-                                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                                        onChange={(e) => handleEmailChange(e.target.value)}
+                                                        onBlur={handleEmailBlur}
                                                         placeholder="email@example.com"
+                                                        style={{ borderColor: errors.email ? '#ef4444' : undefined }}
                                                     />
                                                     {errors.email && (
-                                                        <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>{errors.email}</span>
+                                                        <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)', display: 'block', marginTop: 'var(--spacing-xs)' }}>{errors.email}</span>
                                                     )}
                                                 </div>
                                             )}
@@ -1150,14 +1204,22 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                 </button>
                                             </div>
                                             {errors.properties && (
-                                                <div style={{ color: '#ef4444', fontSize: 'var(--font-size-sm)', marginBottom: 'var(--spacing-md)', padding: 'var(--spacing-sm)', backgroundColor: '#fef2f2', borderRadius: 'var(--radius-sm)', border: '1px solid #fecaca' }}>
+                                                <div style={{
+                                                    color: '#fca5a5',
+                                                    fontSize: 'var(--font-size-sm)',
+                                                    marginBottom: 'var(--spacing-md)',
+                                                    padding: 'var(--spacing-sm)',
+                                                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                                                    borderRadius: 'var(--radius-sm)',
+                                                    border: '1px solid rgba(239, 68, 68, 0.4)'
+                                                }}>
                                                     {errors.properties}
                                                 </div>
                                             )}
 
                                             {properties.map((property, index) => (
                                                 <div
-                                                    key={index}
+                                                    key={property.id || index}
                                                     style={{
                                                         padding: 'var(--spacing-md)',
                                                         backgroundColor: 'var(--bg-secondary)',
@@ -1207,7 +1269,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
 
                                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-sm)', marginBottom: 'var(--spacing-sm)' }}>
                                                         <div className="form-group" style={{ marginBottom: 0 }}>
-                                                            <label className="form-label">Flat / Wing *</label>
+                                                            <label className="form-label">Flat / Wing</label>
                                                             <input
                                                                 type="text"
                                                                 className="form-input"
@@ -1217,7 +1279,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                             />
                                                         </div>
                                                         <div className="form-group" style={{ marginBottom: 0 }}>
-                                                            <label className="form-label">Building Name *</label>
+                                                            <label className="form-label">Building Name</label>
                                                             <input
                                                                 type="text"
                                                                 className="form-input"
@@ -1250,16 +1312,17 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                             initialLat={property.lat}
                                                             initialLng={property.lng}
                                                             onChange={({ lat, lng }) => {
-                                                                updateProperty(index, 'lat', lat);
-                                                                updateProperty(index, 'lng', lng);
+                                                                updatePropertyFields(index, { lat, lng });
                                                             }}
                                                             onAddressSelected={(details) => {
-                                                                updateProperty(index, 'building_name', details.building_name || property.building_name || '');
-                                                                updateProperty(index, 'address', details.address || property.address || '');
-                                                                updateProperty(index, 'locality', details.locality || property.locality || '');
-                                                                updateProperty(index, 'pincode', details.pincode || property.pincode || '');
-                                                                updateProperty(index, 'lat', details.lat);
-                                                                updateProperty(index, 'lng', details.lng);
+                                                                updatePropertyFields(index, {
+                                                                    building_name: details.building_name || property.building_name || '',
+                                                                    address: details.address || property.address || '',
+                                                                    locality: details.locality || property.locality || '',
+                                                                    pincode: details.pincode || property.pincode || '',
+                                                                    lat: details.lat,
+                                                                    lng: details.lng,
+                                                                });
                                                             }}
                                                             height="200px"
                                                         />
@@ -1273,12 +1336,10 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                                 pincode={property.pincode}
                                                                 showPincode={false}
                                                                 onChange={(loc, pin) => {
-                                                                    const updated = [...properties];
-                                                                    updated[index].locality = loc;
-                                                                    if (pin) {
-                                                                        updated[index].pincode = pin;
-                                                                    }
-                                                                    setProperties(updated);
+                                                                    updatePropertyFields(index, {
+                                                                        locality: loc,
+                                                                        ...(pin ? { pincode: pin } : {})
+                                                                    });
                                                                 }}
                                                                 inputClassName="form-input"
                                                                 dropdownZIndex={1100}
@@ -1290,9 +1351,10 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                                 type="text"
                                                                 className="form-input"
                                                                 value={property.pincode}
-                                                                onChange={(e) => updateProperty(index, 'pincode', e.target.value)}
+                                                                onChange={(e) => updateProperty(index, 'pincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
                                                                 placeholder="e.g. 400053"
                                                                 maxLength={6}
+                                                                inputMode="numeric"
                                                             />
                                                         </div>
                                                     </div>
@@ -1319,30 +1381,6 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                         </div>
                                     )}
 
-                                    {/* Multiple Addresses (Tally-style) */}
-                                    {(showField('mailingAddress') || showField('billingAddress') || showField('shippingAddress')) && (
-                                        <div style={{ marginBottom: 'var(--spacing-md)' }}>
-                                            <h4 style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, marginBottom: 'var(--spacing-sm)' }}>
-                                                Addresses
-                                            </h4>
-
-                                            {showField('customerDescription') && (
-                                                <div className="form-group">
-                                                    <label className="form-label">
-                                                        {formData.under?.includes('creditor') || formData.under?.includes('supplier') ? 'Supplier Address / Notes' : 'Customer Description'}
-                                                    </label>
-                                                    <textarea
-                                                        className="form-input"
-                                                        value={formData.customerDescription || ''}
-                                                        onChange={(e) => setFormData({ ...formData, customerDescription: e.target.value })}
-                                                        rows="3"
-                                                        placeholder={formData.under?.includes('creditor') || formData.under?.includes('supplier') ? "Add supplier address or specific notes..." : "Add any specific notes or context deeply specific to this customer..."}
-                                                    />
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
                                     {/* Customer Description */}
                                     {showField('customerDescription') && (
                                         <div className="form-group" style={{ marginTop: 'var(--spacing-md)' }}>
@@ -1352,48 +1390,52 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                             <textarea
                                                 className="form-input"
                                                 value={formData.customerDescription || ''}
-                                                onChange={(e) => setFormData({ ...formData, customerDescription: e.target.value })}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setFormData(prev => ({ ...prev, customerDescription: val }));
+                                                    if (errors.customerDescription) {
+                                                        setErrors(prev => { const { customerDescription: _, ...rest } = prev; return rest; });
+                                                    }
+                                                }}
                                                 onBlur={() => { if (!formData.customerDescription?.trim()) setErrors(prev => ({ ...prev, customerDescription: (formData.under?.includes('creditor') || formData.under?.includes('supplier') ? 'Supplier Address / Notes is required' : 'Customer Description is required') })); else setErrors(prev => { const e = {...prev}; delete e.customerDescription; return e; }); }}
                                                 rows="3"
                                                 placeholder={formData.under?.includes('creditor') || formData.under?.includes('supplier') ? "Specific notes or address details about this supplier..." : "Specific notes or context about this customer..."}
                                                 style={{ resize: 'vertical', borderColor: errors.customerDescription ? '#ef4444' : undefined }}
                                             />
                                             {errors.customerDescription && (
-                                                <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>{errors.customerDescription}</span>
+                                                <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)', display: 'block', marginTop: 'var(--spacing-xs)' }}>{errors.customerDescription}</span>
                                             )}
                                         </div>
                                     )}
 
-                                    {/* GST Ledger Properties — shown for Duties & Taxes type groups */}
-                                    {(() => {
-                                        const selectedGroup = groups.find(g => g.id === formData.under);
-                                        const groupName = (selectedGroup?.name || selectedGroup?.label || '').toLowerCase();
-                                        const parentName = (selectedGroup?.parent_name || selectedGroup?.parent_label || '').toLowerCase();
-                                        const isDutiesTax = groupName.includes('duties') || groupName.includes('tax') || parentName.includes('duties') || parentName.includes('tax');
-                                        if (!isDutiesTax) return null;
-                                        return (
-                                            <div style={{ padding: 'var(--spacing-md)', backgroundColor: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: 'var(--radius-md)', marginBottom: 'var(--spacing-md)' }}>
-                                                <h4 style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700, marginBottom: 'var(--spacing-sm)', color: '#6366f1' }}>GST Ledger Properties</h4>
-                                                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 'var(--spacing-sm)' }}>
-                                                    <div className="form-group">
-                                                        <label className="form-label">GST Group Type</label>
-                                                        <select
-                                                            className="form-select"
-                                                            value={formData.gstGroupType || ''}
-                                                            onChange={(e) => setFormData({ ...formData, gstGroupType: e.target.value })}
-                                                        >
-                                                            <option value="">-- Select --</option>
-                                                            <option value="CGST">CGST (Central GST)</option>
-                                                            <option value="SGST">SGST (State GST)</option>
-                                                            <option value="IGST">IGST (Integrated GST)</option>
-                                                            <option value="UTGST">UTGST (Union Territory GST)</option>
-                                                            <option value="CESS">GST Cess</option>
-                                                        </select>
-                                                    </div>
-                                                </div>
+                                    {/* Credit Terms (Suppliers / Creditors) */}
+                                    {showField('creditPeriod') && (
+                                        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                                            <div className="form-group">
+                                                <label className="form-label">Credit Period (Days)</label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    className="form-input"
+                                                    value={formData.creditPeriod}
+                                                    onChange={(e) => setFormData(prev => ({ ...prev, creditPeriod: parseInt(e.target.value, 10) || 0 }))}
+                                                    placeholder="e.g. 30"
+                                                />
                                             </div>
-                                        );
-                                    })()}
+                                            <div className="form-group">
+                                                <label className="form-label">Credit Limit (₹)</label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    className="form-input"
+                                                    value={formData.creditLimit}
+                                                    onChange={(e) => setFormData(prev => ({ ...prev, creditLimit: parseFloat(e.target.value) || 0 }))}
+                                                    placeholder="0.00"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
 
                                     {/* Acquisition Fields */}
                                     {(showField('acquisitionSource') || showField('referredBy')) && (
@@ -1414,7 +1456,13 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                         <select
                                                             className="form-select"
                                                             value={formData.acquisitionSource}
-                                                            onChange={(e) => setFormData({ ...formData, acquisitionSource: e.target.value })}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setFormData(prev => ({ ...prev, acquisitionSource: val }));
+                                                                if (errors.acquisitionSource) {
+                                                                    setErrors(prev => { const { acquisitionSource: _, ...rest } = prev; return rest; });
+                                                                }
+                                                            }}
                                                             onBlur={() => { if (!formData.acquisitionSource) setErrors(prev => ({ ...prev, acquisitionSource: 'Attribution Source is required' })); else setErrors(prev => { const e = {...prev}; delete e.acquisitionSource; return e; }); }}
                                                             style={{ borderColor: errors.acquisitionSource ? '#ef4444' : undefined }}
                                                         >
@@ -1562,12 +1610,13 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                             type="text"
                                                             className="form-input"
                                                             value={formData.ifscCode}
-                                                            onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })}
+                                                            onChange={(e) => handleIFSCChange(e.target.value)}
                                                             placeholder="SBIN0001234"
                                                             maxLength={11}
+                                                            style={{ borderColor: errors.ifscCode ? '#ef4444' : undefined }}
                                                         />
                                                         {errors.ifscCode && (
-                                                            <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>{errors.ifscCode}</span>
+                                                            <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)', display: 'block', marginTop: 'var(--spacing-xs)' }}>{errors.ifscCode}</span>
                                                         )}
                                                     </div>
                                                 )}
@@ -1577,7 +1626,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                         <select
                                                             className="form-select"
                                                             value={formData.accountType}
-                                                            onChange={(e) => setFormData({ ...formData, accountType: e.target.value })}
+                                                            onChange={(e) => setFormData(prev => ({ ...prev, accountType: e.target.value }))}
                                                         >
                                                             <option value="savings">Savings</option>
                                                             <option value="current">Current</option>
@@ -1586,7 +1635,53 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                     </div>
                                                 )}
                                             </div>
+                                            {(showField('micrCode') || showField('enableChequePrinting')) && (
+                                                <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', alignItems: 'center' }}>
+                                                    {showField('micrCode') && (
+                                                        <div className="form-group">
+                                                            <label className="form-label">MICR Code</label>
+                                                            <input
+                                                                type="text"
+                                                                className="form-input"
+                                                                value={formData.micrCode}
+                                                                onChange={(e) => setFormData(prev => ({ ...prev, micrCode: e.target.value }))}
+                                                                placeholder="e.g. 400002001"
+                                                                maxLength={9}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    {showField('enableChequePrinting') && (
+                                                        <div className="form-group" style={{ marginTop: '20px' }}>
+                                                            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-sm)', cursor: 'pointer' }}>
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={Boolean(formData.enableChequePrinting)}
+                                                                    onChange={(e) => setFormData(prev => ({ ...prev, enableChequePrinting: e.target.checked }))}
+                                                                />
+                                                                <span style={{ fontWeight: 500 }}>Enable Cheque Printing</span>
+                                                            </label>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
                                         </>
+                                    )}
+
+                                    {/* Cash in Hand Currency */}
+                                    {showField('currency') && (
+                                        <div className="form-group" style={{ maxWidth: '240px' }}>
+                                            <label className="form-label">Currency</label>
+                                            <select
+                                                className="form-select"
+                                                value={formData.currency}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, currency: e.target.value }))}
+                                            >
+                                                <option value="INR">INR (₹)</option>
+                                                <option value="USD">USD ($)</option>
+                                                <option value="EUR">EUR (€)</option>
+                                                <option value="GBP">GBP (£)</option>
+                                            </select>
+                                        </div>
                                     )}
 
                                     {/* GST Applicable (for Income/Expense Accounts) */}
@@ -1633,10 +1728,14 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                                     type="text"
                                                                     className="form-input"
                                                                     value={formData.gstin}
-                                                                    onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
+                                                                    onChange={(e) => handleGSTINChange(e.target.value)}
                                                                     placeholder="27AABCU9603R1ZM"
                                                                     maxLength={15}
+                                                                    style={{ borderColor: errors.gstin ? '#ef4444' : undefined }}
                                                                 />
+                                                                {errors.gstin && (
+                                                                    <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>{errors.gstin}</span>
+                                                                )}
                                                             </div>
                                                             <div className="form-group">
                                                                 <label className="form-label">PAN</label>
@@ -1644,10 +1743,14 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                                     type="text"
                                                                     className="form-input"
                                                                     value={formData.pan}
-                                                                    onChange={(e) => setFormData({ ...formData, pan: e.target.value.toUpperCase() })}
+                                                                    onChange={(e) => handlePANChange(e.target.value)}
                                                                     placeholder="ABCDE1234F"
                                                                     maxLength={10}
+                                                                    style={{ borderColor: errors.pan ? '#ef4444' : undefined }}
                                                                 />
+                                                                {errors.pan && (
+                                                                    <span style={{ color: '#ef4444', fontSize: 'var(--font-size-xs)' }}>{errors.pan}</span>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     )}
@@ -1713,14 +1816,14 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                     />
                                                 </div>
                                             </div>
-                                            <div className="form-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                                            <div className="form-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
                                                 <div className="form-group">
                                                     <label className="form-label">Purchase Value (₹)</label>
                                                     <input
                                                         type="number"
                                                         className="form-input"
                                                         value={formData.purchaseValue}
-                                                        onChange={(e) => setFormData({ ...formData, purchaseValue: parseFloat(e.target.value) || 0 })}
+                                                        onChange={(e) => setFormData(prev => ({ ...prev, purchaseValue: parseFloat(e.target.value) || 0 }))}
                                                         placeholder="0"
                                                         step="0.01"
                                                     />
@@ -1730,7 +1833,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                     <select
                                                         className="form-select"
                                                         value={formData.depreciationMethod}
-                                                        onChange={(e) => setFormData({ ...formData, depreciationMethod: e.target.value })}
+                                                        onChange={(e) => setFormData(prev => ({ ...prev, depreciationMethod: e.target.value }))}
                                                     >
                                                         <option value="slm">Straight Line Method</option>
                                                         <option value="wdv">Written Down Value</option>
@@ -1742,9 +1845,21 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                         type="number"
                                                         className="form-input"
                                                         value={formData.depreciationRate}
-                                                        onChange={(e) => setFormData({ ...formData, depreciationRate: parseFloat(e.target.value) || 0 })}
+                                                        onChange={(e) => setFormData(prev => ({ ...prev, depreciationRate: parseFloat(e.target.value) || 0 }))}
                                                         placeholder="0"
                                                         step="0.01"
+                                                    />
+                                                </div>
+                                                <div className="form-group">
+                                                    <label className="form-label">Useful Life (Yrs)</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        className="form-input"
+                                                        value={formData.usefulLife}
+                                                        onChange={(e) => setFormData(prev => ({ ...prev, usefulLife: parseFloat(e.target.value) || 0 }))}
+                                                        placeholder="0"
+                                                        step="0.5"
                                                     />
                                                 </div>
                                             </div>
@@ -1766,9 +1881,11 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                 style={{ minWidth: '140px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                             >
                                 {isBusy && <Loader2 size={16} className="animate-spin" />}
-                                {isBusy
-                                    ? (initialData ? 'Saving...' : 'Creating...')
-                                    : (initialData ? 'Save Changes' : 'Create Account')}
+                                {imageUploading
+                                    ? 'Uploading Image...'
+                                    : isBusy
+                                        ? (initialData?.id ? 'Saving...' : 'Creating...')
+                                        : (initialData?.id ? 'Save Changes' : 'Create Account')}
                             </button>
                         </div>
                     </form>
@@ -1784,7 +1901,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                 const result = await accountGroupsAPI.create(newGroupData);
 
                                 // Auto-select the new group in the "Under" dropdown
-                                setFormData({ ...formData, under: result.id });
+                                setFormData(prev => ({ ...prev, under: result.id }));
 
                                 // Refresh parental list
                                 if (onGroupCreated) onGroupCreated();
@@ -1794,6 +1911,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                             } catch (err) {
                                 console.error('Error creating group:', err);
                                 alert(`Failed to create group: ${err.message}`);
+                                throw err;
                             }
                         }}
                     />

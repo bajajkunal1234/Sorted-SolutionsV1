@@ -1212,30 +1212,8 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
                 if (selectedTransaction?.id) {
                     savedRecord = await accountsAPI.update(selectedTransaction.id, data);
                 } else {
-                    const result = await accountsAPI.create(data);
-                    savedRecord = result;
-                    if (result?.id && data.properties?.length > 0) {
-                        const validProps = data.properties.filter(p => p.address?.trim());
-                        await Promise.all(validProps.map(prop =>
-                            fetch('/api/admin/properties', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    flat_number: prop.flat_number || '',
-                                    building_name: prop.building_name || '',
-                                    address: prop.address,
-                                    locality: prop.locality || '',
-                                    city: prop.city || 'Mumbai',
-                                    pincode: prop.pincode || '',
-                                    property_type: prop.property_type || 'residential',
-                                    latitude: prop.lat || null,
-                                    longitude: prop.lng || null,
-                                    customer_id: result.id,
-                                    force_create: false
-                                })
-                            }).then(r => r.json()).catch(e => console.error('Property save failed:', e))
-                        ));
-                    }
+                    // POST /api/admin/accounts handles native properties & customer_properties links atomically
+                    savedRecord = await accountsAPI.create(data);
                 }
             } else if (activeForm === 'journal-entry') {
                 // Journal entries are saved internally by JournalEntryForm.
