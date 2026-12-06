@@ -607,14 +607,26 @@ function TechnicianManagement({ initialSubTab, navigateToSection }) {
             alert('Cannot make technician active because they are marked as fired.');
             return;
         }
+        if (tech.is_blocked) {
+            alert('Cannot make technician active because their Partner ID is blocked. Unblock in Partner App settings first.');
+            return;
+        }
+        if (tech.onboarding_status && tech.onboarding_status !== 'approved') {
+            alert('Cannot make technician active until partner onboarding is completed and approved.');
+            return;
+        }
         try {
             const currentActive = tech.is_active !== false;
             const newActive = !currentActive;
-            await fetch(`/api/admin/technicians?id=${tech.id}`, {
+            const res = await fetch(`/api/admin/technicians?id=${tech.id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ is_active: newActive }),
             });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.success === false) {
+                throw new Error(data.error || 'Failed to update status');
+            }
             fetchTechnicians();
             if (selectedTech?.id === tech.id) {
                 setProfileDraft(prev => ({ ...prev, is_active: newActive }));
@@ -1058,6 +1070,14 @@ function TechnicianManagement({ initialSubTab, navigateToSection }) {
                                                 {tech.is_fired && (
                                                     <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, backgroundColor: '#ef4444', color: '#ffffff', fontWeight: 700 }}>FIRED</span>
                                                 )}
+                                                {tech.is_blocked && !tech.is_fired && (
+                                                    <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, backgroundColor: '#dc2626', color: '#ffffff', fontWeight: 700 }} title={tech.blocked_reason_label || 'Blocked'}>BLOCKED</span>
+                                                )}
+                                                {tech.onboarding_status && tech.onboarding_status !== 'approved' && (
+                                                    <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, backgroundColor: 'rgba(245,158,11,0.18)', color: '#f59e0b', fontWeight: 700 }}>
+                                                        {tech.onboarding_status.replace('_', ' ').toUpperCase()}
+                                                    </span>
+                                                )}
                                             </div>
                                             <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{tech.phone || '—'}</div>
                                         </div>
@@ -1066,7 +1086,7 @@ function TechnicianManagement({ initialSubTab, navigateToSection }) {
                                                 <input
                                                     type="checkbox"
                                                     checked={tech.is_active !== false}
-                                                    disabled={!!tech.last_working_day || !!tech.is_fired}
+                                                    disabled={!!tech.last_working_day || !!tech.is_fired || !!tech.is_blocked || (tech.onboarding_status && tech.onboarding_status !== 'approved')}
                                                     onChange={() => handleToggleActive(tech)}
                                                 />
                                                 <span className="switch-slider"></span>
@@ -1239,7 +1259,12 @@ function TechnicianManagement({ initialSubTab, navigateToSection }) {
                                                 <input
                                                     type="checkbox"
                                                     checked={profileDraft.is_active}
-                                                    disabled={!!profileDraft.last_working_day || !!profileDraft.is_fired}
+                                                    disabled={
+                                                        !!profileDraft.last_working_day ||
+                                                        !!profileDraft.is_fired ||
+                                                        !!selectedTech?.is_blocked ||
+                                                        (selectedTech?.onboarding_status && selectedTech.onboarding_status !== 'approved')
+                                                    }
                                                     onChange={e => {
                                                         const val = e.target.checked;
                                                         setProfileDraft(p => ({ ...p, is_active: val }));
@@ -1254,6 +1279,10 @@ function TechnicianManagement({ initialSubTab, navigateToSection }) {
                                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: 2 }}>
                                             {profileDraft.is_fired ? (
                                                 <span style={{ color: '#ef4444' }}>⚠️ Locked to Inactive: Technician is marked as fired.</span>
+                                            ) : selectedTech?.is_blocked ? (
+                                                <span style={{ color: '#ef4444' }}>⛔ Locked to Inactive: Partner ID is blocked ({selectedTech.blocked_reason_label || 'Blocked'}).</span>
+                                            ) : selectedTech?.onboarding_status && selectedTech.onboarding_status !== 'approved' ? (
+                                                <span style={{ color: '#f59e0b' }}>🔒 Locked to Inactive: Onboarding not yet approved ({selectedTech.onboarding_status}).</span>
                                             ) : profileDraft.last_working_day ? (
                                                 <span style={{ color: '#ef4444' }}>⚠️ Locked to Inactive: Technician has a set last working day.</span>
                                             ) : profileDraft.is_active ? (

@@ -5,9 +5,9 @@ import dynamic from 'next/dynamic';
 import {
     Save, Loader2, CheckCircle2, AlertCircle, UserCheck, Settings,
     Award, Smartphone, Plus, Trash2, Eye, MapPin, ShieldCheck,
-    Wallet, ExternalLink, X, Check, RefreshCcw
+    Wallet, ExternalLink, X, Check, RefreshCcw, Ban, Power, History, PauseCircle
 } from 'lucide-react';
-import { DEFAULT_PARTNER_SETTINGS, CORE_APPLIANCE_OPTIONS } from '@/lib/partnerConfig';
+import { DEFAULT_PARTNER_SETTINGS, DEFAULT_BLOCK_REASONS, CORE_APPLIANCE_OPTIONS } from '@/lib/partnerConfig';
 
 const PincodeCoverageMap = dynamic(() => import('@/components/partner/PincodeCoverageMap'), {
     ssr: false,
@@ -17,6 +17,7 @@ const PincodeCoverageMap = dynamic(() => import('@/components/partner/PincodeCov
 const SUB_TABS = [
     { id: 'onboarding', label: 'Onboarding Settings', icon: Settings },
     { id: 'applications', label: 'Applications & Partners', icon: UserCheck },
+    { id: 'block-reasons', label: 'Block Reasons', icon: Ban },
     { id: 'tiers', label: 'Partner Tiers (L1/L2/L3)', icon: Award },
     { id: 'app-ui', label: 'App & Home Controls', icon: Smartphone },
 ];
@@ -33,15 +34,26 @@ export default function PartnerAppSettings({ initialSubTab }) {
     const [newToolkitItem, setNewToolkitItem] = useState('');
     const [newLanguage, setNewLanguage] = useState('');
 
+    // Block Reasons builder state
+    const [newBlockLabel, setNewBlockLabel] = useState('');
+    const [newBlockSeverity, setNewBlockSeverity] = useState('high');
+    const [newBlockShowToPartner, setNewBlockShowToPartner] = useState(true);
+
     // Applications review state
-    const [appFilter, setAppFilter] = useState('all'); // 'all' | 'submitted' | 'draft' | 'approved' | 'rejected'
+    const [appFilter, setAppFilter] = useState('all'); // 'all' | 'submitted' | 'draft' | 'approved' | 'inactive' | 'blocked' | 'rejected'
     const [selectedPartner, setSelectedPartner] = useState(null);
     const [reviewNotes, setReviewNotes] = useState('');
     const [approveTier, setApproveTier] = useState('freelance');
     const [approveFreeLeads, setApproveFreeLeads] = useState(5);
+    const [approveActivateNow, setApproveActivateNow] = useState(true);
     const [walletDelta, setWalletDelta] = useState('');
     const [walletFreeDelta, setWalletFreeDelta] = useState('');
     const [walletReason, setWalletReason] = useState('');
+    const [blockToggleOn, setBlockToggleOn] = useState(false);
+    const [blockReasonCode, setBlockReasonCode] = useState('');
+    const [blockNotes, setBlockNotes] = useState('');
+    const [blockShowToPartner, setBlockShowToPartner] = useState(true);
+    const [unblockReactivate, setUnblockReactivate] = useState(false);
     const [actionBusy, setActionBusy] = useState(false);
 
     useEffect(() => {
@@ -109,8 +121,28 @@ export default function PartnerAppSettings({ initialSubTab }) {
             });
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.error || 'Action failed');
-            setSelectedPartner(prev => ({ ...prev, ...data.partner }));
-            setPartners(prev => prev.map(p => p.id === data.partner.id ? { ...p, ...data.partner } : p));
+
+            let updatedHistory = selectedPartner.blockHistory || [];
+            if (action === 'block_partner' || action === 'unblock_partner') {
+                updatedHistory = [
+                    {
+                        id: `tmp-${Date.now()}`,
+                        action: action === 'block_partner' ? 'block' : 'unblock',
+                        reason_code: extra.reason_code || data.partner.blocked_reason_code || selectedPartner.blocked_reason_code,
+                        reason_label: extra.reason_label || data.partner.blocked_reason_label || selectedPartner.blocked_reason_label,
+                        notes: extra.notes || data.partner.blocked_notes || null,
+                        actor: extra.actor || 'Admin',
+                        trigger_source: 'manual',
+                        created_at: new Date().toISOString(),
+                    },
+                    ...updatedHistory,
+                ];
+            }
+
+            const mergedPartner = { ...selectedPartner, ...data.partner, blockHistory: updatedHistory };
+            setSelectedPartner(mergedPartner);
+            setBlockToggleOn(Boolean(data.partner.is_blocked));
+            setPartners(prev => prev.map(p => p.id === data.partner.id ? { ...p, ...data.partner, blockHistory: updatedHistory } : p));
             showMsg(`Updated ${data.partner.name} (${action.replace('_', ' ')})`);
         } catch (err) {
             showMsg(err.message, 'error');
@@ -124,16 +156,43 @@ export default function PartnerAppSettings({ initialSubTab }) {
         [partners]
     );
 
+    const blockedCount = useMemo(
+        () => partners.filter(p => Boolean(p.is_blocked)).length,
+        [partners]
+    );
+
+    const activeReasons = useMemo(
+        () => (settings.blockReasons || DEFAULT_BLOCK_REASONS).filter(r => r.active !== false),
+        [settings.blockReasons]
+    );
+
+    const openPartnerDossier = (p) => {
+        setSelectedPartner(p);
+        setApproveTier(p.partner_tier || 'freelance');
+        setApproveFreeLeads(p.free_leads_remaining ?? settings.tiers?.[p.partner_tier || 'freelance']?.freeLeadsIncluded ?? 5);
+        setApproveActivateNow(true);
+        setReviewNotes(p.onboarding_review_notes || '');
+        setBlockToggleOn(Boolean(p.is_blocked));
+        setBlockReasonCode(p.blocked_reason_code || activeReasons[0]?.id || 'other');
+        setBlockNotes(p.blocked_notes || '');
+        setBlockShowToPartner(p.show_block_reason_to_partner !== false);
+        setUnblockReactivate(false);
+    };
+
     const filteredPartners = useMemo(() => {
         if (appFilter === 'all') return partners;
+        if (appFilter === 'blocked') return partners.filter(p => Boolean(p.is_blocked));
+        if (appFilter === 'inactive') return partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved' && p.is_active !== true);
         if (appFilter === 'submitted') return partners.filter(p => ['submitted', 'revision_requested'].includes(p.onboarding_status));
         if (appFilter === 'rejected') return partners.filter(p => ['rejected', 'revision_requested'].includes(p.onboarding_status));
+        if (appFilter === 'approved') return partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved');
         return partners.filter(p => (p.onboarding_status || 'approved') === appFilter);
     }, [partners, appFilter]);
 
     const ob = settings.onboarding || DEFAULT_PARTNER_SETTINGS.onboarding;
     const req = ob.requiredFields || {};
     const appCfg = settings.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
+    const blockReasonsList = settings.blockReasons || DEFAULT_BLOCK_REASONS;
 
     const updateOnboarding = (patch) => setSettings(prev => ({ ...prev, onboarding: { ...prev.onboarding, ...patch } }));
     const updateReqField = (key, val) => setSettings(prev => ({
@@ -613,7 +672,9 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 ['all', `All (${partners.length})`],
                                 ['submitted', `Pending Review (${pendingCount})`],
                                 ['draft', `In Onboarding (${partners.filter(p => p.onboarding_status === 'draft').length})`],
-                                ['approved', `Approved (${partners.filter(p => (p.onboarding_status || 'approved') === 'approved').length})`],
+                                ['approved', `Approved (${partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved').length})`],
+                                ['inactive', `Inactive (${partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved' && p.is_active !== true).length})`],
+                                ['blocked', `Blocked (${blockedCount})`],
                                 ['rejected', 'Declined / Revision'],
                             ].map(([id, lbl]) => (
                                 <button
@@ -621,7 +682,11 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     type="button"
                                     onClick={() => setAppFilter(id)}
                                     className={appFilter === id ? 'btn btn-primary' : 'btn btn-secondary'}
-                                    style={{ fontSize: 12, padding: '6px 12px' }}
+                                    style={{
+                                        fontSize: 12,
+                                        padding: '6px 12px',
+                                        ...(id === 'blocked' && blockedCount > 0 && appFilter !== 'blocked' ? { borderColor: '#ef4444', color: '#ef4444' } : {}),
+                                    }}
                                 >
                                     {lbl}
                                 </button>
@@ -638,12 +703,16 @@ export default function PartnerAppSettings({ initialSubTab }) {
                             const tier = p.partner_tier || 'freelance';
                             const badgeColor = st === 'approved' ? '#10b981' : st === 'submitted' ? '#3b82f6' : st === 'rejected' ? '#ef4444' : '#f59e0b';
                             return (
-                                <div key={p.id} style={{ ...card, marginBottom: 0, cursor: 'pointer' }} onClick={() => {
-                                    setSelectedPartner(p);
-                                    setApproveTier(p.partner_tier || 'freelance');
-                                    setApproveFreeLeads(p.free_leads_remaining ?? settings.tiers?.[p.partner_tier || 'freelance']?.freeLeadsIncluded ?? 5);
-                                    setReviewNotes(p.onboarding_review_notes || '');
-                                }}>
+                                <div
+                                    key={p.id}
+                                    style={{
+                                        ...card,
+                                        marginBottom: 0,
+                                        cursor: 'pointer',
+                                        borderColor: p.is_blocked ? 'rgba(239, 68, 68, 0.55)' : 'var(--border-primary)',
+                                    }}
+                                    onClick={() => openPartnerDossier(p)}
+                                >
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                                         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                                             {p.photo_url ? (
@@ -658,10 +727,26 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{p.phone}</div>
                                             </div>
                                         </div>
-                                        <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 10.5, fontWeight: 800, backgroundColor: `${badgeColor}20`, color: badgeColor, textTransform: 'uppercase' }}>
-                                            {st.replace('_', ' ')}
-                                        </span>
+                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                                            <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 10.5, fontWeight: 800, backgroundColor: `${badgeColor}20`, color: badgeColor, textTransform: 'uppercase' }}>
+                                                {st.replace('_', ' ')}
+                                            </span>
+                                            {p.is_blocked ? (
+                                                <span style={{ padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 800, backgroundColor: 'rgba(239,68,68,0.16)', color: '#ef4444', textTransform: 'uppercase' }}>
+                                                    BLOCKED
+                                                </span>
+                                            ) : (
+                                                <span style={{ padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700, backgroundColor: p.is_active === true ? 'rgba(16,185,129,0.12)' : 'rgba(148,163,184,0.18)', color: p.is_active === true ? '#10b981' : '#94a3b8', textTransform: 'uppercase' }}>
+                                                    {p.is_active === true ? 'ACTIVE' : 'INACTIVE'}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
+                                    {p.is_blocked && p.blocked_reason_label && (
+                                        <div style={{ marginTop: 8, padding: '5px 8px', borderRadius: 6, backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171', fontSize: 11.5, fontWeight: 600 }}>
+                                            Blocked: {p.blocked_reason_label}
+                                        </div>
+                                    )}
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10, fontSize: 11.5, color: 'var(--text-secondary)' }}>
                                         <span>Tier: <strong>{tier.toUpperCase()}</strong></span>
                                         <span>• Pincodes: <strong>{(p.service_pincodes || []).length}</strong></span>
@@ -671,11 +756,141 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     </div>
                                     <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-tertiary)' }}>
                                         <span>Jobs Closed: {p.jobStats?.closed || 0}</span>
-                                        <span style={{ color: 'var(--color-primary)', fontWeight: 700 }}>Inspect / Review →</span>
+                                        <span style={{ color: 'var(--color-primary)', fontWeight: 700 }}>Inspect / Block / Review →</span>
                                     </div>
                                 </div>
                             );
                         })}
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════════════ TAB 2B: EXTENSIBLE PARTNER BLOCK REASONS ═══════════════ */}
+            {activeTab === 'block-reasons' && (
+                <div>
+                    <div style={card}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7 }}>
+                                    <Ban size={17} color="#ef4444" /> Partner ID Block Reasons Catalog
+                                </h3>
+                                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                                    Configure all manual & upcoming automated reasons a Partner ID can be blocked. Click "Save Settings" at top-right after adding/editing reasons.
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Add New Block Reason Bar */}
+                        <div style={{ padding: 12, borderRadius: 10, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)', marginBottom: 14 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>+ Add New Block Reason</div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px auto auto', gap: 8, alignItems: 'center' }}>
+                                <input
+                                    style={inputStyle}
+                                    value={newBlockLabel}
+                                    onChange={e => setNewBlockLabel(e.target.value)}
+                                    placeholder="e.g. Repeated Customer Dress Code Violation"
+                                />
+                                <select style={inputStyle} value={newBlockSeverity} onChange={e => setNewBlockSeverity(e.target.value)}>
+                                    <option value="low">Severity: Low</option>
+                                    <option value="medium">Severity: Medium</option>
+                                    <option value="high">Severity: High</option>
+                                    <option value="critical">Severity: Critical</option>
+                                </select>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                                    <input type="checkbox" checked={newBlockShowToPartner} onChange={e => setNewBlockShowToPartner(e.target.checked)} />
+                                    <span>Show to Partner</span>
+                                </label>
+                                <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    onClick={() => {
+                                        const label = newBlockLabel.trim();
+                                        if (!label) return;
+                                        const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 42) || `reason_${Date.now()}`;
+                                        const id = blockReasonsList.some(r => r.id === slug) ? `${slug}_${Date.now().toString().slice(-4)}` : slug;
+                                        setSettings(prev => ({
+                                            ...prev,
+                                            blockReasons: [
+                                                ...(prev.blockReasons || DEFAULT_BLOCK_REASONS),
+                                                { id, label, severity: newBlockSeverity, showToPartner: newBlockShowToPartner, active: true },
+                                            ],
+                                        }));
+                                        setNewBlockLabel('');
+                                        showMsg('Added block reason locally — click Save Settings to publish');
+                                    }}
+                                >
+                                    <Plus size={14} /> Add Reason
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Existing Block Reasons List */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {blockReasonsList.map((reason, idx) => (
+                                <div key={reason.id} style={{ display: 'grid', gridTemplateColumns: '1fr 130px auto auto auto', gap: 8, alignItems: 'center', padding: 10, borderRadius: 10, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+                                    <div>
+                                        <input
+                                            style={{ ...inputStyle, fontWeight: 600 }}
+                                            value={reason.label}
+                                            onChange={e => {
+                                                const next = [...blockReasonsList];
+                                                next[idx] = { ...reason, label: e.target.value };
+                                                setSettings(prev => ({ ...prev, blockReasons: next }));
+                                            }}
+                                        />
+                                        <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', fontFamily: 'monospace', marginTop: 2 }}>
+                                            code: {reason.id}
+                                        </div>
+                                    </div>
+                                    <select
+                                        style={inputStyle}
+                                        value={reason.severity || 'medium'}
+                                        onChange={e => {
+                                            const next = [...blockReasonsList];
+                                            next[idx] = { ...reason, severity: e.target.value };
+                                            setSettings(prev => ({ ...prev, blockReasons: next }));
+                                        }}
+                                    >
+                                        <option value="low">Low</option>
+                                        <option value="medium">Medium</option>
+                                        <option value="high">High</option>
+                                        <option value="critical">Critical</option>
+                                    </select>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={reason.showToPartner !== false}
+                                            onChange={e => {
+                                                const next = [...blockReasonsList];
+                                                next[idx] = { ...reason, showToPartner: e.target.checked };
+                                                setSettings(prev => ({ ...prev, blockReasons: next }));
+                                            }}
+                                        />
+                                        <span>Visible</span>
+                                    </label>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={reason.active !== false}
+                                            onChange={e => {
+                                                const next = [...blockReasonsList];
+                                                next[idx] = { ...reason, active: e.target.checked };
+                                                setSettings(prev => ({ ...prev, blockReasons: next }));
+                                            }}
+                                        />
+                                        <span>Enabled</span>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSettings(prev => ({ ...prev, blockReasons: blockReasonsList.filter((_, i) => i !== idx) }))}
+                                        style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 4 }}
+                                        title="Remove reason"
+                                    >
+                                        <Trash2 size={15} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
             )}
@@ -854,11 +1069,224 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 <div>
                                     <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{selectedPartner.name}</h3>
                                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                                        {selectedPartner.phone} · Status: <strong>{selectedPartner.onboarding_status}</strong> · Tier: <strong>{selectedPartner.partner_tier}</strong>
+                                        {selectedPartner.phone} · Onboarding: <strong>{selectedPartner.onboarding_status || 'approved'}</strong> · Tier: <strong>{selectedPartner.partner_tier || 'freelance'}</strong>
                                     </div>
                                 </div>
                             </div>
                             <button type="button" onClick={() => setSelectedPartner(null)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}><X size={20} /></button>
+                        </div>
+
+                        {/* ── ACTIVE STATUS & PARTNER ID BLOCK TOGGLE PANEL ── */}
+                        <div style={{
+                            ...card,
+                            borderColor: selectedPartner.is_blocked ? 'rgba(239, 68, 68, 0.5)' : 'var(--border-primary)',
+                            backgroundColor: selectedPartner.is_blocked ? 'rgba(239, 68, 68, 0.05)' : 'var(--bg-elevated)',
+                        }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, alignItems: 'start' }}>
+                                {/* Active / Dispatch Eligibility Toggle */}
+                                <div style={{ padding: 12, borderRadius: 10, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                        <span style={{ fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <Power size={15} color={selectedPartner.is_active ? '#10b981' : '#94a3b8'} />
+                                            Dispatch Status (Active)
+                                        </span>
+                                        <label className="switch-container">
+                                            <input
+                                                type="checkbox"
+                                                checked={Boolean(selectedPartner.is_active)}
+                                                disabled={
+                                                    actionBusy ||
+                                                    Boolean(selectedPartner.is_blocked) ||
+                                                    Boolean(selectedPartner.is_fired) ||
+                                                    (selectedPartner.onboarding_status || 'approved') !== 'approved'
+                                                }
+                                                onChange={(e) => handlePartnerAction('set_active', { is_active: e.target.checked })}
+                                            />
+                                            <span className="switch-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                                        {selectedPartner.is_blocked ? (
+                                            <span style={{ color: '#ef4444' }}>Blocked Partner IDs cannot be marked Active until unblocked.</span>
+                                        ) : (selectedPartner.onboarding_status || 'approved') !== 'approved' ? (
+                                            <span style={{ color: '#f59e0b' }}>Locked until onboarding is completed and approved below.</span>
+                                        ) : selectedPartner.is_active ? (
+                                            <span style={{ color: '#10b981', fontWeight: 600 }}>Active — partner sees jobs & availability on /partner.</span>
+                                        ) : (
+                                            <span>Inactive — partner sees standby screen with zero jobs until activated.</span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Block Partner ID Toggle */}
+                                <div style={{
+                                    padding: 12,
+                                    borderRadius: 10,
+                                    backgroundColor: selectedPartner.is_blocked || blockToggleOn ? 'rgba(239, 68, 68, 0.08)' : 'var(--bg-secondary)',
+                                    border: `1px solid ${selectedPartner.is_blocked || blockToggleOn ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-primary)'}`,
+                                }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                        <span style={{ fontWeight: 700, fontSize: 13, color: selectedPartner.is_blocked || blockToggleOn ? '#ef4444' : 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <Ban size={15} color="#ef4444" />
+                                            Block Partner ID
+                                        </span>
+                                        <label className="switch-container">
+                                            <input
+                                                type="checkbox"
+                                                checked={blockToggleOn}
+                                                disabled={actionBusy}
+                                                onChange={(e) => setBlockToggleOn(e.target.checked)}
+                                            />
+                                            <span
+                                                className="switch-slider"
+                                                style={{ backgroundColor: blockToggleOn ? '#ef4444' : undefined }}
+                                            ></span>
+                                        </label>
+                                    </div>
+                                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                                        {selectedPartner.is_blocked ? (
+                                            <span style={{ color: '#ef4444', fontWeight: 600 }}>
+                                                BLOCKED: {selectedPartner.blocked_reason_label || 'Blocked by Admin'}
+                                                {selectedPartner.blocked_at ? ` · ${new Date(selectedPartner.blocked_at).toLocaleDateString('en-IN')}` : ''}
+                                            </span>
+                                        ) : blockToggleOn ? (
+                                            <span style={{ color: '#ef4444' }}>Select a block reason below and confirm to suspend this Partner ID.</span>
+                                        ) : (
+                                            <span>Toggle ON to suspend Partner ID with a tracked reason.</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Block Form (when toggled ON or currently blocked and editing) */}
+                            {blockToggleOn && (
+                                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-primary)', display: 'grid', gap: 10 }}>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                                        <div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                                                <label style={{ fontSize: 11.5, color: 'var(--text-secondary)', fontWeight: 600 }}>Block Reason *</label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setSelectedPartner(null); setActiveTab('block-reasons'); }}
+                                                    style={{ background: 'none', border: 'none', padding: 0, color: 'var(--color-primary)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                                                >
+                                                    + Manage Reasons
+                                                </button>
+                                            </div>
+                                            <select
+                                                style={inputStyle}
+                                                value={blockReasonCode}
+                                                onChange={(e) => {
+                                                    const code = e.target.value;
+                                                    setBlockReasonCode(code);
+                                                    const found = blockReasonsList.find(r => r.id === code);
+                                                    if (found) setBlockShowToPartner(found.showToPartner !== false);
+                                                }}
+                                            >
+                                                {activeReasons.map(r => (
+                                                    <option key={r.id} value={r.id}>
+                                                        [{String(r.severity || 'medium').toUpperCase()}] {r.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', fontWeight: 600, marginBottom: 4 }}>
+                                                Incident / Block Notes
+                                            </label>
+                                            <input
+                                                style={inputStyle}
+                                                value={blockNotes}
+                                                onChange={e => setBlockNotes(e.target.value)}
+                                                placeholder="Job #, evidence, or admin explanation..."
+                                            />
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={blockShowToPartner}
+                                                onChange={e => setBlockShowToPartner(e.target.checked)}
+                                            />
+                                            <span>Show block reason & note to partner inside <code>/partner</code></span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            disabled={actionBusy}
+                                            onClick={() => {
+                                                const reasonObj = blockReasonsList.find(r => r.id === blockReasonCode);
+                                                handlePartnerAction('block_partner', {
+                                                    reason_code: blockReasonCode || 'other',
+                                                    reason_label: reasonObj?.label || blockReasonCode || 'Policy Violation',
+                                                    notes: blockNotes,
+                                                    show_to_partner: blockShowToPartner,
+                                                });
+                                            }}
+                                            className="btn"
+                                            style={{ backgroundColor: '#dc2626', color: '#ffffff', border: 'none', fontWeight: 700, fontSize: 12.5, padding: '8px 16px' }}
+                                        >
+                                            {selectedPartner.is_blocked ? 'Update Block Reason / Notes' : 'Confirm Block Partner ID'}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Unblock Confirmation Panel (when currently blocked and admin flips toggle OFF) */}
+                            {selectedPartner.is_blocked && !blockToggleOn && (
+                                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-primary)', display: 'grid', gap: 10 }}>
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <input
+                                            style={{ ...inputStyle, flex: 1, minWidth: 220 }}
+                                            value={blockNotes}
+                                            onChange={e => setBlockNotes(e.target.value)}
+                                            placeholder="Reason / note for unblocking this Partner ID..."
+                                        />
+                                        {(selectedPartner.onboarding_status || 'approved') === 'approved' && (
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={unblockReactivate}
+                                                    onChange={e => setUnblockReactivate(e.target.checked)}
+                                                />
+                                                <span>Also mark Active immediately</span>
+                                            </label>
+                                        )}
+                                        <button
+                                            type="button"
+                                            disabled={actionBusy}
+                                            onClick={() => handlePartnerAction('unblock_partner', { notes: blockNotes, reactivate: unblockReactivate })}
+                                            className="btn btn-success"
+                                            style={{ fontWeight: 700, fontSize: 12.5, padding: '8px 16px' }}
+                                        >
+                                            Confirm Unblock Partner ID
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Block Audit History */}
+                            {(selectedPartner.blockHistory || []).length > 0 && (
+                                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border-primary)' }}>
+                                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+                                        <History size={13} /> Block & Activation Audit Log
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 130, overflowY: 'auto' }}>
+                                        {selectedPartner.blockHistory.map(ev => (
+                                            <div key={ev.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 11.5, padding: '5px 8px', borderRadius: 6, backgroundColor: 'var(--bg-secondary)' }}>
+                                                <span>
+                                                    <strong style={{ color: ev.action === 'block' ? '#ef4444' : '#10b981', textTransform: 'uppercase' }}>{ev.action}</strong>
+                                                    {ev.reason_label ? ` · ${ev.reason_label}` : ''}
+                                                    {ev.notes ? ` — ${ev.notes}` : ''}
+                                                </span>
+                                                <span style={{ color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                                                    {ev.created_at ? new Date(ev.created_at).toLocaleString('en-IN') : ''}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginBottom: 14 }}>
@@ -937,20 +1365,33 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     </div>
                                 </div>
                                 <input
-                                    style={{ ...inputStyle, marginBottom: 10 }}
+                                    style={{ ...inputStyle, marginBottom: 8 }}
                                     value={reviewNotes}
                                     onChange={e => setReviewNotes(e.target.value)}
                                     placeholder="Admin review note / revision instructions..."
                                 />
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginBottom: 10, cursor: 'pointer', color: 'var(--text-secondary)' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={approveActivateNow}
+                                        onChange={e => setApproveActivateNow(e.target.checked)}
+                                    />
+                                    <span>Mark Partner ID <strong>Active</strong> immediately upon Approve</span>
+                                </label>
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                     <button
                                         type="button"
-                                        disabled={actionBusy}
-                                        onClick={() => handlePartnerAction('approve', { partner_tier: approveTier, free_leads_remaining: approveFreeLeads, notes: reviewNotes })}
+                                        disabled={actionBusy || Boolean(selectedPartner.is_blocked)}
+                                        onClick={() => handlePartnerAction('approve', {
+                                            partner_tier: approveTier,
+                                            free_leads_remaining: approveFreeLeads,
+                                            notes: reviewNotes,
+                                            activate_immediately: approveActivateNow,
+                                        })}
                                         className="btn btn-success"
                                         style={{ flex: 1, fontSize: 12.5 }}
                                     >
-                                        Approve & Activate
+                                        {approveActivateNow ? 'Approve & Activate' : 'Approve Onboarding Only'}
                                     </button>
                                     <button
                                         type="button"

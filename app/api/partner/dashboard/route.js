@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { authenticatePartnerRequest, sanitizePartner } from '@/lib/partnerAuth';
+import { authenticatePartnerRequest, sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import {
     PARTNER_SETTINGS_KEY,
     mergePartnerSettings,
+    getPartnerAccessState,
     getISTDateYMD,
 } from '@/lib/partnerConfig';
 import { normaliseStatus } from '@/lib/jobStatuses';
@@ -37,6 +38,8 @@ export async function GET(request) {
         }
 
         const { partner } = authResult;
+        const access = getPartnerAccessState(partner);
+        const isEligibleForJobs = access.eligibleForJobs;
         const todayYMD = getISTDateYMD(0);
         const tomorrowYMD = getISTDateYMD(1);
         const nextWeekYMD = getISTDateYMD(13);
@@ -52,24 +55,28 @@ export async function GET(request) {
             expensesRes,
         ] = await Promise.all([
             supabase.from('website_settings').select('value').eq('key', PARTNER_SETTINGS_KEY).maybeSingle(),
-            supabase
-                .from('jobs')
-                .select(`
-                    *,
-                    customer:accounts(id, name, mobile, phone),
-                    quotations(id, quote_number, total_amount, status),
-                    sales_invoices(id, invoice_number, total_amount, paid_amount, status)
-                `)
-                .eq('technician_id', partner.id)
-                .order('scheduled_date', { ascending: true })
-                .order('created_at', { ascending: false })
-                .limit(200),
-            supabase
-                .from('partner_availability')
-                .select('*')
-                .eq('technician_id', partner.id)
-                .gte('date', todayYMD)
-                .lte('date', nextWeekYMD),
+            isEligibleForJobs
+                ? supabase
+                    .from('jobs')
+                    .select(`
+                        *,
+                        customer:accounts(id, name, mobile, phone),
+                        quotations(id, quote_number, total_amount, status),
+                        sales_invoices(id, invoice_number, total_amount, paid_amount, status)
+                    `)
+                    .eq('technician_id', partner.id)
+                    .order('scheduled_date', { ascending: true })
+                    .order('created_at', { ascending: false })
+                    .limit(200)
+                : Promise.resolve({ data: [] }),
+            isEligibleForJobs
+                ? supabase
+                    .from('partner_availability')
+                    .select('*')
+                    .eq('technician_id', partner.id)
+                    .gte('date', todayYMD)
+                    .lte('date', nextWeekYMD)
+                : Promise.resolve({ data: [] }),
             supabase
                 .from('partner_wallet_transactions')
                 .select('*')
@@ -83,35 +90,40 @@ export async function GET(request) {
                 .eq('recipient_id', String(partner.id))
                 .order('created_at', { ascending: false })
                 .limit(25),
-            supabase
-                .from('sales_invoices')
-                .select('id, invoice_number, date, total_amount, paid_amount, status, job_id')
-                .eq('technician_id', partner.id)
-                .neq('status', 'cancelled')
-                .order('date', { ascending: false })
-                .limit(50),
-            supabase
-                .from('technician_cash_handovers')
-                .select('*')
-                .eq('technician_id', partner.id)
-                .order('created_at', { ascending: false })
-                .limit(30),
-            supabase
-                .from('expenses')
-                .select('*')
-                .eq('technician_id', partner.id)
-                .order('created_at', { ascending: false })
-                .limit(30),
+            isEligibleForJobs
+                ? supabase
+                    .from('sales_invoices')
+                    .select('id, invoice_number, date, total_amount, paid_amount, status, job_id')
+                    .eq('technician_id', partner.id)
+                    .neq('status', 'cancelled')
+                    .order('date', { ascending: false })
+                    .limit(50)
+                : Promise.resolve({ data: [] }),
+            isEligibleForJobs
+                ? supabase
+                    .from('technician_cash_handovers')
+                    .select('*')
+                    .eq('technician_id', partner.id)
+                    .order('created_at', { ascending: false })
+                    .limit(30)
+                : Promise.resolve({ data: [] }),
+            isEligibleForJobs
+                ? supabase
+                    .from('expenses')
+                    .select('*')
+                    .eq('technician_id', partner.id)
+                    .order('created_at', { ascending: false })
+                    .limit(30)
+                : Promise.resolve({ data: [] }),
         ]);
 
         const settings = mergePartnerSettings(settingsRes.data?.value || {});
         const tierKey = partner.partner_tier || 'freelance';
         const tierPolicy = settings.tiers[tierKey] || settings.tiers.freelance;
-        const isApproved = (partner.onboarding_status || 'approved') === 'approved' && partner.is_active !== false;
 
-        // Open/New job offers pool (only shown to approved partners)
+        // Open/New job offers pool (ONLY shown to completely onboarded, approved & active partners)
         let newOffers = [];
-        if (isApproved) {
+        if (isEligibleForJobs) {
             const { data: openPool } = await supabase
                 .from('jobs')
                 .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at')
@@ -138,26 +150,32 @@ export async function GET(request) {
             }).filter(j => !j.isExcluded);
         }
 
-        const allAssignedJobs = (jobsRes.data || []).map(j => ({
-            ...j,
-            canonical_status: normaliseStatus(j.status),
-        }));
+        const allAssignedJobs = isEligibleForJobs
+            ? (jobsRes.data || []).map(j => ({
+                ...j,
+                canonical_status: normaliseStatus(j.status),
+            }))
+            : [];
 
-        const ongoingJobs = allAssignedJobs.filter(j =>
-            !['closed', 'cancelled', 'new_job_request'].includes(j.canonical_status)
-        );
+        const ongoingJobs = isEligibleForJobs
+            ? allAssignedJobs.filter(j => !['closed', 'cancelled', 'new_job_request'].includes(j.canonical_status))
+            : [];
 
-        const todayJobs = allAssignedJobs.filter(j => {
-            const sched = j.scheduled_date ? String(j.scheduled_date).slice(0, 10) : '';
-            const comp = j.completed_at ? String(j.completed_at).slice(0, 10) : '';
-            return sched === todayYMD || comp === todayYMD || (!['closed', 'cancelled'].includes(j.canonical_status) && (!sched || sched <= todayYMD));
-        });
+        const todayJobs = isEligibleForJobs
+            ? allAssignedJobs.filter(j => {
+                const sched = j.scheduled_date ? String(j.scheduled_date).slice(0, 10) : '';
+                const comp = j.completed_at ? String(j.completed_at).slice(0, 10) : '';
+                return sched === todayYMD || comp === todayYMD || (!['closed', 'cancelled'].includes(j.canonical_status) && (!sched || sched <= todayYMD));
+            })
+            : [];
 
-        // Build 2-day + 14-day availability map
+        // Build 2-day + 14-day availability map (only for eligible partners)
         const availMap = {};
-        (availRes.data || []).forEach(row => {
-            availMap[row.date] = row.status;
-        });
+        if (isEligibleForJobs) {
+            (availRes.data || []).forEach(row => {
+                availMap[row.date] = row.status;
+            });
+        }
         const weeklyOff = String(partner.weekly_off_day || 'Sunday').toLowerCase();
         const getDefaultDayStatus = (ymd) => {
             if (availMap[ymd]) return availMap[ymd];
@@ -166,10 +184,12 @@ export async function GET(request) {
             return weekday === weeklyOff ? 'unavailable' : 'available';
         };
 
-        const quickAvailability = [
-            { date: todayYMD, status: getDefaultDayStatus(todayYMD) },
-            { date: tomorrowYMD, status: getDefaultDayStatus(tomorrowYMD) },
-        ];
+        const quickAvailability = isEligibleForJobs
+            ? [
+                { date: todayYMD, status: getDefaultDayStatus(todayYMD) },
+                { date: tomorrowYMD, status: getDefaultDayStatus(tomorrowYMD) },
+            ]
+            : [];
 
         // Compute Target KPIs
         const closedJobs = allAssignedJobs.filter(j => j.canonical_status === 'closed');
@@ -196,6 +216,7 @@ export async function GET(request) {
             success: true,
             todayYMD,
             partner: sanitizePartner(partner),
+            access,
             tierPolicy,
             settings,
             quickAvailability,
@@ -246,6 +267,18 @@ export async function POST(request) {
 
         const { partner } = authResult;
         const { action } = body;
+        const access = getPartnerAccessState(partner);
+
+        // Blocked or terminated partners can only mark notifications read
+        if ((partner.is_blocked || partner.is_fired) && action !== 'mark_notifications_read') {
+            return NextResponse.json({ success: false, error: access.subtitle || access.title }, { status: 403 });
+        }
+
+        // Work/job/availability actions require complete onboarding + approval + marked active
+        const workActions = ['toggle_availability', 'toggle_emergency_optin', 'accept_offer', 'reject_offer', 'trigger_emergency'];
+        if (workActions.includes(action) && !access.eligibleForJobs) {
+            return NextResponse.json({ success: false, error: access.title || 'Account not approved & active yet' }, { status: 403 });
+        }
 
         // 1. Toggle daily availability
         if (action === 'toggle_availability') {
@@ -318,8 +351,8 @@ export async function POST(request) {
 
         // 4. Accept Offered Job (deducts free lead or wallet lead fee according to tier)
         if (action === 'accept_offer') {
-            if ((partner.onboarding_status || 'approved') !== 'approved' || partner.is_active === false) {
-                return NextResponse.json({ success: false, error: 'Complete onboarding approval before accepting jobs' }, { status: 403 });
+            if (!access.eligibleForJobs) {
+                return NextResponse.json({ success: false, error: access.title || 'Complete onboarding approval and activation before accepting jobs' }, { status: 403 });
             }
 
             const { jobId } = body;
@@ -386,7 +419,7 @@ export async function POST(request) {
                 .eq('id', partner.id);
 
             if (txType) {
-                await supabase.from('partner_wallet_transactions').insert({
+                await safeSupabaseCall(supabase.from('partner_wallet_transactions').insert({
                     technician_id: partner.id,
                     tx_type: txType,
                     amount: txAmount,
@@ -395,15 +428,15 @@ export async function POST(request) {
                     description: txType === 'free_lead_grant'
                         ? `Free lead #${claimedJob.job_number} claimed (${newFreeLeads} free leads remaining)`
                         : `Lead fee debited for job #${claimedJob.job_number}`,
-                }).catch(() => {});
+                }));
             }
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: claimedJob.id,
                 type: 'technician-assigned',
                 message: `Accepted by partner ${partner.name} (${tierCfg.label})`,
                 user_name: partner.name,
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({
                 success: true,
@@ -460,14 +493,14 @@ export async function POST(request) {
                 return NextResponse.json({ success: false, error: 'Enter a valid recharge amount' }, { status: 400 });
             }
 
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'admin',
                 recipient_id: 'admin',
                 title: `Wallet Recharge Request: ₹${amount}`,
                 message: `${partner.name} requested ₹${amount} wallet top-up${reference ? ` (Ref: ${reference})` : ''}.`,
                 link: '/admin?tab=reports',
                 is_read: false,
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({ success: true, message: 'Recharge request submitted for verification' });
         }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
-import { sanitizePartner } from '@/lib/partnerAuth';
+import { sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import { generateAccountSKU } from '@/lib/generateAccountSKU';
 import { logInteractionServer } from '@/lib/log-interaction-server';
 
@@ -14,7 +14,7 @@ export async function GET() {
             return NextResponse.json({ success: false, error: 'DB unavailable' }, { status: 503 });
         }
 
-        const [settingsRes, techRes, walletTxRes, jobsCountRes] = await Promise.all([
+        const [settingsRes, techRes, walletTxRes, jobsCountRes, blockEventsRes] = await Promise.all([
             supabase
                 .from('website_settings')
                 .select('value, updated_at')
@@ -33,6 +33,11 @@ export async function GET() {
                 .from('jobs')
                 .select('technician_id, status, warranty, customer_rating')
                 .not('technician_id', 'is', null),
+            supabase
+                .from('partner_block_events')
+                .select('*')
+                .order('created_at', { ascending: false })
+                .limit(200),
         ]);
 
         const settings = mergePartnerSettings(settingsRes.data?.value || {});
@@ -49,9 +54,17 @@ export async function GET() {
             }
         });
 
+        const blockHistoryByTech = {};
+        (blockEventsRes.data || []).forEach(ev => {
+            if (!ev.technician_id) return;
+            if (!blockHistoryByTech[ev.technician_id]) blockHistoryByTech[ev.technician_id] = [];
+            blockHistoryByTech[ev.technician_id].push(ev);
+        });
+
         const partners = (techRes.data || []).map(t => ({
-            ...sanitizePartner(t),
+            ...sanitizePartner(t, { includeAdminFields: true }),
             jobStats: jobStatsByTech[t.id] || { total: 0, closed: 0, repeats: 0 },
+            blockHistory: blockHistoryByTech[t.id] || [],
         }));
 
         return NextResponse.json({
@@ -115,9 +128,13 @@ export async function POST(request) {
 
         // 2. Approve Partner Application (creates T### ledger if needed & credits free leads)
         if (action === 'approve') {
+            if (partner.is_blocked) {
+                return NextResponse.json({ success: false, error: 'Unblock partner ID before approving' }, { status: 400 });
+            }
             const targetTier = body.partner_tier || partner.partner_tier || 'freelance';
             const tierCfg = settings.tiers[targetTier] || settings.tiers.freelance;
             const freeLeads = Number(body.free_leads_remaining ?? tierCfg.freeLeadsIncluded ?? 5);
+            const activateNow = body.activate_immediately !== false;
 
             let ledgerId = partner.ledger_id || null;
             if (!ledgerId) {
@@ -151,8 +168,8 @@ export async function POST(request) {
                     onboarding_reviewed_at: new Date().toISOString(),
                     onboarding_review_notes: body.notes || null,
                     partner_tier: targetTier,
-                    is_active: true,
-                    status: 'active',
+                    is_active: activateNow,
+                    status: activateNow ? 'active' : 'inactive',
                     date_joined: partner.date_joined || new Date().toISOString().split('T')[0],
                     free_leads_remaining: freeLeads,
                     ledger_id: ledgerId,
@@ -165,34 +182,36 @@ export async function POST(request) {
             if (error) throw error;
 
             if (freeLeads > 0) {
-                await supabase.from('partner_wallet_transactions').insert({
+                await safeSupabaseCall(supabase.from('partner_wallet_transactions').insert({
                     technician_id: technicianId,
                     tx_type: 'free_lead_grant',
                     amount: freeLeads,
                     balance_after: Number(updated.wallet_balance || 0),
-                    description: `Partner activated at ${tierCfg.label} with ${freeLeads} free leads`,
-                }).catch(() => {});
+                    description: `Partner approved at ${tierCfg.label} with ${freeLeads} free leads`,
+                }));
             }
 
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'technician',
                 recipient_id: String(technicianId),
-                title: `Welcome! Approved as ${tierCfg.label}`,
-                message: `Your Sorted Partner account is now live! ${freeLeads > 0 ? `You have ${freeLeads} free leads ready.` : ''}`,
+                title: activateNow ? `Welcome! Approved & Activated (${tierCfg.label})` : `Onboarding Approved (${tierCfg.label})`,
+                message: activateNow
+                    ? `Your Sorted Partner account is now live! ${freeLeads > 0 ? `You have ${freeLeads} free leads ready.` : ''}`
+                    : 'Your onboarding is approved. Admin will mark your Partner ID Active when dispatch starts.',
                 link: '/partner',
                 is_read: false,
-            }).catch(() => {});
+            }));
 
             logInteractionServer({
                 type: 'partner-approved',
                 category: 'account',
                 performedByName: 'Admin',
-                description: `Approved partner ${partner.name} at tier ${targetTier} (${freeLeads} free leads)`,
-                metadata: { technician_id: technicianId, partner_tier: targetTier },
+                description: `Approved partner ${partner.name} at tier ${targetTier} (${freeLeads} free leads, active=${activateNow})`,
+                metadata: { technician_id: technicianId, partner_tier: targetTier, is_active: activateNow },
                 source: 'Admin',
             }).catch(() => {});
 
-            return NextResponse.json({ success: true, partner: sanitizePartner(updated) });
+            return NextResponse.json({ success: true, partner: sanitizePartner(updated, { includeAdminFields: true }) });
         }
 
         // 3. Request Revision / Reject
@@ -215,14 +234,14 @@ export async function POST(request) {
 
             if (error) throw error;
 
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'technician',
                 recipient_id: String(technicianId),
                 title: action === 'reject' ? 'Onboarding Application Declined' : 'Action Required on Your Onboarding',
                 message: notes,
                 link: '/partner',
                 is_read: false,
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({ success: true, partner: sanitizePartner(updated) });
         }
@@ -265,7 +284,7 @@ export async function POST(request) {
             if (error) throw error;
 
             if (deltaAmount !== 0 || deltaFreeLeads !== 0) {
-                await supabase.from('partner_wallet_transactions').insert({
+                await safeSupabaseCall(supabase.from('partner_wallet_transactions').insert({
                     technician_id: technicianId,
                     tx_type: deltaAmount > 0 ? 'credit_recharge' : 'adjustment',
                     amount: deltaAmount !== 0 ? deltaAmount : deltaFreeLeads,
@@ -274,7 +293,7 @@ export async function POST(request) {
                         ? `${reason} (${deltaFreeLeads > 0 ? '+' : ''}${deltaFreeLeads} free leads)`
                         : reason,
                     reference_id: body.reference || null,
-                }).catch(() => {});
+                }));
             }
 
             return NextResponse.json({ success: true, partner: sanitizePartner(updated) });
@@ -295,7 +314,184 @@ export async function POST(request) {
                 .select('*')
                 .single();
             if (error) throw error;
-            return NextResponse.json({ success: true, partner: sanitizePartner(updated) });
+            return NextResponse.json({ success: true, partner: sanitizePartner(updated, { includeAdminFields: true }) });
+        }
+
+        // 7. Toggle Active / Inactive state
+        if (action === 'set_active') {
+            const nextActive = Boolean(body.is_active);
+            if (nextActive) {
+                if (partner.is_blocked) {
+                    return NextResponse.json({ success: false, error: 'Cannot activate a blocked Partner ID. Unblock first.' }, { status: 400 });
+                }
+                if (partner.is_fired) {
+                    return NextResponse.json({ success: false, error: 'Cannot activate a terminated technician.' }, { status: 400 });
+                }
+                if ((partner.onboarding_status || 'approved') !== 'approved') {
+                    return NextResponse.json({ success: false, error: 'Partner must finish onboarding and be approved before marking Active.' }, { status: 400 });
+                }
+            }
+
+            const { data: updated, error } = await supabase
+                .from('technicians')
+                .update({
+                    is_active: nextActive,
+                    status: nextActive ? 'active' : 'inactive',
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', technicianId)
+                .select('*')
+                .single();
+            if (error) throw error;
+
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
+                recipient_type: 'technician',
+                recipient_id: String(technicianId),
+                title: nextActive ? 'Partner ID Marked Active' : 'Partner ID Marked Inactive',
+                message: nextActive
+                    ? 'Your Partner ID is now active! Open the Partner app to view jobs and availability.'
+                    : 'Admin marked your Partner ID inactive. Jobs and offers are temporarily paused.',
+                link: '/partner',
+                is_read: false,
+            }));
+
+            logInteractionServer({
+                type: nextActive ? 'partner-activated' : 'partner-deactivated',
+                category: 'account',
+                performedByName: 'Admin',
+                description: `Admin marked partner ${partner.name} ${nextActive ? 'Active' : 'Inactive'}`,
+                metadata: { technician_id: technicianId, is_active: nextActive },
+                source: 'Admin',
+            }).catch(() => {});
+
+            return NextResponse.json({ success: true, partner: sanitizePartner(updated, { includeAdminFields: true }) });
+        }
+
+        // 8. Block Partner ID with structured reason & audit history
+        if (action === 'block_partner') {
+            const reasonCode = String(body.reason_code || '').trim();
+            const matchedReason = (settings.blockReasons || []).find(r => r.id === reasonCode);
+            const reasonLabel = String(body.reason_label || matchedReason?.label || '').trim();
+            const notes = String(body.notes || '').trim();
+            const showToPartner = body.show_to_partner !== undefined
+                ? Boolean(body.show_to_partner)
+                : (matchedReason ? matchedReason.showToPartner !== false : true);
+            const actor = String(body.actor || 'Admin').trim() || 'Admin';
+
+            if (!reasonCode && !reasonLabel) {
+                return NextResponse.json({ success: false, error: 'Please select a block reason before blocking this Partner ID.' }, { status: 400 });
+            }
+
+            const blockedAt = new Date().toISOString();
+            const { data: updated, error } = await supabase
+                .from('technicians')
+                .update({
+                    is_blocked: true,
+                    is_active: false,
+                    status: 'blocked',
+                    blocked_reason_code: reasonCode || 'custom',
+                    blocked_reason_label: reasonLabel || reasonCode,
+                    blocked_notes: notes || null,
+                    blocked_at: blockedAt,
+                    blocked_by: actor,
+                    show_block_reason_to_partner: showToPartner,
+                    updated_at: blockedAt,
+                })
+                .eq('id', technicianId)
+                .select('*')
+                .single();
+            if (error) throw error;
+
+            await safeSupabaseCall(supabase.from('partner_block_events').insert({
+                technician_id: technicianId,
+                action: 'block',
+                reason_code: reasonCode || 'custom',
+                reason_label: reasonLabel || reasonCode,
+                notes: notes || null,
+                actor,
+                trigger_source: body.trigger_source === 'auto_rule' ? 'auto_rule' : 'manual',
+            }));
+
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
+                recipient_type: 'technician',
+                recipient_id: String(technicianId),
+                title: 'Partner ID Blocked',
+                message: showToPartner
+                    ? `Reason: ${reasonLabel || reasonCode}${notes ? ` — ${notes}` : ''}`
+                    : 'Your Partner ID has been blocked by Operations. Please contact Sorted Support.',
+                link: '/partner',
+                is_read: false,
+            }));
+
+            logInteractionServer({
+                type: 'partner-blocked',
+                category: 'account',
+                performedByName: actor,
+                description: `Blocked partner ${partner.name}: ${reasonLabel || reasonCode}${notes ? ` (${notes})` : ''}`,
+                metadata: { technician_id: technicianId, reason_code: reasonCode, reason_label: reasonLabel },
+                source: 'Admin',
+            }).catch(() => {});
+
+            return NextResponse.json({ success: true, partner: sanitizePartner(updated, { includeAdminFields: true }) });
+        }
+
+        // 9. Unblock Partner ID (with optional reactivation if approved)
+        if (action === 'unblock_partner') {
+            const notes = String(body.notes || '').trim();
+            const actor = String(body.actor || 'Admin').trim() || 'Admin';
+            const canReactivate = Boolean(body.reactivate) && (partner.onboarding_status || 'approved') === 'approved' && !partner.is_fired;
+
+            const { data: updated, error } = await supabase
+                .from('technicians')
+                .update({
+                    is_blocked: false,
+                    is_active: canReactivate,
+                    status: (partner.onboarding_status || 'approved') === 'approved'
+                        ? (canReactivate ? 'active' : 'inactive')
+                        : partner.onboarding_status,
+                    blocked_reason_code: null,
+                    blocked_reason_label: null,
+                    blocked_notes: null,
+                    blocked_at: null,
+                    blocked_by: null,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', technicianId)
+                .select('*')
+                .single();
+            if (error) throw error;
+
+            await safeSupabaseCall(supabase.from('partner_block_events').insert({
+                technician_id: technicianId,
+                action: 'unblock',
+                reason_code: partner.blocked_reason_code || null,
+                reason_label: partner.blocked_reason_label || null,
+                notes: notes || 'Partner ID unblocked by Admin',
+                actor,
+                trigger_source: 'manual',
+            }));
+
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
+                recipient_type: 'technician',
+                recipient_id: String(technicianId),
+                title: canReactivate ? 'Partner ID Unblocked & Activated' : 'Partner ID Unblocked',
+                message: canReactivate
+                    ? 'Your Sorted Partner ID block has been lifted and your account is active again.'
+                    : 'Your Partner ID block has been lifted. Wait for Admin activation if not yet active.',
+                link: '/partner',
+                is_read: false,
+            }));
+
+            logInteractionServer({
+                type: 'partner-unblocked',
+                category: 'account',
+                performedByName: actor,
+                description: `Unblocked partner ${partner.name}${notes ? ` (${notes})` : ''}`,
+                metadata: { technician_id: technicianId, reactivated: canReactivate },
+                source: 'Admin',
+            }).catch(() => {});
+
+            return NextResponse.json({ success: true, partner: sanitizePartner(updated, { includeAdminFields: true }) });
         }
 
         return NextResponse.json({ success: false, error: 'Unsupported action' }, { status: 400 });

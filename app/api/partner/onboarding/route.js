@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { authenticatePartnerRequest, sanitizePartner } from '@/lib/partnerAuth';
+import { authenticatePartnerRequest, sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
 import { logInteractionServer } from '@/lib/log-interaction-server';
 import { generateAccountSKU } from '@/lib/generateAccountSKU';
@@ -42,6 +42,12 @@ export async function PUT(request) {
         }
 
         const { partner } = authResult;
+        if (partner.is_blocked || partner.is_fired) {
+            return NextResponse.json(
+                { success: false, error: 'Your Partner ID is currently blocked. Onboarding changes are disabled.' },
+                { status: 403 }
+            );
+        }
         const action = body.action || 'save_draft'; // 'save_draft' | 'submit'
         const incomingData = body.onboarding_data && typeof body.onboarding_data === 'object' ? body.onboarding_data : {};
         const mergedOnboardingData = {
@@ -155,13 +161,13 @@ export async function PUT(request) {
                 if (ledgerId) updatePayload.ledger_id = ledgerId;
 
                 if (freeLeads > 0) {
-                    await supabase.from('partner_wallet_transactions').insert({
+                    await safeSupabaseCall(supabase.from('partner_wallet_transactions').insert({
                         technician_id: partner.id,
                         tx_type: 'free_lead_grant',
                         amount: freeLeads,
                         balance_after: Number(partner.wallet_balance || 0),
                         description: `Auto-approved L1 Freelancer welcome grant (${freeLeads} free leads)`,
-                    }).catch(() => {});
+                    }));
                 }
             } else {
                 updatePayload.onboarding_status = 'submitted';
@@ -169,14 +175,14 @@ export async function PUT(request) {
             }
 
             // Notify Admin inside app_notifications
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'admin',
                 recipient_id: 'admin',
                 title: canAutoApprove ? 'New Partner Auto-Activated (L1)' : 'New Partner Onboarding Submitted',
                 message: `${updatePayload.name} submitted partner onboarding (${includedPins.length} pincodes, Quiz: ${updatePayload.quiz_score ?? 0}%).`,
                 link: '/admin?tab=reports',
                 is_read: false,
-            }).catch(() => {});
+            }));
 
             logInteractionServer({
                 type: 'partner-onboarding-submitted',

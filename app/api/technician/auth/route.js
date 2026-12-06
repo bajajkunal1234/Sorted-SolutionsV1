@@ -29,6 +29,20 @@ export async function POST(request) {
             )
         }
 
+        if (technician.is_blocked) {
+            const reasonMsg = technician.show_block_reason_to_partner !== false && technician.blocked_reason_label
+                ? `Partner ID blocked: ${technician.blocked_reason_label}`
+                : 'Partner ID is blocked by Admin. Please contact Support.';
+            return NextResponse.json({ error: reasonMsg }, { status: 403 });
+        }
+
+        if ((technician.onboarding_status || 'approved') !== 'approved') {
+            return NextResponse.json(
+                { error: 'Please complete Partner onboarding & await approval on /partner.' },
+                { status: 403 }
+            );
+        }
+
         // Verify password (supports both hashed and legacy plain text)
         let isValid = false
         if (technician.password_hash) {

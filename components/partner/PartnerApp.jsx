@@ -7,11 +7,12 @@ import {
     Calendar, ChevronRight, ArrowRight, HelpCircle, X, CheckCircle2,
     MapPin, Wrench, ShieldCheck, LogOut, Phone, MessageCircle,
     Sparkles, Lock, Award, IndianRupee, RefreshCw, Loader2, User,
-    SlidersHorizontal, ChevronDown, Check, Briefcase
+    SlidersHorizontal, ChevronDown, Check, Briefcase, Ban, PauseCircle
 } from 'lucide-react';
 import {
     DEFAULT_PARTNER_SETTINGS,
     CORE_APPLIANCE_OPTIONS,
+    getPartnerAccessState,
     formatShortDayLabel,
     getGreetingByISTHour,
     getISTDateYMD,
@@ -473,11 +474,19 @@ export default function PartnerApp() {
     };
 
     const obStatus = partner?.onboarding_status || 'draft';
-    const isApproved = obStatus === 'approved' && partner?.is_active !== false;
+    const access = getPartnerAccessState(partner);
+    const isApproved = access.eligibleForJobs;
+    const isBlockedOrFired = access.gate === 'blocked' || access.gate === 'terminated';
     const tierKey = partner?.partner_tier || 'freelance';
     const tierCfg = settings?.tiers?.[tierKey] || DEFAULT_PARTNER_SETTINGS.tiers.freelance;
     const appCfg = settings?.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
     const firstName = partner?.name ? String(partner.name).trim().split(' ')[0] : 'partner';
+
+    useEffect(() => {
+        if (partner && !access.eligibleForJobs && activeTab !== 'home') {
+            setActiveTab('home');
+        }
+    }, [partner, access.eligibleForJobs, activeTab]);
 
     const todayJobs = dashboard?.todayJobs || [];
     const newOffers = dashboard?.newOffers || [];
@@ -737,7 +746,7 @@ export default function PartnerApp() {
                 display: 'flex',
                 flexDirection: 'column',
                 boxShadow: '0 0 40px rgba(15,23,42,0.08)',
-                paddingBottom: 'calc(68px + env(safe-area-inset-bottom))',
+                paddingBottom: isApproved ? 'calc(68px + env(safe-area-inset-bottom))' : 'calc(24px + env(safe-area-inset-bottom))',
             }}>
                 {/* Toast Notification */}
                 {toast && (
@@ -794,7 +803,7 @@ export default function PartnerApp() {
                                 </button>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    {appCfg.showCoinsBadge !== false && (
+                                    {isApproved && appCfg.showCoinsBadge !== false && (
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('money')}
@@ -862,7 +871,7 @@ export default function PartnerApp() {
                                         )}
                                     </button>
 
-                                    {appCfg.showEmergencyButton !== false && (
+                                    {isApproved && appCfg.showEmergencyButton !== false && (
                                         <button
                                             type="button"
                                             onClick={() => setShowEmergencyModal(true)}
@@ -899,11 +908,7 @@ export default function PartnerApp() {
                                         {getGreetingByISTHour()}, {firstName}!
                                     </h2>
                                     <p style={{ margin: 0, fontSize: 12.5, color: '#475569' }}>
-                                        {isApproved
-                                            ? "Let's help you finish your workday"
-                                            : obStatus === 'submitted'
-                                            ? 'Your onboarding application is being verified'
-                                            : 'Complete onboarding to start claiming jobs'}
+                                        {access.subtitle || "Let's help you finish your workday"}
                                     </p>
                                 </div>
                                 <div style={{
@@ -914,15 +919,113 @@ export default function PartnerApp() {
                             </div>
                         </div>
 
-                        {/* Admin Announcement Banner (if active) */}
-                        {appCfg.bannerActive && appCfg.homeAnnouncement && (
+                        {/* Admin Announcement Banner (active eligible partners only) */}
+                        {isApproved && appCfg.bannerActive && appCfg.homeAnnouncement && (
                             <div style={{ margin: '0 16px 12px', padding: '9px 12px', borderRadius: 10, backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: 12, fontWeight: 600 }}>
                                 {appCfg.homeAnnouncement}
                             </div>
                         )}
 
-                        {/* ── SELF-ONBOARDING BLOCK RIGHT ON HOMEPAGE ── */}
-                        {(showWizard || !isApproved) && settings?.onboarding?.showOnboardingBannerOnHome !== false && (
+                        {/* ── BLOCKED / TERMINATED ACCOUNT CARD ── */}
+                        {isBlockedOrFired && (
+                            <div style={{ padding: '4px 16px 18px' }}>
+                                <div style={{
+                                    borderRadius: 16,
+                                    padding: 18,
+                                    border: '1.5px solid #fca5a5',
+                                    backgroundColor: '#fef2f2',
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                                        <div style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#dc2626', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                            <Ban size={20} />
+                                        </div>
+                                        <div>
+                                            <div style={{ fontSize: 11, fontWeight: 800, color: '#b91c1c', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                                                Account Restricted
+                                            </div>
+                                            <div style={{ fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                                                {access.title}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div style={{ padding: '10px 12px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #fecaca', fontSize: 13, color: '#7f1d1d', lineHeight: 1.5 }}>
+                                        <strong>Reason:</strong> {access.subtitle}
+                                        {access.notes && (
+                                            <div style={{ marginTop: 6, color: '#475569', fontSize: 12 }}>
+                                                {access.notes}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <p style={{ margin: '10px 0 12px', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
+                                        Job offers, today’s schedule, and availability updates are disabled while your Partner ID is blocked.
+                                    </p>
+                                    <div style={{ display: 'flex', gap: 8 }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => fetchDashboard()}
+                                            style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#0f172a', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                                        >
+                                            <RefreshCw size={14} /> Refresh Status
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowHelpModal(true)}
+                                            style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+                                        >
+                                            Contact Support
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* ── APPROVED BUT MARKED INACTIVE CARD ── */}
+                        {access.gate === 'inactive' && (
+                            <div style={{ padding: '4px 16px 18px' }}>
+                                <div style={{
+                                    borderRadius: 16,
+                                    padding: 18,
+                                    border: '1.5px solid #cbd5e1',
+                                    backgroundColor: '#f8fafc',
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                                        <div style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#f59e0b', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                            <PauseCircle size={20} />
+                                        </div>
+                                        <div>
+                                            <div style={{ fontSize: 11, fontWeight: 800, color: '#b45309', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                                                Onboarding Approved · Standby
+                                            </div>
+                                            <div style={{ fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                                                {access.title}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+                                        {access.subtitle}
+                                    </p>
+                                    <div style={{ display: 'flex', gap: 8 }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => fetchDashboard()}
+                                            style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#0f172a', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                                        >
+                                            <RefreshCw size={14} /> Refresh Status
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowHelpModal(true)}
+                                            style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+                                        >
+                                            Request Activation
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* ── SELF-ONBOARDING BLOCK RIGHT ON HOMEPAGE (ONLY WHILE NOT APPROVED & ACTIVE) ── */}
+                        {!isBlockedOrFired && access.gate !== 'inactive' && (showWizard || obStatus !== 'approved') && (
                             <div style={{ padding: '0 16px 14px' }}>
                                 {showWizard ? (
                                     <PartnerOnboardingWizard
@@ -1037,6 +1140,9 @@ export default function PartnerApp() {
                             </div>
                         )}
 
+                        {/* Availability, New Jobs & Today's Schedule ONLY shown after full onboarding + Admin approval + marked Active */}
+                        {isApproved && (
+                        <>
                         {/* Availability Strip matching Screenshot ("Sun, Dec 06 · AVAILABLE | Mon, Dec 07 · AVAILABLE | Calendar") */}
                         <div style={{
                             display: 'grid',
@@ -1206,11 +1312,13 @@ export default function PartnerApp() {
                                 </div>
                             )}
                         </div>
+                        </>
+                        )}
                     </>
                 )}
 
                 {/* ═══════════════ NEW JOBS / OFFERS TAB ═══════════════ */}
-                {activeTab === 'new' && (
+                {isApproved && activeTab === 'new' && (
                     <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                             <div>
@@ -1300,7 +1408,7 @@ export default function PartnerApp() {
                 )}
 
                 {/* ═══════════════ ONGOING JOBS TAB ═══════════════ */}
-                {activeTab === 'ongoing' && (
+                {isApproved && activeTab === 'ongoing' && (
                     <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                             <div>
@@ -1357,7 +1465,7 @@ export default function PartnerApp() {
                 )}
 
                 {/* ═══════════════ TARGET & CAREER LADDER TAB ═══════════════ */}
-                {activeTab === 'target' && (
+                {isApproved && activeTab === 'target' && (
                     <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div>
                             <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Targets & Career Path</h2>
@@ -1442,7 +1550,7 @@ export default function PartnerApp() {
                 )}
 
                 {/* ═══════════════ MONEY / WALLET TAB ═══════════════ */}
-                {activeTab === 'money' && (
+                {isApproved && activeTab === 'money' && (
                     <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
@@ -1510,7 +1618,7 @@ export default function PartnerApp() {
                         onClick={() => setShowHelpModal(true)}
                         style={{
                             position: 'fixed',
-                            bottom: 'calc(80px + env(safe-area-inset-bottom))',
+                            bottom: isApproved ? 'calc(80px + env(safe-area-inset-bottom))' : 'calc(18px + env(safe-area-inset-bottom))',
                             right: 'max(16px, calc(50% - 224px))',
                             zIndex: 900,
                             padding: '10px 16px',
@@ -1531,7 +1639,8 @@ export default function PartnerApp() {
                     </button>
                 )}
 
-                {/* ═══════════════ 5 BOTTOM NAVIGATION TABS ═══════════════ */}
+                {/* ═══════════════ 5 BOTTOM NAVIGATION TABS (UNLOCKED AFTER APPROVAL & ACTIVATION) ═══════════════ */}
+                {isApproved && (
                 <nav style={{
                     position: 'fixed',
                     bottom: 0,
@@ -1599,6 +1708,7 @@ export default function PartnerApp() {
                         );
                     })}
                 </nav>
+                )}
 
                 {/* ═══════════════ LEFT NAVIGATION DRAWER (FROM HOMEPAGE) ═══════════════ */}
                 {drawerOpen && (
@@ -1647,10 +1757,10 @@ export default function PartnerApp() {
                                                 </span>
                                                 <span style={{
                                                     padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700,
-                                                    backgroundColor: isApproved ? '#d1fae5' : '#fef3c7',
-                                                    color: isApproved ? '#047857' : '#b45309',
+                                                    backgroundColor: isBlockedOrFired ? '#fee2e2' : isApproved ? '#d1fae5' : access.gate === 'inactive' ? '#e2e8f0' : '#fef3c7',
+                                                    color: isBlockedOrFired ? '#b91c1c' : isApproved ? '#047857' : access.gate === 'inactive' ? '#334155' : '#b45309',
                                                 }}>
-                                                    {isApproved ? 'Verified' : obStatus.replace('_', ' ')}
+                                                    {isBlockedOrFired ? 'Blocked' : isApproved ? 'Active' : access.gate === 'inactive' ? 'Inactive' : obStatus.replace('_', ' ')}
                                                 </span>
                                             </div>
                                         </div>
@@ -1664,14 +1774,14 @@ export default function PartnerApp() {
                             {/* Drawer Items */}
                             <div style={{ padding: '10px 10px', flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
                                 {[
-                                    { icon: Home, label: 'Home Dashboard', onClick: () => { setActiveTab('home'); setShowWizard(false); setDrawerOpen(false); } },
-                                    { icon: ShieldCheck, label: 'Partner Onboarding & KYC', onClick: () => { setActiveTab('home'); setShowWizard(true); setDrawerOpen(false); } },
-                                    { icon: MapPin, label: `Work Pincodes Map (${(partner.service_pincodes || []).length})`, onClick: () => { setShowCoverageModal(true); setDrawerOpen(false); } },
-                                    { icon: Calendar, label: 'Availability & Weekly Off', onClick: () => { setShowAvailabilityModal(true); setDrawerOpen(false); } },
-                                    { icon: Target, label: 'Targets & Promotion Path', onClick: () => { setActiveTab('target'); setDrawerOpen(false); } },
-                                    { icon: Wallet, label: 'Money, Credits & Wallet', onClick: () => { setActiveTab('money'); setDrawerOpen(false); } },
-                                    { icon: HelpCircle, label: 'Help, SOPs & Support', onClick: () => { setShowHelpModal(true); setDrawerOpen(false); } },
-                                ].map((item, idx) => {
+                                    { icon: Home, label: 'Home Dashboard', onClick: () => { setActiveTab('home'); setShowWizard(false); setDrawerOpen(false); }, show: true },
+                                    { icon: ShieldCheck, label: 'Partner Onboarding & KYC', onClick: () => { setActiveTab('home'); setShowWizard(true); setDrawerOpen(false); }, show: access.canEditOnboarding },
+                                    { icon: MapPin, label: `Work Pincodes Map (${(partner.service_pincodes || []).length})`, onClick: () => { setShowCoverageModal(true); setDrawerOpen(false); }, show: access.canEditCoverage },
+                                    { icon: Calendar, label: 'Availability & Weekly Off', onClick: () => { setShowAvailabilityModal(true); setDrawerOpen(false); }, show: isApproved },
+                                    { icon: Target, label: 'Targets & Promotion Path', onClick: () => { setActiveTab('target'); setDrawerOpen(false); }, show: isApproved },
+                                    { icon: Wallet, label: 'Money, Credits & Wallet', onClick: () => { setActiveTab('money'); setDrawerOpen(false); }, show: isApproved },
+                                    { icon: HelpCircle, label: 'Help, SOPs & Support', onClick: () => { setShowHelpModal(true); setDrawerOpen(false); }, show: true },
+                                ].filter(item => item.show).map((item, idx) => {
                                     const Icon = item.icon;
                                     return (
                                         <button
