@@ -27,6 +27,8 @@ let brandLogosFetchPromise = null;
 export default function WebServiceModal({
     service,
     category = null,
+    selectedApplianceType = '',
+    selectedApplianceTypeSlug = '',
     onClose
 }) {
     const { getItemQty, addItem, incrementItem, decrementItem } = useV2Cart();
@@ -270,7 +272,11 @@ export default function WebServiceModal({
                                     <button
                                         type="button"
                                         className="v2-btn-add"
-                                        onClick={() => addItem && addItem(service)}
+                                        onClick={() => addItem && addItem({
+                                            ...service,
+                                            selectedApplianceType: selectedApplianceType || service.selectedApplianceType || service.subcategory || '',
+                                            selectedApplianceTypeSlug: selectedApplianceTypeSlug || service.selectedApplianceTypeSlug || '',
+                                        })}
                                         style={{
                                             height: 36,
                                             minWidth: 88,

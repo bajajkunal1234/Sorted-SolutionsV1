@@ -259,7 +259,13 @@ export default function CheckoutClient() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'prepare_order',
-                    items: items.map(i => ({ id: i.id, qty: i.qty })),
+                    items: items.map(i => ({
+                        id: i.id,
+                        qty: i.qty,
+                        applianceType: i.applianceType || '',
+                        applianceTypeSlug: i.applianceTypeSlug || '',
+                        categoryName: i.categoryName || '',
+                    })),
                     paymentMethod,
                     notes: specialNotes.trim(),
                     session_id: typeof window !== 'undefined' ? sessionStorage.getItem('sorted_session_id') : null,

@@ -303,21 +303,23 @@ export async function POST(request) {
             });
         }
 
-        trackLeadAttribution(supabase, {
-            phone: phone10,
-            conversion_type: 'manual_account',
-            name,
-            status: 'converted',
-            notes: `OTP signup (${email}) · ${formattedFullAddress}`,
-            lead_source: 'website_otp_signup',
-            first_contact_at: new Date().toISOString(),
-        }).catch(() => {});
-
-        fireNotification('new_customer_signup', {
-            customer_name: name,
-            customer_phone: phone10,
-            locality: locality || city,
-        }).catch(() => {});
+        await Promise.allSettled([
+            trackLeadAttribution(supabase, {
+                phone: phone10,
+                conversion_type: 'manual_account',
+                name,
+                status: 'converted',
+                notes: `OTP signup (${email}) · ${formattedFullAddress}`,
+                lead_source: 'website_otp_signup',
+                first_contact_at: new Date().toISOString(),
+            }),
+            fireNotification('new_customer_signup', {
+                customer_id: ledgerId ? String(ledgerId) : undefined,
+                customer_name: name,
+                customer_phone: phone10,
+                locality: locality || city,
+            }),
+        ]);
 
         return NextResponse.json({
             success: true,

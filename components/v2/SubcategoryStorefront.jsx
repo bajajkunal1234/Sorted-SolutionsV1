@@ -566,7 +566,11 @@ export default function SubcategoryStorefront({
                                                         {qty === 0 ? (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => addItem(service)}
+                                                                onClick={() => addItem({
+                                                                    ...service,
+                                                                    selectedApplianceType: subcategory?.name || service.subcategory || '',
+                                                                    selectedApplianceTypeSlug: subcategory?.slug || '',
+                                                                })}
                                                                 style={{
                                                                     padding: '6px 16px',
                                                                     borderRadius: 8,
@@ -1101,6 +1105,8 @@ export default function SubcategoryStorefront({
                 <WebServiceModal
                     service={selectedServiceModal}
                     category={category}
+                    selectedApplianceType={subcategory?.name || selectedServiceModal.subcategory || ''}
+                    selectedApplianceTypeSlug={subcategory?.slug || ''}
                     onClose={() => setSelectedServiceModal(null)}
                 />
             )}

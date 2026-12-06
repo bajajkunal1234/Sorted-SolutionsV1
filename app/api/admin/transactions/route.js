@@ -601,7 +601,7 @@ export async function POST(request) {
             data.account_name?.toLowerCase().includes('bank');
 
         if (notifEvent && data.account_id && !isInternalAccount) {
-            fireNotification(notifEvent, {
+            await fireNotification(notifEvent, {
                 job_id: data.job_id ? String(data.job_id) : undefined,
                 customer_id: String(data.account_id),
                 customer_name: data.account_name || undefined,

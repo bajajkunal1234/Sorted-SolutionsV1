@@ -296,7 +296,7 @@ export async function PUT(request, { params }) {
                 metadata: { latitude: body.latitude || null, longitude: body.longitude || null },
                 source: 'Technician App'
             });
-            fireNotification('job_diagnosing', {
+            await fireNotification('job_diagnosing', {
                 job_id: String(id), job_number: existing?.job_number,
                 customer_id: customerId || undefined,
                 technician_id: existing?.technician_id ? String(existing.technician_id) : undefined,
@@ -434,7 +434,7 @@ export async function PUT(request, { params }) {
                 customerId, customerName, performedByName: techName,
                 description: `Job #${jobRef} — ${statusMsg}`, source: 'Technician App'
             });
-            fireNotification('quotation_approved', {
+            await fireNotification('quotation_approved', {
                 job_id: String(id), job_number: existing?.job_number,
                 customer_id: customerId || undefined,
                 technician_id: existing?.technician_id ? String(existing.technician_id) : undefined,
@@ -464,7 +464,7 @@ export async function PUT(request, { params }) {
                 customerId, customerName, performedByName: techName,
                 description: `Job #${jobRef} — ${statusMsg}`, source: 'Technician App'
             });
-            fireNotification('job_closed', {
+            await fireNotification('job_closed', {
                 job_id: String(id), job_number: existing?.job_number,
                 customer_id: customerId || undefined,
                 technician_id: existing?.technician_id ? String(existing.technician_id) : undefined,
@@ -501,7 +501,7 @@ export async function PUT(request, { params }) {
                 customerId, customerName, performedByName: techName,
                 description: `Job #${jobRef} — ${statusMsg}`, source: 'Technician App'
             });
-            fireNotification('job_closed', {
+            await fireNotification('job_closed', {
                 job_id: String(id), job_number: existing?.job_number,
                 customer_id: customerId || undefined,
                 technician_id: existing?.technician_id ? String(existing.technician_id) : undefined,
@@ -582,7 +582,7 @@ export async function PUT(request, { params }) {
 
             const notifEvent = STATUS_TO_EVENT[updates.status];
             if (notifEvent) {
-                fireNotification(notifEvent, {
+                await fireNotification(notifEvent, {
                     job_id: String(id), job_number: existing?.job_number,
                     customer_id: customerId || undefined,
                     technician_id: existing?.technician_id ? String(existing.technician_id) : undefined,

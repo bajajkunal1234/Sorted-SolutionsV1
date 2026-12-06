@@ -1405,7 +1405,12 @@ export default function CategoryStorefront({
                                                                     type="button"
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
-                                                                        addItem(service);
+                                                                        const selectedSubObj = activeSubcategories.find(s => s.slug === selectedSubcategory);
+                                                                        addItem({
+                                                                            ...service,
+                                                                            selectedApplianceType: selectedSubObj?.name || service.subcategory || '',
+                                                                            selectedApplianceTypeSlug: selectedSubObj?.slug || selectedSubcategory || '',
+                                                                        });
                                                                     }}
                                                                     style={{
                                                                         padding: '4px 12px',
@@ -1566,13 +1571,18 @@ export default function CategoryStorefront({
             </div>
 
             {/* ══════════════ SERVICE DETAIL POPUP MODAL ══════════════ */}
-            {selectedServiceModal && (
-                <WebServiceModal
-                    service={selectedServiceModal}
-                    category={activeFilterCategory || category}
-                    onClose={handleCloseServiceModal}
-                />
-            )}
+            {selectedServiceModal && (() => {
+                const selectedSubObj = activeSubcategories.find(s => s.slug === selectedSubcategory);
+                return (
+                    <WebServiceModal
+                        service={selectedServiceModal}
+                        category={activeFilterCategory || category}
+                        selectedApplianceType={selectedSubObj?.name || selectedServiceModal.subcategory || ''}
+                        selectedApplianceTypeSlug={selectedSubObj?.slug || selectedSubcategory || ''}
+                        onClose={handleCloseServiceModal}
+                    />
+                );
+            })()}
 
             {/* ══════════════ MOBILE STICKY BOTTOM CART FOOTER BAR ══════════════ */}
             {totals.count > 0 && (

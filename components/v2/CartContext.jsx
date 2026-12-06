@@ -149,17 +149,30 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
 
     const addItem = useCallback((service) => {
         if (!service?.id) return;
+        const selectedApplianceType = String(
+            service.selectedApplianceType || service.applianceType || service.subcategory || ''
+        ).trim();
+        const selectedApplianceTypeSlug = String(
+            service.selectedApplianceTypeSlug || service.applianceTypeSlug || ''
+        ).trim();
         trackVisitorEvent('cart_add', `Added ${service.name}`, {
             serviceId: service.id,
             name: service.name,
             price: Number(service.price) || 0,
             category: service.categoryName || service.categorySlug || '',
+            ...(selectedApplianceType ? { applianceType: selectedApplianceType } : {}),
         });
         setItems(prev => {
             const idx = prev.findIndex(i => i.id === service.id);
             if (idx > -1) {
                 const copy = [...prev];
-                copy[idx] = { ...copy[idx], qty: copy[idx].qty + 1 };
+                copy[idx] = {
+                    ...copy[idx],
+                    qty: copy[idx].qty + 1,
+                    ...(selectedApplianceType && !copy[idx].applianceType
+                        ? { applianceType: selectedApplianceType, applianceTypeSlug: selectedApplianceTypeSlug }
+                        : {}),
+                };
                 return copy;
             }
             return [
@@ -167,8 +180,12 @@ export function CartProvider({ children, initialLogos = null, initialCallPhone =
                 {
                     id: service.id,
                     name: service.name,
+                    dbCategory: service.dbCategory || '',
                     categorySlug: service.categorySlug,
                     categoryName: service.categoryName,
+                    subcategory: service.subcategory || '',
+                    applianceType: selectedApplianceType,
+                    applianceTypeSlug: selectedApplianceTypeSlug,
                     subgroup: service.subgroup,
                     price: Number(service.price) || 0,
                     mrp: Number(service.mrp) || Number(service.price) || 0,

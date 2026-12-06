@@ -186,8 +186,8 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                     websiteSettings: false
                 }));
 
-                // Auto-match names to IDs for booking requests
-                if (existingJob?.status === 'booking_request' || existingJob?.status === 'new_job_request') {
+                // Auto-match names to IDs for BOTH booking requests and Edit Job
+                if (existingJob) {
                     // Parse the booking notes JSON for richer matching data
                     let bookingNotes = {};
                     try {
@@ -199,10 +199,38 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                     // Show visitor's booking address as a hint
                     const visitorAddr = bookingNotes.customer?.address;
                     if (visitorAddr) {
-                        const addrStr = [visitorAddr.line1, visitorAddr.locality, visitorAddr.city, visitorAddr.pincode]
+                        const addrStr = [visitorAddr.flat_number, visitorAddr.building_name, visitorAddr.street || visitorAddr.line1, visitorAddr.locality, visitorAddr.city, visitorAddr.pincode]
                             .filter(Boolean).join(', ');
                         if (addrStr) setBookingAddressHint(addrStr);
                     }
+
+                    const normalizeApplianceNeedle = (val = '') => {
+                        const s = String(val || '').toLowerCase().trim();
+                        if (!s) return '';
+                        if (s === 'microwave & oven' || s.includes('microwave') || s.includes('oven')) return 'oven';
+                        if (s === 'hob & gas stove' || s.includes('hob') || s.includes('stove') || s.includes('chimney') || s.includes('himney')) return 'hob top stoves';
+                        if (s === 'ac' || s.includes('air condition')) return 'air conditioner';
+                        if (s.includes('washing') || s.includes('washer')) return 'washing machine';
+                        if (s.includes('refrigerator') || s.includes('fridge')) return 'refrigerator';
+                        if (s === 'ro' || s.includes('water purifier') || s.includes('ro water')) return 'water purifier';
+                        return s;
+                    };
+
+                    const normalizeSubcatNeedle = (val = '') => {
+                        const s = String(val || '').toLowerCase().trim();
+                        if (!s) return '';
+                        const ignored = ['popular services', 'servicing & check-up', 'repair & cooling fix', 'cooling & gas', 'repair & leakage'];
+                        if (ignored.includes(s)) return '';
+                        const aliases = {
+                            'ro purifier': 'domestic / ro water purifier',
+                            'uv / uf purifier': 'domestic / ro water purifier',
+                            'otg & built-in oven': 'otg oven',
+                            'built-in hob': 'in-built hobs',
+                            'front load repair': 'front load',
+                            'top load repair': 'top load',
+                        };
+                        return aliases[s] || s;
+                    };
 
                     setFormData(prev => {
                         const updates = {};
@@ -217,65 +245,91 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                             if (match) updates.customer = match;
                         }
 
-                        // Match appliance (category in website settings)
-                        const rawAppliance = existingJob.appliance || existingJob.category || bookingNotes.categoryName || '';
-                        const applianceToMatch = (typeof rawAppliance === 'string' ? rawAppliance : rawAppliance?.name || '').toLowerCase().trim();
+                        // Match appliance: check category/applianceName first (never let issue name masquerade as appliance)
+                        const issueCheck = String(existingJob.issue || bookingNotes.issueName || '').toLowerCase().trim();
+                        const rawAppStr = typeof existingJob.appliance === 'string' ? existingJob.appliance : (existingJob.appliance?.name || '');
+                        const safeAppStr = rawAppStr && rawAppStr.toLowerCase().trim() !== issueCheck ? rawAppStr : '';
+                        const rawAppliance = existingJob.category || bookingNotes.applianceName || bookingNotes.categoryName || safeAppStr || rawAppStr || '';
+                        const rawLower = String(rawAppliance).toLowerCase().trim();
+                        const aliasLower = normalizeApplianceNeedle(rawLower);
+
                         let matchedCategory = null;
-                        if (applianceToMatch && !prev.product?.id) {
-                            matchedCategory = categoriesData.find(c => {
-                                const cName = (c.name || '').toLowerCase().trim();
-                                return cName === applianceToMatch || cName.includes(applianceToMatch) || applianceToMatch.includes(cName);
-                            });
+                        if ((rawLower || aliasLower) && !prev.product?.id) {
+                            matchedCategory =
+                                categoriesData.find(c => (c.name || '').toLowerCase().trim() === aliasLower) ||
+                                categoriesData.find(c => (c.name || '').toLowerCase().trim() === rawLower) ||
+                                categoriesData.find(c => {
+                                    const cName = (c.name || '').toLowerCase().trim();
+                                    return (aliasLower && (cName.includes(aliasLower) || aliasLower.includes(cName))) ||
+                                        (rawLower && (cName.includes(rawLower) || rawLower.includes(cName)));
+                                }) ||
+                                null;
                             if (matchedCategory) {
                                 updates.product = matchedCategory;
                                 setErrors(errs => { const e = { ...errs }; delete e.product; return e; });
                             }
                         }
 
-                        // Match Appliance Type (subcategory) using notes.subcategoryName / existingJob.subcategory
-                        const rawSubcat = existingJob.subcategory || bookingNotes.subcategoryName || '';
-                        const subcatToMatch = (typeof rawSubcat === 'string' ? rawSubcat : rawSubcat?.name || '').toLowerCase().trim();
-                        if (subcatToMatch && !prev.subcategory?.id) {
-                            // Look inside the matched category's subcategories first, then all categories
+                        // Match Appliance Type (subcategory) inside matchedCategory first
+                        const rawSubcat =
+                            existingJob.subcategory ||
+                            bookingNotes.subcategoryName ||
+                            bookingNotes.items?.[0]?.applianceType ||
+                            bookingNotes.items?.[0]?.subcategory ||
+                            '';
+                        const subRawLower = (typeof rawSubcat === 'string' ? rawSubcat : rawSubcat?.name || '').toLowerCase().trim();
+                        const subAliasLower = normalizeSubcatNeedle(subRawLower);
+                        if ((subAliasLower || subRawLower) && !prev.subcategory?.id) {
                             const searchIn = matchedCategory
                                 ? (matchedCategory.subcategories || [])
                                 : categoriesData.flatMap(c => c.subcategories || []);
-                            const subcatMatch = searchIn.find(s => {
-                                const sName = (s.name || '').toLowerCase().trim();
-                                return sName === subcatToMatch || sName.includes(subcatToMatch) || subcatToMatch.includes(sName);
-                            });
+                            const subcatMatch =
+                                searchIn.find(s => (s.name || '').toLowerCase().trim() === subAliasLower) ||
+                                searchIn.find(s => (s.name || '').toLowerCase().trim() === subRawLower) ||
+                                searchIn.find(s => {
+                                    const sName = (s.name || '').toLowerCase().trim();
+                                    return (subAliasLower && (sName.includes(subAliasLower) || subAliasLower.includes(sName))) ||
+                                        (subRawLower && !['servicing & check-up', 'popular services'].includes(subRawLower) && (sName.includes(subRawLower) || subRawLower.includes(sName)));
+                                }) ||
+                                null;
                             if (subcatMatch) {
                                 updates.subcategory = subcatMatch;
                             }
                         }
 
                         // Match Brand from Booking Brands (active only)
-                        // Try: existingJob.brand (name string) then notes.brandName
                         const rawBrand = existingJob.brand;
                         const brandStr = (typeof rawBrand === 'string' ? rawBrand
                             : (rawBrand?.name || rawBrand?.title || bookingNotes.brandName || '')).toLowerCase().trim();
 
                         if (brandStr && !prev.brand?.id) {
                             const activeBrands = (data.brands || []).filter(b => b.is_active !== false);
-                            const match = activeBrands.find(b => {
-                                const bName = (b.name || '').toLowerCase().trim();
-                                return bName === brandStr || bName.includes(brandStr) || brandStr.includes(bName);
-                            });
+                            const match =
+                                activeBrands.find(b => (b.name || '').toLowerCase().trim() === brandStr) ||
+                                activeBrands.find(b => {
+                                    const bName = (b.name || '').toLowerCase().trim();
+                                    return bName.includes(brandStr) || brandStr.includes(bName);
+                                });
                             if (match) updates.brand = match;
                         }
 
-                        // Match Issue from Website Settings
-                        const rawIssue = (existingJob.issue || bookingNotes.issueName || '').toLowerCase().trim();
+                        // Match Issue from Website Settings — search inside matchedCategory FIRST!
+                        const rawIssue = (typeof existingJob.issue === 'string'
+                            ? existingJob.issue
+                            : (existingJob.issue?.name || bookingNotes.issueName || '')
+                        ).toLowerCase().trim();
                         if (rawIssue && !prev.issue?.id) {
-                            const match = flattenedIssues.find(i =>
-                                (i.name || '').toLowerCase().trim() === rawIssue ||
-                                (i.title || '').toLowerCase().trim() === rawIssue ||
-                                rawIssue.includes((i.name || '').toLowerCase().trim())
-                            );
+                            const categoryIssues = matchedCategory
+                                ? flattenedIssues.filter(i => i.categoryId === matchedCategory.id)
+                                : flattenedIssues;
+                            const findIssue = (pool) =>
+                                pool.find(i => (i.name || '').toLowerCase().trim() === rawIssue || (i.title || '').toLowerCase().trim() === rawIssue) ||
+                                pool.find(i => (i.name || '').toLowerCase().trim() && rawIssue.includes((i.name || '').toLowerCase().trim()));
+
+                            const match = findIssue(categoryIssues) || (matchedCategory ? null : findIssue(flattenedIssues));
                             if (match) {
                                 updates.issue = match;
-                                // If appliance not yet matched, pick it from the issue's categoryId
-                                if (match.categoryId && !updates.product) {
+                                if (match.categoryId && !updates.product && !matchedCategory) {
                                     const catMatch = categoriesData.find(c => c.id === match.categoryId);
                                     if (catMatch) {
                                         updates.product = catMatch;
@@ -290,8 +344,6 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                             return {
                                 ...prev,
                                 ...updates,
-                                // Use the existing standardized description if available,
-                                // otherwise fall back to issue name so the field isn't blank
                                 jobName: prev.jobName || existingJob.description || updates.issue?.name || existingJob.issue || ''
                             };
                         }

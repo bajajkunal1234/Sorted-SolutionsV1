@@ -131,7 +131,7 @@ export async function PATCH(request, { params }) {
                 source: 'Customer App'
             });
 
-            fireNotification('job_cancelled', {
+            await fireNotification('job_cancelled', {
                 job_id: String(id), job_number: job.job_number,
                 customer_id: job.customer_id ? String(job.customer_id) : undefined,
                 technician_id: job.technician_id ? String(job.technician_id) : undefined,
@@ -187,7 +187,7 @@ export async function PATCH(request, { params }) {
                 source: 'Customer App'
             });
 
-            fireNotification('job_rescheduled_cx', {
+            await fireNotification('job_rescheduled_cx', {
                 job_id: String(id), job_number: job.job_number,
                 customer_id: job.customer_id ? String(job.customer_id) : undefined,
                 technician_id: job.technician_id ? String(job.technician_id) : undefined,
@@ -224,7 +224,7 @@ export async function PATCH(request, { params }) {
                 source: 'Customer App'
             });
 
-            fireNotification('quotation_approved', {
+            await fireNotification('quotation_approved', {
                 job_id: String(id), job_number: job.job_number,
                 customer_id: job.customer_id ? String(job.customer_id) : undefined,
                 technician_id: job.technician_id ? String(job.technician_id) : undefined,
@@ -301,7 +301,7 @@ export async function PATCH(request, { params }) {
                 source: 'Customer App'
             });
 
-            fireNotification('customer_note_added', {
+            await fireNotification('customer_note_added', {
                 job_id: String(id), job_number: job.job_number,
                 customer_id: job.customer_id ? String(job.customer_id) : undefined,
                 technician_id: job.technician_id ? String(job.technician_id) : undefined,

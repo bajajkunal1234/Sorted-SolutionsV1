@@ -278,32 +278,38 @@ function BookingReviewModal({ booking, onClose, onConverted, onDismissed }) {
 
 
     // ── Job pre-fill ────────────────────────────────────────────────────────────
-    const jobPrefill = useMemo(() => ({
-        id: booking.id,
-        job_number: booking.job_number,
-        status: 'new_job_request',
-        category: bd.categoryName || booking.category || '',
-        subcategory: bd.subcategoryName || booking.subcategory || '',
-        appliance: bd.applianceName || booking.appliance || bd.categoryName || booking.category || '',
-        brand: bd.brandName || booking.brand || '',
-        issue: bd.issueName || booking.issue || '',
-        description: bd.description || booking.description || '',
-        scheduled_date: schedule.date || booking.scheduled_date || '',
-        scheduled_time: schedule.slot || booking.scheduled_time || '',
-        customer_id: createdCustomer?.id || null,
-        customer: createdCustomer || null,
-        property: {
-            id: booking.property_id || `booking-${booking.id}`,
-            property_name: 'Home',
-            address: fullAddress,
-            flat_number: addr.flat_number || addr.apartment || '',
-            building_name: addr.building_name || addr.building || '',
-            locality: addr.locality || '',
-            pincode: addr.zip || addr.pincode || '',
-        },
-        warranty: booking.warranty || (bd.serviceCoverage === 'warranty') || false,
-        warranty_proof: booking.warranty_proof || bd.warrantyInfo || '',
-    }), [booking, bd, schedule, createdCustomer, fullAddress, addr]);
+    const jobPrefill = useMemo(() => {
+        const cleanCategory = booking.category || bd.categoryName || '';
+        const cleanSubcategory = booking.subcategory || bd.subcategoryName || bd.items?.[0]?.applianceType || '';
+        const cleanIssue = bd.issueName || booking.issue || '';
+        const rawApp = bd.applianceName || (booking.appliance && booking.appliance !== cleanIssue ? booking.appliance : '') || cleanCategory;
+        return {
+            id: booking.id,
+            job_number: booking.job_number,
+            status: 'new_job_request',
+            category: cleanCategory,
+            subcategory: cleanSubcategory,
+            appliance: rawApp,
+            brand: bd.brandName || booking.brand || '',
+            issue: cleanIssue,
+            description: bd.description || booking.description || '',
+            scheduled_date: schedule.date || booking.scheduled_date || '',
+            scheduled_time: schedule.slot || booking.scheduled_time || '',
+            customer_id: createdCustomer?.id || null,
+            customer: createdCustomer || null,
+            property: {
+                id: booking.property_id || `booking-${booking.id}`,
+                property_name: 'Home',
+                address: fullAddress,
+                flat_number: addr.flat_number || addr.apartment || '',
+                building_name: addr.building_name || addr.building || '',
+                locality: addr.locality || '',
+                pincode: addr.zip || addr.pincode || '',
+            },
+            warranty: booking.warranty || (bd.serviceCoverage === 'warranty') || false,
+            warranty_proof: booking.warranty_proof || bd.warrantyInfo || '',
+        };
+    }, [booking, bd, schedule, createdCustomer, fullAddress, addr]);
 
     // ── Account button rendering ────────────────────────────────────────────────
     const renderAccountButton = () => {
@@ -454,7 +460,10 @@ function BookingReviewModal({ booking, onClose, onConverted, onDismissed }) {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-md)', marginBottom: 'var(--spacing-md)' }}>
                         <div>
                             <label className="form-label" style={{ color: 'var(--text-tertiary)' }}>SERVICE</label>
-                            <div style={{ fontWeight: 600 }}>{booking.category}</div>
+                            <div style={{ fontWeight: 600 }}>
+                                {booking.category}
+                                {(bd.subcategoryName || booking.subcategory) ? ` (${bd.subcategoryName || booking.subcategory})` : ''}
+                            </div>
                             <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>{booking.issue || booking.subcategory}</div>
                         </div>
                         <div>

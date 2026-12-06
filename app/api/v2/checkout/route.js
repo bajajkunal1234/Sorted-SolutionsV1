@@ -13,6 +13,56 @@ import { calculateCartTotals, normalizeWebServiceItem } from '@/lib/v2/catalogCo
 
 export const dynamic = 'force-dynamic';
 
+function resolveCanonicalAppliance(rawCategory = '') {
+    const c = String(rawCategory || '').trim().toLowerCase();
+    if (!c) return '';
+    if (c === 'oven' || c.includes('microwave') || c.includes('oven')) return 'Oven';
+    if (c.includes('hob') || c.includes('stove') || c.includes('chimney') || c.includes('himney')) return 'HOB Top Stoves';
+    if (c === 'ac' || c.includes('air conditioner') || c.includes('air condition')) return 'Air Conditioner';
+    if (c.includes('washing machine') || c.includes('washer')) return 'Washing Machine';
+    if (c.includes('refrigerator') || c.includes('fridge')) return 'Refrigerator';
+    if (c.includes('water purifier') || c.includes('purifier') || c === 'ro' || c.includes('ro water')) return 'Water Purifier';
+    return String(rawCategory || '').trim();
+}
+
+function resolveCanonicalApplianceType(rawType = '') {
+    const raw = String(rawType || '').trim();
+    if (!raw) return '';
+    const t = raw.toLowerCase();
+    const aliasMap = {
+        'microwave-oven': 'Microwave Oven',
+        'microwave oven': 'Microwave Oven',
+        'otg-oven': 'OTG Oven',
+        'otg & built-in oven': 'OTG Oven',
+        'otg oven': 'OTG Oven',
+        'built-in-oven': 'Built-in Oven',
+        'built-in oven': 'Built-in Oven',
+        'split-ac': 'Split AC',
+        'split ac': 'Split AC',
+        'window-ac': 'Window AC',
+        'window ac': 'Window AC',
+        'single-door': 'Single Door',
+        'single door': 'Single Door',
+        'double-door': 'Double Door',
+        'double door': 'Double Door',
+        'side-by-side': 'Side by Side',
+        'side by side': 'Side by Side',
+        'front-load': 'Front Load',
+        'front load': 'Front Load',
+        'top-load': 'Top Load',
+        'top load': 'Top Load',
+        'semi-automatic': 'Semi-Automatic',
+        'ro-purifier': 'Domestic / RO Water Purifier',
+        'ro purifier': 'Domestic / RO Water Purifier',
+        'uv-purifier': 'Domestic / RO Water Purifier',
+        'uv / uf purifier': 'Domestic / RO Water Purifier',
+        'built-in-hob': 'In-Built Hobs',
+        'built-in hob': 'In-Built Hobs',
+        'in-built hobs': 'In-Built Hobs',
+    };
+    return aliasMap[t] || raw;
+}
+
 function getTodayIST() {
     const now = new Date();
     const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
@@ -403,9 +453,10 @@ export async function POST(request) {
                     },
                 ]);
 
-                fireNotification('payment_received_online', {
+                await fireNotification('payment_received_online', {
                     job_id: String(job_id),
                     customer_id: account_id ? String(account_id) : undefined,
+                    customer_name: account_name || undefined,
                     amount: Number(amount) || 0,
                     payment_id: razorpay_payment_id,
                 }).catch(() => {});
@@ -461,9 +512,14 @@ export async function POST(request) {
 
         // 1. Verify authentic catalog items from DB (strictly subtype='web' & status='active')
         const qtyMap = {};
+        const clientMetaMap = {};
         items.forEach(entry => {
             if (entry?.id) {
                 qtyMap[entry.id] = Math.max(1, parseInt(entry.qty, 10) || 1);
+                clientMetaMap[entry.id] = {
+                    applianceType: String(entry.applianceType || '').trim(),
+                    applianceTypeSlug: String(entry.applianceTypeSlug || '').trim(),
+                };
             }
         });
         const requestedIds = Object.keys(qtyMap);
@@ -474,7 +530,7 @@ export async function POST(request) {
         const { data: dbItems, error: invError } = await supabase
             .from('inventory')
             .select(
-                'id, name, category, sku, unit, unit_of_measure, description, type, subtype, status, sale_price, selling_price, retail_price, gst_applicable, gst_rate, sac_code, hsn_code, images, terms_conditions, service_terms_template, job_type'
+                'id, name, category, subcategory, sku, unit, unit_of_measure, description, type, subtype, status, sale_price, selling_price, retail_price, gst_applicable, gst_rate, sac_code, hsn_code, images, terms_conditions, service_terms_template, job_type, web_details'
             )
             .in('id', requestedIds)
             .eq('subtype', 'web')
@@ -494,8 +550,15 @@ export async function POST(request) {
 
         const cartLineItems = dbItems.map(row => {
             const normalized = normalizeWebServiceItem(row);
+            const meta = clientMetaMap[row.id] || {};
+            const resolvedType = resolveCanonicalApplianceType(
+                meta.applianceType || meta.applianceTypeSlug || normalized.subcategory || row.web_details?.subcategory || ''
+            );
+            const canonicalAppliance = resolveCanonicalAppliance(normalized.dbCategory || normalized.categoryName);
             return {
                 ...normalized,
+                canonicalAppliance,
+                applianceType: resolvedType,
                 qty: qtyMap[row.id] || 1,
                 unit: row.unit_of_measure || row.unit || 'Unit',
             };
@@ -556,9 +619,9 @@ export async function POST(request) {
                 customer_id: resolved.customerId,
                 property_id: resolved.resolvedPropertyId,
                 customer_name: resolved.customerName,
-                category: primaryItem.categoryName,
-                subcategory: primaryItem.subgroup,
-                appliance: primaryItem.name,
+                category: primaryItem.canonicalAppliance || primaryItem.categoryName,
+                subcategory: primaryItem.applianceType || null,
+                appliance: primaryItem.canonicalAppliance || primaryItem.categoryName,
                 issue: summaryTitles,
                 description: jobDescription,
                 amount: totals.grandTotal,
@@ -571,10 +634,18 @@ export async function POST(request) {
                     origin: 'v2_cart',
                     paymentMethod,
                     specialInstructions: notes || '',
+                    categoryName: primaryItem.canonicalAppliance || primaryItem.categoryName,
+                    v2CategoryName: primaryItem.categoryName,
+                    applianceName: primaryItem.canonicalAppliance || primaryItem.categoryName,
+                    subcategoryName: primaryItem.applianceType || '',
+                    issueName: summaryTitles,
                     schedule,
                     items: cartLineItems.map(i => ({
                         id: i.id,
                         name: i.name,
+                        appliance: i.canonicalAppliance || i.categoryName,
+                        applianceType: i.applianceType || '',
+                        subgroup: i.subgroup || '',
                         qty: i.qty,
                         price: i.price,
                         gstRate: i.gstRate,
@@ -687,31 +758,31 @@ export async function POST(request) {
                 ]);
         } catch (_) {}
 
-        logInteractionServer({
-            type: 'booking-created-website',
-            category: 'job',
-            jobId: String(job.id),
-            customerId: resolved.customerId,
-            customerName: resolved.customerName,
-            description: `V2 Cart Order: ${summaryTitles} (${bookingNumber})`,
-            metadata: { bookingNumber, itemsCount: cartLineItems.length, total: totals.grandTotal, pincode },
-            source: 'Website V2',
-        }).catch(() => {});
-
-        trackLeadAttribution(supabase, {
-            phone: formattedPhone,
-            session_id,
-            conversion_type: 'web_booking',
-            name: resolved.customerName,
-            status: 'converted',
-        }).catch(() => {});
-
-        fireNotification('booking_created_website', {
-            job_id: String(job.id),
-            job_number: job.job_number,
-            customer_id: resolved.customerId ? String(resolved.customerId) : undefined,
-            customer_name: resolved.customerName,
-        }).catch(() => {});
+        await Promise.allSettled([
+            logInteractionServer({
+                type: 'booking-created-website',
+                category: 'job',
+                jobId: String(job.id),
+                customerId: resolved.customerId,
+                customerName: resolved.customerName,
+                description: `V2 Cart Order: ${summaryTitles} (${bookingNumber})`,
+                metadata: { bookingNumber, itemsCount: cartLineItems.length, total: totals.grandTotal, pincode },
+                source: 'Website V2',
+            }),
+            trackLeadAttribution(supabase, {
+                phone: formattedPhone,
+                session_id,
+                conversion_type: 'web_booking',
+                name: resolved.customerName,
+                status: 'converted',
+            }),
+            fireNotification('booking_created_website', {
+                job_id: String(job.id),
+                job_number: job.job_number,
+                customer_id: resolved.customerId ? String(resolved.customerId) : undefined,
+                customer_name: resolved.customerName,
+            }),
+        ]);
 
         return NextResponse.json({
             success: true,
