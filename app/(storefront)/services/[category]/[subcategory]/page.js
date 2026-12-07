@@ -55,7 +55,7 @@ export default async function SubcategoryPage({ params, searchParams }) {
         notFound();
     }
 
-    const { category, subcategories, services, categoryCounts, logos, pageConfig } = loaded;
+    const { category, subcategories, services, categoryCounts, logos, callAssist, pageConfig } = loaded;
 
     const matchedSub = subcategories.find(
         s => String(s.slug || '').toLowerCase() === String(subSlug || '').toLowerCase()
@@ -83,6 +83,7 @@ export default async function SubcategoryPage({ params, searchParams }) {
                     initialType={matchedSub.slug}
                     pageConfig={pageConfig}
                     initialLogos={logos}
+                    callAssist={callAssist}
                 />
             </Suspense>
             <ServiceSchema

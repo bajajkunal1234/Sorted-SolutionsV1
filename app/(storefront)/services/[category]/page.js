@@ -42,7 +42,7 @@ export default async function CategoryPage({ params, searchParams }) {
         notFound();
     }
 
-    const { category, subcategories, services, categoryCounts, logos, pageConfig } = loaded;
+    const { category, subcategories, services, categoryCounts, logos, callAssist, pageConfig } = loaded;
 
     return (
         <>
@@ -57,6 +57,7 @@ export default async function CategoryPage({ params, searchParams }) {
                     initialType={searchParams?.type || null}
                     pageConfig={pageConfig}
                     initialLogos={logos}
+                    callAssist={callAssist}
                 />
             </Suspense>
             <ServiceSchema

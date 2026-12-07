@@ -172,6 +172,35 @@ export default function WebServiceModal({
                 {/* Drag handle indicator on mobile bottom sheet */}
                 <div className="v2-mobile-sheet-handle" aria-hidden="true" />
 
+                {/* Always-visible Sticky/Pinned Close '✕' Button */}
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close"
+                    style={{
+                        position: 'absolute',
+                        top: 14,
+                        right: 14,
+                        width: 36,
+                        height: 36,
+                        borderRadius: '50%',
+                        backgroundColor: 'rgba(15, 23, 42, 0.78)',
+                        backdropFilter: 'blur(6px)',
+                        WebkitBackdropFilter: 'blur(6px)',
+                        color: '#ffffff',
+                        border: '1px solid rgba(255,255,255,0.28)',
+                        boxShadow: '0 4px 12px rgba(15, 23, 42, 0.28)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        zIndex: 30,
+                        transition: 'all 0.15s ease'
+                    }}
+                >
+                    <X size={18} />
+                </button>
+
                 {/* ── Scrollable Body containing Hero Image and Details ── */}
                 <div
                     className="v2-service-modal-body"
@@ -182,7 +211,7 @@ export default function WebServiceModal({
                         WebkitOverflowScrolling: 'touch'
                     }}
                 >
-                    {/* ── Header Image (2:1 Widescreen Ratio) & Close Button ── */}
+                    {/* ── Header Image (2:1 Widescreen Ratio) ── */}
                     <div style={{ position: 'relative', width: '100%', aspectRatio: '2 / 1', backgroundColor: '#f8fafc', flexShrink: 0, overflow: 'hidden' }}>
                         <img
                             src={heroUrl}
@@ -195,32 +224,6 @@ export default function WebServiceModal({
                             inset: 0,
                             background: 'linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.4) 100%)'
                         }} />
-
-                        {/* Close '✕' Button */}
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            aria-label="Close"
-                            style={{
-                                position: 'absolute',
-                                top: 14,
-                                right: 14,
-                                width: 34,
-                                height: 34,
-                                borderRadius: '50%',
-                                backgroundColor: 'rgba(0,0,0,0.65)',
-                                color: '#ffffff',
-                                border: '1px solid rgba(255,255,255,0.2)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                                zIndex: 10,
-                                transition: 'all 0.15s ease'
-                            }}
-                        >
-                            <X size={18} />
-                        </button>
 
                         {/* Badge over image */}
                         {service.subgroup && (

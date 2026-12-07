@@ -3100,6 +3100,15 @@ body:has(.v2-root) {
     padding: 14px 0 6px;
 }
 
+.v2-cat-services-assist .v2-call-assist-section {
+    padding: 0 0 24px;
+}
+
+.v2-cat-services-assist .v2-call-assist-section > .v2-container {
+    padding: 0;
+    max-width: none;
+}
+
 .v2-call-assist-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;

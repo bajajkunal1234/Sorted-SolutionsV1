@@ -74,7 +74,7 @@ export default async function SubLocationPage({ params, searchParams }) {
         notFound();
     }
 
-    const { category, subcategories, services, categoryCounts, logos, callPhone, pageConfig } = loaded;
+    const { category, subcategories, services, categoryCounts, logos, callPhone, callAssist, pageConfig } = loaded;
     const locationContext = {
         slug: loc,
         name: locationName,
@@ -97,6 +97,7 @@ export default async function SubLocationPage({ params, searchParams }) {
                     initialType={searchParams?.type || null}
                     pageConfig={pageConfig}
                     initialLogos={logos}
+                    callAssist={callAssist}
                     locationContext={locationContext}
                 />
             </Suspense>

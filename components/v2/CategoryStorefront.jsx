@@ -28,6 +28,7 @@ import CartSummaryBody from './CartSummaryBody';
 import SlidingThumbnail from './SlidingThumbnail';
 import WebServiceModal from './WebServiceModal';
 import HeroTopHeaderBar from './HeroTopHeaderBar';
+import CallAssistStrip from './CallAssistStrip';
 
 function findServiceByToken(list = [], token = '') {
     const raw = String(token || '').trim();
@@ -119,6 +120,7 @@ export default function CategoryStorefront({
     pageConfig = null,
     initialConfig = null,
     initialLogos = null,
+    callAssist = null,
     locationContext = null,
     filterCategories = null
 }) {
@@ -1517,6 +1519,11 @@ export default function CategoryStorefront({
                                 )}
                             </section>
                         )}
+
+                        {/* ══════════════ 4. "NOT SURE WHAT'S WRONG?" CALL & WHATSAPP ASSIST STRIP ══════════════ */}
+                        <div className="v2-cat-services-assist">
+                            <CallAssistStrip config={callAssist} />
+                        </div>
                 </div>
             </div>
 
