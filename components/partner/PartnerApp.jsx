@@ -708,12 +708,15 @@ export default function PartnerApp() {
             backgroundColor: '#f1f5f9',
             display: 'flex',
             justifyContent: 'center',
+            overflowX: 'hidden',
             fontFamily: 'var(--font-outfit, Inter, -apple-system, sans-serif)',
         }}>
             {/* App Frame (native width on phone, clean app frame on desktop) */}
             <div style={{
                 width: '100%',
                 maxWidth: 480,
+                minWidth: 0,
+                overflowX: 'hidden',
                 minHeight: '100dvh',
                 backgroundColor: '#ffffff',
                 position: 'relative',

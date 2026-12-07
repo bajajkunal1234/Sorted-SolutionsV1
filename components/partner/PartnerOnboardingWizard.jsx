@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import {
     Camera, Check, ChevronLeft, ChevronRight, Upload, Loader2,
-    Wrench, MapPin, ShieldCheck, Award, Smartphone, CheckCircle2,
+    MapPin, ShieldCheck, Award, Smartphone, CheckCircle2,
     AlertCircle, Video, Sparkles, Car, CreditCard, UserCheck,
     Plus, Trash2, Briefcase
 } from 'lucide-react';
@@ -19,7 +19,6 @@ const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
     ),
 });
 
-const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 const WORK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -105,8 +104,8 @@ export default function PartnerOnboardingWizard({
     const enabledSteps = useMemo(() => {
         const list = (obSettings.steps || []).filter(s => s.enabled !== false);
         return list.length > 0 ? list : [
-            { id: 'identity', title: 'Profile & Experience' },
-            { id: 'skills', title: 'Appliances & Toolkit' },
+            { id: 'identity', title: 'Profile Details' },
+            { id: 'skills', title: 'Appliances & Experience' },
             { id: 'coverage', title: 'Pincode Map & Hours' },
             { id: 'kyc', title: 'Vehicle, KYC & Bank' },
             { id: 'assessment', title: 'Trade Quiz & E-Sign' },
@@ -134,14 +133,9 @@ export default function PartnerOnboardingWizard({
         workHistory: deriveInitialWorkHistory(existing, partner),
         yearsExperience: existing.yearsExperience ?? partner?.years_experience ?? '',
         pastWorkplace: existing.pastWorkplace || '',
-        tshirtSize: existing.tshirtSize || 'L',
         bio: existing.bio || partner?.bio || '',
 
         appliances: Array.isArray(existing.appliances) ? existing.appliances : [],
-        toolkitItems: Array.isArray(existing.toolkitItems) ? existing.toolkitItems : [],
-        toolkitPhotoUrl: existing.toolkitPhotoUrl || '',
-        hasHelper: Boolean(existing.hasHelper),
-        hasRepairBench: Boolean(existing.hasRepairBench),
 
         included_pincodes: Array.isArray(existing.included_pincodes)
             ? existing.included_pincodes
@@ -305,6 +299,9 @@ export default function PartnerOnboardingWizard({
             if (!form.fullName.trim()) return 'Please enter your full name.';
             if (req.selfie && !form.selfieUrl) return 'Please upload your live selfie / profile photo.';
             if (req.email && !form.email.trim()) return 'Please enter your email address.';
+        }
+        if (sid === 'skills') {
+            if ((form.appliances || []).length === 0) return 'Select at least one appliance category you can service.';
             if (!form.experienceType) return 'Please select Experienced or Fresher.';
             if (form.experienceType === 'experienced') {
                 const rows = form.workHistory || [];
@@ -314,10 +311,6 @@ export default function PartnerOnboardingWizard({
                     return 'Please enter company name and years worked (> 0) for each company, or switch to Fresher.';
                 }
             }
-        }
-        if (sid === 'skills') {
-            if ((form.appliances || []).length === 0) return 'Select at least one appliance category you can service.';
-            if (req.toolkitPhoto && !form.toolkitPhotoUrl) return 'Please upload a photo of your toolkit.';
         }
         if (sid === 'coverage') {
             const minPins = Number(req.minPincodes ?? 1);
@@ -481,9 +474,9 @@ export default function PartnerOnboardingWizard({
     const progressPct = Math.round(((stepIdx + 1) / enabledSteps.length) * 100);
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: '100%', minWidth: 0 }}>
             {/* Top Progress Header */}
-            <div style={{ ...cardStyle, background: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)', borderColor: '#fde68a' }}>
+            <div style={{ ...cardStyle, background: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)', borderColor: '#fde68a', minWidth: 0, overflow: 'hidden' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                     <div>
                         <span style={{ fontSize: 11, fontWeight: 800, color: '#b45309', textTransform: 'uppercase', letterSpacing: 0.4 }}>
@@ -570,166 +563,6 @@ export default function PartnerOnboardingWizard({
                     <div>
                         <label style={labelStyle}>Full Name (as per Aadhaar) *</label>
                         <input style={inputStyle} value={form.fullName} onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} placeholder="Enter your full name" />
-                    </div>
-
-                    {/* Experience Level Selector: Fresher vs Experienced */}
-                    <div>
-                        <label style={labelStyle}>Work Experience *</label>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}>
-                            {[
-                                { id: 'experienced', title: 'Experienced', sub: 'Prior company / ASC' },
-                                { id: 'fresher', title: 'Fresher', sub: '0 yrs experience' },
-                            ].map(opt => {
-                                const selected = form.experienceType === opt.id;
-                                return (
-                                    <button
-                                        key={opt.id}
-                                        type="button"
-                                        onClick={() => {
-                                            setError('');
-                                            setForm(p => ({
-                                                ...p,
-                                                experienceType: opt.id,
-                                                workHistory: opt.id === 'experienced' && (!p.workHistory || p.workHistory.length === 0)
-                                                    ? [{ company: '', years: '' }]
-                                                    : p.workHistory,
-                                            }));
-                                        }}
-                                        style={{
-                                            minWidth: 0,
-                                            width: '100%',
-                                            boxSizing: 'border-box',
-                                            padding: '9px 8px',
-                                            borderRadius: 11,
-                                            border: `1.5px solid ${selected ? '#111827' : '#cbd5e1'}`,
-                                            backgroundColor: selected ? '#111827' : '#ffffff',
-                                            color: selected ? '#ffffff' : '#0f172a',
-                                            textAlign: 'left',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: 2,
-                                            overflow: 'hidden',
-                                        }}
-                                    >
-                                        <span style={{ fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                                            {opt.id === 'experienced' ? <Briefcase size={13} style={{ flexShrink: 0 }} /> : <Sparkles size={13} style={{ flexShrink: 0 }} />}
-                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{opt.title}</span>
-                                        </span>
-                                        <span style={{ fontSize: 10.5, color: selected ? '#cbd5e1' : '#64748b' }}>
-                                            {opt.sub}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    {form.experienceType === 'fresher' && (
-                        <div style={{ padding: '10px 12px', borderRadius: 10, backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', fontSize: 12, color: '#047857', fontWeight: 600 }}>
-                            Fresher selected — 0 years prior experience recorded. Continue with T-Shirt size and languages below.
-                        </div>
-                    )}
-
-                    {form.experienceType === 'experienced' && (() => {
-                        const rows = form.workHistory || [];
-                        const totalYrs = Number(rows.reduce((s, r) => s + (Number(r?.years) || 0), 0).toFixed(1));
-                        return (
-                            <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
-                                        Companies & Years Worked *
-                                    </span>
-                                    <span style={{ padding: '3px 9px', borderRadius: 999, backgroundColor: '#e0e7ff', color: '#3730a3', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                        Total: {totalYrs} yr{totalYrs === 1 ? '' : 's'}
-                                    </span>
-                                </div>
-
-                                {rows.map((row, idx) => (
-                                    <div key={idx} style={{ padding: 10, borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-                                                Company #{idx + 1}
-                                            </span>
-                                            {rows.length > 1 && (
-                                                <button
-                                                    type="button"
-                                                    aria-label={`Remove company ${idx + 1}`}
-                                                    onClick={() => setForm(p => ({ ...p, workHistory: (p.workHistory || []).filter((_, i) => i !== idx) }))}
-                                                    style={{ padding: '4px 8px', borderRadius: 7, border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-                                                >
-                                                    <Trash2 size={12} /> Remove
-                                                </button>
-                                            )}
-                                        </div>
-                                        <input
-                                            style={inputStyle}
-                                            value={row.company}
-                                            onChange={e => {
-                                                const val = e.target.value;
-                                                setForm(p => {
-                                                    const next = [...(p.workHistory || [])];
-                                                    next[idx] = { ...next[idx], company: val };
-                                                    return { ...p, workHistory: next };
-                                                });
-                                            }}
-                                            placeholder="Company / Brand / ASC name (e.g. Urban Company)"
-                                        />
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                            <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                                Years *
-                                            </label>
-                                            <input
-                                                type="number"
-                                                min="0.5"
-                                                max="45"
-                                                step="0.5"
-                                                style={{ ...inputStyle, flex: 1, minWidth: 0, maxWidth: 92 }}
-                                                value={row.years}
-                                                onChange={e => {
-                                                    const val = e.target.value;
-                                                    setForm(p => {
-                                                        const next = [...(p.workHistory || [])];
-                                                        next[idx] = { ...next[idx], years: val };
-                                                        return { ...p, workHistory: next };
-                                                    });
-                                                }}
-                                                placeholder="e.g. 2"
-                                            />
-                                            <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>yrs</span>
-                                        </div>
-                                    </div>
-                                ))}
-
-                                <button
-                                    type="button"
-                                    onClick={() => setForm(p => ({ ...p, workHistory: [...(p.workHistory || []), { company: '', years: '' }] }))}
-                                    style={{
-                                        alignSelf: 'flex-start',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 5,
-                                        padding: '7px 12px',
-                                        borderRadius: 9,
-                                        border: '1px dashed #2563eb',
-                                        backgroundColor: '#eff6ff',
-                                        color: '#1d4ed8',
-                                        fontSize: 12,
-                                        fontWeight: 700,
-                                        cursor: 'pointer',
-                                    }}
-                                >
-                                    <Plus size={14} /> Add More Company
-                                </button>
-                            </div>
-                        );
-                    })()}
-
-                    <div>
-                        <label style={labelStyle}>T-Shirt Size</label>
-                        <select style={inputStyle} value={form.tshirtSize} onChange={e => setForm(p => ({ ...p, tshirtSize: e.target.value }))}>
-                            {TSHIRT_SIZES.map(sz => <option key={sz} value={sz}>{sz}</option>)}
-                        </select>
                     </div>
 
                     <div>
@@ -863,43 +696,156 @@ export default function PartnerOnboardingWizard({
 
                     <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Wrench size={15} color="#f59e0b" /> Your Toolkit & Workshop Setup
+                            <Briefcase size={15} color="#2563eb" /> Work Experience *
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {(obSettings.toolkitOptions || []).map(tool => {
-                                const on = form.toolkitItems.includes(tool);
+                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}>
+                            {[
+                                { id: 'experienced', title: 'Experienced', sub: 'Prior company / ASC' },
+                                { id: 'fresher', title: 'Fresher', sub: '0 yrs experience' },
+                            ].map(opt => {
+                                const selected = form.experienceType === opt.id;
                                 return (
                                     <button
-                                        key={tool}
+                                        key={opt.id}
                                         type="button"
-                                        onClick={() => toggleArrayItem('toolkitItems', tool)}
+                                        onClick={() => {
+                                            setError('');
+                                            setForm(p => ({
+                                                ...p,
+                                                experienceType: opt.id,
+                                                workHistory: opt.id === 'experienced' && (!p.workHistory || p.workHistory.length === 0)
+                                                    ? [{ company: '', years: '' }]
+                                                    : p.workHistory,
+                                            }));
+                                        }}
                                         style={{
-                                            padding: '6px 10px',
-                                            borderRadius: 8,
-                                            border: `1px solid ${on ? '#059669' : '#cbd5e1'}`,
-                                            backgroundColor: on ? '#ecfdf5' : '#ffffff',
-                                            color: on ? '#047857' : '#475569',
-                                            fontSize: 11.5,
-                                            fontWeight: 600,
+                                            minWidth: 0,
+                                            width: '100%',
+                                            boxSizing: 'border-box',
+                                            padding: '9px 8px',
+                                            borderRadius: 11,
+                                            border: `1.5px solid ${selected ? '#111827' : '#cbd5e1'}`,
+                                            backgroundColor: selected ? '#111827' : '#ffffff',
+                                            color: selected ? '#ffffff' : '#0f172a',
+                                            textAlign: 'left',
                                             cursor: 'pointer',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: 2,
+                                            overflow: 'hidden',
                                         }}
                                     >
-                                        {on ? '✓ ' : ''}{tool}
+                                        <span style={{ fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                                            {opt.id === 'experienced' ? <Briefcase size={13} style={{ flexShrink: 0 }} /> : <Sparkles size={13} style={{ flexShrink: 0 }} />}
+                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{opt.title}</span>
+                                        </span>
+                                        <span style={{ fontSize: 10.5, color: selected ? '#cbd5e1' : '#64748b' }}>
+                                            {opt.sub}
+                                        </span>
                                     </button>
                                 );
                             })}
                         </div>
 
-                        {renderUploadField('toolkitPhotoUrl', 'Toolkit Photo', form.toolkitPhotoUrl, 'image/*', 'partner-toolkits', req.toolkitPhoto)}
+                        {form.experienceType === 'fresher' && (
+                            <div style={{ padding: '10px 12px', borderRadius: 10, backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', fontSize: 12, color: '#047857', fontWeight: 600 }}>
+                                Fresher selected — 0 years prior experience recorded. Save & Continue to the next step below.
+                            </div>
+                        )}
 
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#0f172a', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={form.hasHelper} onChange={e => setForm(p => ({ ...p, hasHelper: e.target.checked }))} />
-                            <span>I have a helper available when 2-person heavy AC/WM jobs are assigned</span>
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#0f172a', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={form.hasRepairBench} onChange={e => setForm(p => ({ ...p, hasRepairBench: e.target.checked }))} />
-                            <span>I have a workshop/testing bench for off-site PCB/motor repairs (2-visit jobs)</span>
-                        </label>
+                        {form.experienceType === 'experienced' && (() => {
+                            const rows = form.workHistory || [];
+                            const totalYrs = Number(rows.reduce((s, r) => s + (Number(r?.years) || 0), 0).toFixed(1));
+                            return (
+                                <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                        <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
+                                            Companies & Years Worked *
+                                        </span>
+                                        <span style={{ padding: '3px 9px', borderRadius: 999, backgroundColor: '#e0e7ff', color: '#3730a3', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                            Total: {totalYrs} yr{totalYrs === 1 ? '' : 's'}
+                                        </span>
+                                    </div>
+
+                                    {rows.map((row, idx) => (
+                                        <div key={idx} style={{ padding: 10, borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+                                                    Company #{idx + 1}
+                                                </span>
+                                                {rows.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Remove company ${idx + 1}`}
+                                                        onClick={() => setForm(p => ({ ...p, workHistory: (p.workHistory || []).filter((_, i) => i !== idx) }))}
+                                                        style={{ padding: '4px 8px', borderRadius: 7, border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+                                                    >
+                                                        <Trash2 size={12} /> Remove
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <input
+                                                style={inputStyle}
+                                                value={row.company}
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setForm(p => {
+                                                        const next = [...(p.workHistory || [])];
+                                                        next[idx] = { ...next[idx], company: val };
+                                                        return { ...p, workHistory: next };
+                                                    });
+                                                }}
+                                                placeholder="Company / Brand / ASC name (e.g. Urban Company)"
+                                            />
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                                <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                                    Years *
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    min="0.5"
+                                                    max="45"
+                                                    step="0.5"
+                                                    style={{ ...inputStyle, flex: 1, minWidth: 0, maxWidth: 92 }}
+                                                    value={row.years}
+                                                    onChange={e => {
+                                                        const val = e.target.value;
+                                                        setForm(p => {
+                                                            const next = [...(p.workHistory || [])];
+                                                            next[idx] = { ...next[idx], years: val };
+                                                            return { ...p, workHistory: next };
+                                                        });
+                                                    }}
+                                                    placeholder="e.g. 2"
+                                                />
+                                                <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>yrs</span>
+                                            </div>
+                                        </div>
+                                    ))}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setForm(p => ({ ...p, workHistory: [...(p.workHistory || []), { company: '', years: '' }] }))}
+                                        style={{
+                                            alignSelf: 'flex-start',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            padding: '7px 12px',
+                                            borderRadius: 9,
+                                            border: '1px dashed #2563eb',
+                                            backgroundColor: '#eff6ff',
+                                            color: '#1d4ed8',
+                                            fontSize: 12,
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <Plus size={14} /> Add More Company
+                                    </button>
+                                </div>
+                            );
+                        })()}
                     </div>
                 </div>
             )}

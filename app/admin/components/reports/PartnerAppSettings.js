@@ -31,7 +31,6 @@ export default function PartnerAppSettings({ initialSubTab }) {
     const [statusBanner, setStatusBanner] = useState(null);
 
     // Onboarding setting helpers state
-    const [newToolkitItem, setNewToolkitItem] = useState('');
     const [newLanguage, setNewLanguage] = useState('');
 
     // Block Reasons builder state
@@ -437,10 +436,9 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     ['policeVerification', 'Police Verification'],
                                     ['bankDetails', 'Bank Account + IFSC'],
                                     ['cancelledCheque', 'Cancelled Cheque'],
-                                    ['toolkitPhoto', 'Toolkit Photo'],
                                     ['introVideo', '30s Intro Video'],
                                     ['emergencyContact', 'Family Emergency Contact'],
-                                    ['pastWorkplace', 'Past Experience'],
+                                    ['pastWorkplace', 'Work Experience (Exp / Fresher)'],
                                     ['email', 'Email Address'],
                                 ].map(([k, lbl]) => (
                                     <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, cursor: 'pointer', padding: '5px 8px', borderRadius: 6, backgroundColor: 'var(--bg-secondary)' }}>
@@ -452,35 +450,8 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         </div>
                     </div>
 
-                    {/* Toolkit & Language Options */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-                        <div style={card}>
-                            <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Toolkit Checklist Options</h3>
-                            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-                                <input style={inputStyle} value={newToolkitItem} onChange={e => setNewToolkitItem(e.target.value)} placeholder="Add tool (e.g. Anemometer)..." />
-                                <button
-                                    type="button"
-                                    className="btn btn-secondary"
-                                    onClick={() => {
-                                        if (!newToolkitItem.trim()) return;
-                                        updateOnboarding({ toolkitOptions: [...(ob.toolkitOptions || []), newToolkitItem.trim()] });
-                                        setNewToolkitItem('');
-                                    }}
-                                >
-                                    <Plus size={15} />
-                                </button>
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                {(ob.toolkitOptions || []).map((t, i) => (
-                                    <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, backgroundColor: 'var(--bg-secondary)', fontSize: 12, border: '1px solid var(--border-primary)' }}>
-                                        <span>{t}</span>
-                                        <button type="button" onClick={() => updateOnboarding({ toolkitOptions: ob.toolkitOptions.filter((_, idx) => idx !== i) })} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 0 }}>
-                                            <X size={12} />
-                                        </button>
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
+                    {/* Language Options */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16 }}>
 
                         <div style={card}>
                             <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Languages Spoken Options</h3>
@@ -1315,9 +1286,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                         )}
                                     </div>
                                     <div>Vehicle: <strong>{selectedPartner.onboarding_data?.vehicleType || '—'}</strong></div>
-                                    <div>Toolkit: <strong>{(selectedPartner.onboarding_data?.toolkitItems || []).join(', ') || '—'}</strong></div>
                                     <div>Quiz Score: <strong>{selectedPartner.quiz_score ?? 'N/A'}%</strong></div>
-                                    <div>Helper / Bench: <strong>{selectedPartner.onboarding_data?.hasHelper ? 'Helper Yes' : 'No Helper'} / {selectedPartner.onboarding_data?.hasRepairBench ? 'Bench Yes' : 'No Bench'}</strong></div>
                                 </div>
                             </div>
 
@@ -1328,7 +1297,6 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                         ['Aadhaar', selectedPartner.aadhaar_url],
                                         ['PAN', selectedPartner.pan_url],
                                         ['Licence', selectedPartner.driving_licence_url],
-                                        ['Toolkit Photo', selectedPartner.onboarding_data?.toolkitPhotoUrl],
                                         ['Intro Video', selectedPartner.onboarding_data?.introVideoUrl],
                                         ['Bank Cheque', selectedPartner.bank_details?.chequeUrl],
                                     ].filter(([, url]) => !!url).map(([lbl, url]) => (
