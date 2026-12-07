@@ -103,11 +103,10 @@ export default function PartnerApp() {
     const [topupRef, setTopupRef] = useState('');
     const [actionBusy, setActionBusy] = useState(false);
 
-    // Pre-Auth (Join / Login on Homepage) State
+    // Pre-Auth (Join / Login via OTP on Homepage) State
     const [authMode, setAuthMode] = useState('join'); // 'join' | 'login'
     const [authPhone, setAuthPhone] = useState('');
     const [authName, setAuthName] = useState('');
-    const [authPassword, setAuthPassword] = useState('');
     const [authOtpSent, setAuthOtpSent] = useState(false);
     const [authOtpCode, setAuthOtpCode] = useState('');
     const [authError, setAuthError] = useState('');
@@ -115,16 +114,22 @@ export default function PartnerApp() {
     const [confirmOtherDevice, setConfirmOtherDevice] = useState(false);
     const confirmationResultRef = useRef(null);
     const recaptchaVerifierRef = useRef(null);
+    const verifiedOtpRef = useRef({ phone10: '', firebaseUid: null, verified: false });
 
     const showToast = (msg, type = 'success') => {
         setToast({ msg, type });
         setTimeout(() => setToast(null), 3500);
     };
 
-    const persistSession = (techId, sessionToken, partnerObj) => {
+    const resetOtpRefs = () => {
         try { recaptchaVerifierRef.current?.clear?.(); } catch {}
         recaptchaVerifierRef.current = null;
         confirmationResultRef.current = null;
+        verifiedOtpRef.current = { phone10: '', firebaseUid: null, verified: false };
+    };
+
+    const persistSession = (techId, sessionToken, partnerObj) => {
+        resetOtpRefs();
         const s = { technicianId: techId, session_token: sessionToken };
         setSession(s);
         setPartner(partnerObj);
@@ -137,7 +142,6 @@ export default function PartnerApp() {
         } catch {}
         setAuthOtpSent(false);
         setAuthOtpCode('');
-        setAuthPassword('');
         setAuthError('');
         setConfirmOtherDevice(false);
     };
@@ -156,12 +160,9 @@ export default function PartnerApp() {
             localStorage.removeItem('technicianSession');
             localStorage.removeItem('technicianData');
         } catch {}
-        try { recaptchaVerifierRef.current?.clear?.(); } catch {}
-        recaptchaVerifierRef.current = null;
-        confirmationResultRef.current = null;
+        resetOtpRefs();
         setAuthPhone('');
         setAuthName('');
-        setAuthPassword('');
         setAuthOtpSent(false);
         setAuthOtpCode('');
         setAuthError('');
@@ -251,30 +252,50 @@ export default function PartnerApp() {
             return;
         }
         if (authMode === 'join' && !authName.trim()) {
-            // Check first if phone already exists
             const check = await fetch(`/api/partner/auth?phone=${phone10}`).then(r => r.json()).catch(() => ({}));
             if (!check?.exists) {
                 setAuthError('Please enter your full name to join.');
                 return;
             }
         }
+        if (authMode === 'login') {
+            const check = await fetch(`/api/partner/auth?phone=${phone10}`).then(r => r.json()).catch(() => ({}));
+            if (check?.success && !check?.exists) {
+                setAuthError('No partner account found for this mobile number. Tap "New Partner Join" to get started.');
+                return;
+            }
+            if (check?.isFired) {
+                setAuthError('This partner account has been deactivated by Sorted Solutions.');
+                return;
+            }
+        }
 
         setAuthBusy(true);
         try {
+            resetOtpRefs();
             const { auth, RecaptchaVerifier, signInWithPhoneNumber } = await getFirebaseAuthClient();
             const container = document.getElementById('partner-recaptcha-box');
-            if (container) container.innerHTML = '';
-            const verifier = new RecaptchaVerifier(auth, 'partner-recaptcha-box', { size: 'invisible' });
+            let targetId = 'partner-recaptcha-box';
+            if (container) {
+                container.innerHTML = '';
+                const slot = document.createElement('div');
+                slot.id = `partner-recaptcha-slot-${Date.now()}`;
+                container.appendChild(slot);
+                targetId = slot.id;
+            }
+            const verifier = new RecaptchaVerifier(auth, targetId, { size: 'invisible' });
             await verifier.render();
             recaptchaVerifierRef.current = verifier;
             const confirmation = await signInWithPhoneNumber(auth, `+91${phone10}`, verifier);
             confirmationResultRef.current = confirmation;
+            setAuthOtpCode('');
+            setConfirmOtherDevice(false);
             setAuthOtpSent(true);
             showToast(`OTP sent to +91 ${phone10}`);
         } catch (err) {
             console.error('[Partner OTP Send Error]:', err);
-            try { recaptchaVerifierRef.current?.clear?.(); } catch {}
-            setAuthError(err.message || 'Could not send OTP. Try password login or verify Firebase setup.');
+            resetOtpRefs();
+            setAuthError(err.message || 'Could not send OTP. Please check your mobile number and try again.');
         } finally {
             setAuthBusy(false);
         }
@@ -283,25 +304,32 @@ export default function PartnerApp() {
     const handleCompleteAuth = async () => {
         setAuthError('');
         const phone10 = authPhone.replace(/\D/g, '').slice(-10);
+        if (phone10.length !== 10) {
+            setAuthError('Please enter a valid 10-digit mobile number.');
+            return;
+        }
+        if (!authOtpSent || (!verifiedOtpRef.current.verified && !confirmationResultRef.current)) {
+            setAuthError('Please request and verify Mobile OTP first.');
+            return;
+        }
+        if (!verifiedOtpRef.current.verified && authOtpCode.trim().length !== 6) {
+            setAuthError('Please enter the 6-digit SMS OTP.');
+            return;
+        }
+
         setAuthBusy(true);
         try {
-            const requireOtp = settings?.onboarding?.requireOtpVerification !== false;
+            let firebaseUid = verifiedOtpRef.current.verified && verifiedOtpRef.current.phone10 === phone10
+                ? verifiedOtpRef.current.firebaseUid
+                : null;
+
+            if (!verifiedOtpRef.current.verified || verifiedOtpRef.current.phone10 !== phone10) {
+                const cred = await confirmationResultRef.current.confirm(authOtpCode.trim());
+                firebaseUid = cred?.user?.uid || null;
+                verifiedOtpRef.current = { phone10, firebaseUid, verified: true };
+            }
 
             if (authMode === 'join') {
-                let firebaseUid = null;
-                let otpVerified = false;
-
-                if (requireOtp) {
-                    if (!authOtpSent || !confirmationResultRef.current) {
-                        setAuthError('Please request and verify mobile OTP first.');
-                        setAuthBusy(false);
-                        return;
-                    }
-                    const cred = await confirmationResultRef.current.confirm(authOtpCode.trim());
-                    firebaseUid = cred?.user?.uid || null;
-                    otpVerified = true;
-                }
-
                 const res = await fetch('/api/partner/auth', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -309,8 +337,7 @@ export default function PartnerApp() {
                         action: 'register_or_resume',
                         phone: phone10,
                         name: authName.trim(),
-                        password: authPassword.trim(),
-                        otpVerified,
+                        otpVerified: true,
                         firebaseUid,
                     }),
                 });
@@ -326,43 +353,14 @@ export default function PartnerApp() {
                 return;
             }
 
-            // Login Mode
-            if (authOtpSent && confirmationResultRef.current && authOtpCode.trim().length === 6) {
-                const cred = await confirmationResultRef.current.confirm(authOtpCode.trim());
-                const res = await fetch('/api/partner/auth', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        action: 'login_otp',
-                        phone: phone10,
-                        firebaseUid: cred?.user?.uid || null,
-                        confirm_logout_other_device: confirmOtherDevice,
-                    }),
-                });
-                const data = await res.json();
-                if (res.status === 409 && data.require_confirmation) {
-                    setConfirmOtherDevice(true);
-                    setAuthError(data.message);
-                    setAuthBusy(false);
-                    return;
-                }
-                if (!res.ok || !data.success) throw new Error(data.error || 'Login failed');
-                persistSession(data.partner.id, data.sessionToken, data.partner);
-                if (['draft', 'revision_requested'].includes(data.partner.onboarding_status)) {
-                    setShowWizard(true);
-                }
-                await fetchDashboard({ technicianId: data.partner.id, session_token: data.sessionToken });
-                return;
-            }
-
-            // Password login fallback
+            // OTP Login Mode
             const res = await fetch('/api/partner/auth', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    action: 'login_password',
-                    phone: authPhone.trim(),
-                    password: authPassword,
+                    action: 'login_otp',
+                    phone: phone10,
+                    firebaseUid,
                     confirm_logout_other_device: confirmOtherDevice,
                 }),
             });
@@ -380,7 +378,7 @@ export default function PartnerApp() {
             }
             await fetchDashboard({ technicianId: data.partner.id, session_token: data.sessionToken });
         } catch (err) {
-            setAuthError(err.message || 'Authentication failed');
+            setAuthError(err.message || 'OTP verification failed. Please check the code and try again.');
         } finally {
             setAuthBusy(false);
         }
@@ -513,9 +511,8 @@ export default function PartnerApp() {
         );
     }
 
-    // ── RENDER: PRE-AUTH / SELF-ONBOARDING ENTRY ON /partner ──────────────────
+    // ── RENDER: PRE-AUTH / SELF-ONBOARDING ENTRY ON /partner (OTP-ONLY) ────────
     if (!session || !partner) {
-        const requireOtp = settings?.onboarding?.requireOtpVerification !== false;
         return (
             <div style={{
                 minHeight: '100dvh',
@@ -535,7 +532,7 @@ export default function PartnerApp() {
                     boxShadow: '0 0 40px rgba(15,23,42,0.06)',
                 }}>
                     <div id="partner-recaptcha-box" style={{ position: 'fixed', bottom: 0, right: 0, pointerEvents: 'none' }} />
-                    {/* Warm Header Hero matching Partner Aesthetic */}
+                    {/* Warm Header Hero */}
                     <div style={{
                         padding: '28px 20px 22px',
                         background: 'linear-gradient(180deg, #faebd7 0%, #fef9f2 100%)',
@@ -544,39 +541,17 @@ export default function PartnerApp() {
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff', fontSize: 11, fontWeight: 800, marginBottom: 12 }}>
                             <Sparkles size={12} color="#fbbf24" /> SORTED PARTNER APP
                         </div>
-                        <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.25 }}>
+                        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.25 }}>
                             {settings?.onboarding?.welcomeHeadline || 'Join Sorted Solutions as a Service Partner'}
                         </h1>
-                        <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.45 }}>
-                            {settings?.onboarding?.welcomeSubtitle}
-                        </p>
-
-                        {/* 3-Tier Roadmap Strip */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginTop: 14 }}>
-                            <div style={{ padding: '8px 6px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #fde68a', textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, fontWeight: 800, color: '#b45309' }}>LEVEL 1</div>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>Freelance</div>
-                                <div style={{ fontSize: 10, color: '#64748b' }}>5 Free Leads</div>
-                            </div>
-                            <div style={{ padding: '8px 6px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #c7d2fe', textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, fontWeight: 800, color: '#4338ca' }}>LEVEL 2</div>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>Hybrid</div>
-                                <div style={{ fontSize: 10, color: '#64748b' }}>₹10k Base + Inc</div>
-                            </div>
-                            <div style={{ padding: '8px 6px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #a7f3d0', textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, fontWeight: 800, color: '#047857' }}>LEVEL 3</div>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>Salaried</div>
-                                <div style={{ fontSize: 10, color: '#64748b' }}>Up to ₹1.5L Inc</div>
-                            </div>
-                        </div>
                     </div>
 
-                    {/* Switch Join vs Login */}
+                    {/* Switch Join vs Login (OTP Only) */}
                     <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, borderRadius: 12, backgroundColor: '#f1f5f9' }}>
                             <button
                                 type="button"
-                                onClick={() => { setAuthMode('join'); setAuthError(''); setAuthOtpSent(false); setConfirmOtherDevice(false); }}
+                                onClick={() => { resetOtpRefs(); setAuthMode('join'); setAuthError(''); setAuthOtpSent(false); setAuthOtpCode(''); setConfirmOtherDevice(false); }}
                                 style={{
                                     padding: '10px 8px', borderRadius: 9, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
                                     backgroundColor: authMode === 'join' ? '#ffffff' : 'transparent',
@@ -588,7 +563,7 @@ export default function PartnerApp() {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => { setAuthMode('login'); setAuthError(''); setAuthOtpSent(false); setConfirmOtherDevice(false); }}
+                                onClick={() => { resetOtpRefs(); setAuthMode('login'); setAuthError(''); setAuthOtpSent(false); setAuthOtpCode(''); setConfirmOtherDevice(false); }}
                                 style={{
                                     padding: '10px 8px', borderRadius: 9, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
                                     backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
@@ -613,39 +588,35 @@ export default function PartnerApp() {
                                     type="text"
                                     value={authName}
                                     onChange={e => setAuthName(e.target.value)}
+                                    disabled={authOtpSent}
                                     placeholder="e.g. Rajesh Sharma"
-                                    style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
+                                    style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: authOtpSent ? '#f8fafc' : '#ffffff' }}
                                 />
                             </div>
                         )}
 
                         <div>
                             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                                {authMode === 'join' ? 'Mobile Number *' : 'Mobile Number or Username *'}
+                                Mobile Number *
                             </label>
                             <input
-                                type={authMode === 'join' ? 'tel' : 'text'}
+                                type="tel"
+                                maxLength={10}
                                 value={authPhone}
-                                onChange={e => setAuthPhone(e.target.value)}
-                                placeholder={authMode === 'join' ? '10-digit mobile number' : '98XXXXXXXX or username'}
+                                onChange={e => {
+                                    const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                    setAuthPhone(val);
+                                    if (authOtpSent) {
+                                        resetOtpRefs();
+                                        setAuthOtpSent(false);
+                                        setAuthOtpCode('');
+                                        setConfirmOtherDevice(false);
+                                    }
+                                }}
+                                placeholder="10-digit mobile number"
                                 style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
                             />
                         </div>
-
-                        {(!requireOtp || authMode === 'login') && !authOtpSent && (
-                            <div>
-                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                                    {authMode === 'join' ? 'Create 4+ Digit PIN / Password *' : 'Password'}
-                                </label>
-                                <input
-                                    type="password"
-                                    value={authPassword}
-                                    onChange={e => setAuthPassword(e.target.value)}
-                                    placeholder="Enter password / PIN"
-                                    style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
-                                />
-                            </div>
-                        )}
 
                         {authOtpSent && (
                             <div>
@@ -661,57 +632,60 @@ export default function PartnerApp() {
                             </div>
                         )}
 
-                        {requireOtp && !authOtpSent ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <button
-                                    type="button"
-                                    onClick={handleSendOtp}
-                                    disabled={authBusy}
-                                    style={{
-                                        width: '100%', padding: '13px', borderRadius: 12, border: 'none',
-                                        backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13.5, cursor: 'pointer',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, whiteSpace: 'nowrap',
-                                    }}
-                                >
-                                    {authBusy ? <Loader2 size={16} className="spin" /> : null}
-                                    <span>{authMode === 'join' ? 'Send OTP & Start Onboarding' : 'Send OTP to Login'} →</span>
-                                </button>
-                                {authMode === 'login' && (
-                                    <button
-                                        type="button"
-                                        onClick={handleCompleteAuth}
-                                        disabled={authBusy || !authPassword}
-                                        style={{
-                                            width: '100%', padding: '12px', borderRadius: 12, border: '1px solid #cbd5e1',
-                                            backgroundColor: authPassword ? '#ffffff' : '#f8fafc',
-                                            color: authPassword ? '#0f172a' : '#64748b',
-                                            fontWeight: 700, fontSize: 13.5, cursor: authPassword ? 'pointer' : 'not-allowed',
-                                        }}
-                                    >
-                                        {confirmOtherDevice ? 'Confirm & Login with Password' : 'Login with Password'}
-                                    </button>
-                                )}
-                            </div>
-                        ) : (
+                        {!authOtpSent ? (
                             <button
                                 type="button"
-                                onClick={handleCompleteAuth}
+                                onClick={handleSendOtp}
                                 disabled={authBusy}
                                 style={{
                                     width: '100%', padding: '13px', borderRadius: 12, border: 'none',
-                                    backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 14, cursor: 'pointer',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                                    backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13.5, cursor: 'pointer',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, whiteSpace: 'nowrap',
                                 }}
                             >
                                 {authBusy ? <Loader2 size={16} className="spin" /> : null}
-                                <span>
-                                    {authMode === 'join'
-                                        ? 'Start Self-Onboarding →'
-                                        : confirmOtherDevice
-                                        ? 'Confirm Logout Other Device & Enter'
-                                        : 'Verify & Enter Partner App →'}
-                                </span>
+                                <span>{authMode === 'join' ? 'Send OTP & Start Onboarding' : 'Send OTP to Login'} →</span>
                             </button>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <button
+                                    type="button"
+                                    onClick={handleCompleteAuth}
+                                    disabled={authBusy}
+                                    style={{
+                                        width: '100%', padding: '13px', borderRadius: 12, border: 'none',
+                                        backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 14, cursor: 'pointer',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                                    }}
+                                >
+                                    {authBusy ? <Loader2 size={16} className="spin" /> : null}
+                                    <span>
+                                        {authMode === 'join'
+                                            ? 'Start Self-Onboarding →'
+                                            : confirmOtherDevice
+                                            ? 'Confirm Logout Other Device & Enter'
+                                            : 'Verify & Enter Partner App →'}
+                                    </span>
+                                </button>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                                    <button
+                                        type="button"
+                                        disabled={authBusy}
+                                        onClick={() => { resetOtpRefs(); setAuthOtpSent(false); setAuthOtpCode(''); setAuthError(''); setConfirmOtherDevice(false); }}
+                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer' }}
+                                    >
+                                        ← Change Number
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={authBusy}
+                                        onClick={handleSendOtp}
+                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#2563eb', cursor: 'pointer' }}
+                                    >
+                                        Resend OTP
+                                    </button>
+                                </div>
+                            </div>
                         )}
                     </div>
                 </div>

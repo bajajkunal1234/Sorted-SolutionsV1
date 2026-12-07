@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { logInteractionServer } from '@/lib/log-interaction-server';
 import {
@@ -72,19 +71,18 @@ export async function POST(request) {
             .maybeSingle();
         const settings = mergePartnerSettings(settingsRow?.value || {});
 
-        // 2. REGISTER OR RESUME PARTNER SELF-ONBOARDING (via OTP or PIN/Password)
+        // 2. REGISTER OR RESUME PARTNER SELF-ONBOARDING (OTP Verified Only)
         if (action === 'register_or_resume') {
             const phone10 = cleanPhone10(body.phone);
             const fullName = String(body.name || '').trim();
-            const password = String(body.password || '').trim();
             const otpVerified = Boolean(body.otpVerified);
 
             if (!phone10 || phone10.length !== 10) {
                 return NextResponse.json({ success: false, error: 'Enter a valid 10-digit mobile number' }, { status: 400 });
             }
 
-            if (settings.onboarding.requireOtpVerification && !otpVerified) {
-                return NextResponse.json({ success: false, error: 'Phone OTP verification is required before joining' }, { status: 400 });
+            if (!otpVerified) {
+                return NextResponse.json({ success: false, error: 'Mobile OTP verification is required to continue' }, { status: 400 });
             }
 
             const existing = await findTechnicianByPhone(supabase, phone10);
@@ -102,9 +100,6 @@ export async function POST(request) {
                     last_device_ip: ip,
                     updated_at: new Date().toISOString(),
                 };
-                if (!existing.password_hash && password.length >= 4) {
-                    updates.password_hash = await bcrypt.hash(password, 12);
-                }
                 if (body.firebaseUid && !existing.firebase_uid) {
                     updates.firebase_uid = body.firebaseUid;
                 }
@@ -136,21 +131,16 @@ export async function POST(request) {
                 return NextResponse.json({ success: false, error: 'Please enter your full name' }, { status: 400 });
             }
 
-            if (!settings.onboarding.requireOtpVerification && password.length < 4) {
-                return NextResponse.json({ success: false, error: 'Create at least a 4-character login PIN or password' }, { status: 400 });
-            }
-
             const startTier = settings.onboarding.defaultStartingTier || 'freelance';
             const tierCfg = settings.tiers[startTier] || settings.tiers.freelance;
             const sessionToken = generatePartnerToken();
             const ip = getClientIp(request);
-            const passwordHash = password ? await bcrypt.hash(password, 12) : null;
 
             const insertPayload = {
                 name: fullName,
                 phone: `+91${phone10}`,
                 username: `p_${phone10}`,
-                password_hash: passwordHash,
+                password_hash: null,
                 firebase_uid: body.firebaseUid || null,
                 status: 'onboarding',
                 is_active: false,
@@ -195,76 +185,12 @@ export async function POST(request) {
             });
         }
 
-        // 3. PASSWORD LOGIN (existing partner or technician)
+        // 3. PASSWORD LOGIN REMOVED (OTP ONLY)
         if (action === 'login_password') {
-            const identifier = String(body.phone || body.identifier || '').trim();
-            const password = String(body.password || '');
-
-            if (!identifier || !password) {
-                return NextResponse.json({ success: false, error: 'Mobile/username and password are required' }, { status: 400 });
-            }
-
-            const phone10 = cleanPhone10(identifier);
-            let partner = phone10.length === 10 ? await findTechnicianByPhone(supabase, phone10) : null;
-
-            if (!partner) {
-                const { data: byUsername } = await supabase
-                    .from('technicians')
-                    .select('*')
-                    .eq('username', identifier)
-                    .maybeSingle();
-                partner = byUsername || null;
-            }
-
-            if (!partner) {
-                return NextResponse.json({ success: false, error: 'No partner account found. Tap "Join & Onboard" to get started.' }, { status: 404 });
-            }
-
-            if (partner.is_fired) {
-                return NextResponse.json({ success: false, error: 'This account has been deactivated by Sorted Solutions.' }, { status: 403 });
-            }
-
-            if (!partner.password_hash) {
-                return NextResponse.json({ success: false, error: 'No password set on this account. Please login with Mobile OTP.' }, { status: 400 });
-            }
-
-            const isValid = partner.password_hash.startsWith('$2')
-                ? await bcrypt.compare(password, partner.password_hash)
-                : partner.password_hash === password;
-
-            if (!isValid) {
-                return NextResponse.json({ success: false, error: 'Incorrect password' }, { status: 401 });
-            }
-
-            if (partner.current_session_token && !body.confirm_logout_other_device) {
-                return NextResponse.json({
-                    success: false,
-                    require_confirmation: true,
-                    message: 'You are logged in on another device. Continue here and log out the other device?',
-                }, { status: 409 });
-            }
-
-            const sessionToken = generatePartnerToken();
-            const ip = getClientIp(request);
-
-            const { data: updated, error: upErr } = await supabase
-                .from('technicians')
-                .update({
-                    current_session_token: sessionToken,
-                    last_device_ip: ip,
-                    updated_at: new Date().toISOString(),
-                })
-                .eq('id', partner.id)
-                .select('*')
-                .single();
-
-            if (upErr) throw upErr;
-
-            return NextResponse.json({
-                success: true,
-                sessionToken,
-                partner: sanitizePartner(updated),
-            });
+            return NextResponse.json(
+                { success: false, error: 'Password login has been removed. Please log in with Mobile OTP.' },
+                { status: 400 }
+            );
         }
 
         // 4. OTP LOGIN (Firebase OTP verified on client)

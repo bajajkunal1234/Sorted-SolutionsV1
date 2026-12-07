@@ -346,10 +346,10 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 <input type="checkbox" checked={ob.allowSelfOnboarding !== false} onChange={e => updateOnboarding({ allowSelfOnboarding: e.target.checked })} />
                                 <span><strong>Allow Self-Onboarding</strong> on <code>/partner</code></span>
                             </label>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-secondary)', cursor: 'pointer', fontSize: 13 }}>
-                                <input type="checkbox" checked={ob.requireOtpVerification !== false} onChange={e => updateOnboarding({ requireOtpVerification: e.target.checked })} />
-                                <span><strong>Require Mobile OTP</strong> on join</span>
-                            </label>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-secondary)', fontSize: 13 }}>
+                                <ShieldCheck size={16} color="#10b981" />
+                                <span><strong>OTP-Only Login & Join</strong> Enforced</span>
+                            </div>
                             <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-secondary)', cursor: 'pointer', fontSize: 13 }}>
                                 <input type="checkbox" checked={Boolean(ob.autoApproveL1)} onChange={e => updateOnboarding({ autoApproveL1: e.target.checked })} />
                                 <span><strong>Auto-Approve L1</strong> if Quiz passes</span>
