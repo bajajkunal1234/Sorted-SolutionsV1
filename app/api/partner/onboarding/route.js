@@ -84,15 +84,24 @@ export async function PUT(request) {
             ? [...new Set(mergedOnboardingData.excluded_pincodes.map(p => String(p).trim()).filter(Boolean))]
             : (partner.excluded_pincodes || []);
 
+        const derivedWorkHistory = mergedOnboardingData.experienceType === 'fresher'
+            ? []
+            : (Array.isArray(mergedOnboardingData.workHistory) ? mergedOnboardingData.workHistory : []);
+        const derivedYearsExperience = mergedOnboardingData.experienceType === 'fresher'
+            ? 0
+            : derivedWorkHistory.length > 0
+            ? Number(derivedWorkHistory.reduce((sum, item) => sum + (Number(item?.years) || 0), 0).toFixed(1))
+            : (mergedOnboardingData.yearsExperience !== undefined && mergedOnboardingData.yearsExperience !== ''
+                ? Number(mergedOnboardingData.yearsExperience)
+                : partner.years_experience);
+
         const updatePayload = {
             onboarding_data: mergedOnboardingData,
             onboarding_step: Number(body.step || partner.onboarding_step || 1),
             name: String(mergedOnboardingData.fullName || partner.name || '').trim() || partner.name,
             email: mergedOnboardingData.email !== undefined ? (mergedOnboardingData.email || null) : partner.email,
             photo_url: mergedOnboardingData.selfieUrl || partner.photo_url || null,
-            years_experience: mergedOnboardingData.yearsExperience !== undefined && mergedOnboardingData.yearsExperience !== ''
-                ? Number(mergedOnboardingData.yearsExperience)
-                : partner.years_experience,
+            years_experience: derivedYearsExperience,
             bio: mergedOnboardingData.bio !== undefined ? mergedOnboardingData.bio : partner.bio,
             skills: derivedSkills.length > 0 ? derivedSkills : partner.skills,
             specializations: derivedSpecializations.length > 0 ? derivedSpecializations : partner.specializations,

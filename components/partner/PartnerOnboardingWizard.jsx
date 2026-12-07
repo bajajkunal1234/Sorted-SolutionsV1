@@ -5,7 +5,8 @@ import dynamic from 'next/dynamic';
 import {
     Camera, Check, ChevronLeft, ChevronRight, Upload, Loader2,
     Wrench, MapPin, ShieldCheck, Award, Smartphone, CheckCircle2,
-    AlertCircle, Video, Sparkles, Car, CreditCard, UserCheck
+    AlertCircle, Video, Sparkles, Car, CreditCard, UserCheck,
+    Plus, Trash2, Briefcase
 } from 'lucide-react';
 import { CORE_APPLIANCE_OPTIONS, SKILL_DEPTH_OPTIONS } from '@/lib/partnerConfig';
 
@@ -33,6 +34,59 @@ async function uploadFileToServer(file, folder = 'partner-onboarding') {
         throw new Error(data.error || 'Upload failed');
     }
     return data.url;
+}
+
+function deriveInitialWorkHistory(existing, partner) {
+    if (Array.isArray(existing.workHistory) && existing.workHistory.length > 0) {
+        return existing.workHistory.map(w => ({
+            company: String(w?.company || ''),
+            years: w?.years !== undefined && w?.years !== null ? String(w.years) : '',
+        }));
+    }
+    const rawPlace = String(existing.pastWorkplace || '').trim();
+    const rawYears = existing.yearsExperience ?? partner?.years_experience ?? '';
+    if (rawPlace && !['na', 'n/a', 'none', 'fresher'].includes(rawPlace.toLowerCase())) {
+        return [{ company: rawPlace, years: rawYears !== '' && Number(rawYears) > 0 ? String(rawYears) : '' }];
+    }
+    return [{ company: '', years: '' }];
+}
+
+function deriveInitialExperienceType(existing, partner) {
+    if (existing.experienceType === 'fresher' || existing.experienceType === 'experienced') {
+        return existing.experienceType;
+    }
+    const rawPlace = String(existing.pastWorkplace || '').trim().toLowerCase();
+    const rawYears = Number(existing.yearsExperience ?? partner?.years_experience ?? 0);
+    if ((Array.isArray(existing.workHistory) && existing.workHistory.length > 0) || rawYears > 0) {
+        return 'experienced';
+    }
+    if (rawPlace && ['na', 'n/a', 'none', 'fresher'].includes(rawPlace)) {
+        return 'fresher';
+    }
+    if (rawPlace) return 'experienced';
+    return '';
+}
+
+function buildExperiencePayload(experienceType, workHistory) {
+    if (experienceType === 'fresher') {
+        return {
+            experienceType: 'fresher',
+            yearsExperience: 0,
+            pastWorkplace: 'Fresher',
+            workHistory: [],
+        };
+    }
+    const cleaned = (workHistory || [])
+        .map(w => ({ company: String(w?.company || '').trim(), years: Number(w?.years || 0) }))
+        .filter(w => w.company && w.years > 0);
+    const totalYears = Number(cleaned.reduce((sum, w) => sum + w.years, 0).toFixed(1));
+    const summary = cleaned.map(w => `${w.company} (${w.years} yr${w.years === 1 ? '' : 's'})`).join(', ');
+    return {
+        experienceType: 'experienced',
+        yearsExperience: totalYears,
+        pastWorkplace: summary,
+        workHistory: cleaned,
+    };
 }
 
 export default function PartnerOnboardingWizard({
@@ -76,6 +130,8 @@ export default function PartnerOnboardingWizard({
         email: existing.email || partner?.email || '',
         selfieUrl: existing.selfieUrl || partner?.photo_url || '',
         languages: Array.isArray(existing.languages) ? existing.languages : ['Hindi', 'Marathi'],
+        experienceType: deriveInitialExperienceType(existing, partner),
+        workHistory: deriveInitialWorkHistory(existing, partner),
         yearsExperience: existing.yearsExperience ?? partner?.years_experience ?? '',
         pastWorkplace: existing.pastWorkplace || '',
         tshirtSize: existing.tshirtSize || 'L',
@@ -249,7 +305,15 @@ export default function PartnerOnboardingWizard({
             if (!form.fullName.trim()) return 'Please enter your full name.';
             if (req.selfie && !form.selfieUrl) return 'Please upload your live selfie / profile photo.';
             if (req.email && !form.email.trim()) return 'Please enter your email address.';
-            if (req.pastWorkplace && !form.pastWorkplace.trim()) return 'Please enter your past workplace or type Independent.';
+            if (!form.experienceType) return 'Please select Experienced or Fresher.';
+            if (form.experienceType === 'experienced') {
+                const rows = form.workHistory || [];
+                if (rows.length === 0) return 'Please add at least one company and years worked.';
+                const invalidRow = rows.find(r => !String(r?.company || '').trim() || !(Number(r?.years) > 0));
+                if (invalidRow) {
+                    return 'Please enter company name and years worked (> 0) for each company, or switch to Fresher.';
+                }
+            }
         }
         if (sid === 'skills') {
             if ((form.appliances || []).length === 0) return 'Select at least one appliance category you can service.';
@@ -291,12 +355,14 @@ export default function PartnerOnboardingWizard({
         setSaving(true);
         setError('');
         try {
+            const expFields = form.experienceType ? buildExperiencePayload(form.experienceType, form.workHistory) : {};
             const payload = {
                 technicianId: partner.id,
                 action: actionType,
                 step: nextStepNumber,
                 onboarding_data: {
                     ...form,
+                    ...expFields,
                     quizScore: computedQuizScore,
                     deviceCheck: deviceCheck || form.deviceCheck || null,
                     signedAt: actionType === 'submit' ? new Date().toISOString() : undefined,
@@ -506,22 +572,164 @@ export default function PartnerOnboardingWizard({
                         <input style={inputStyle} value={form.fullName} onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} placeholder="Enter your full name" />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div>
-                            <label style={labelStyle}>Years Experience</label>
-                            <input type="number" min="0" max="40" style={inputStyle} value={form.yearsExperience} onChange={e => setForm(p => ({ ...p, yearsExperience: e.target.value }))} placeholder="e.g. 4" />
-                        </div>
-                        <div>
-                            <label style={labelStyle}>T-Shirt Size</label>
-                            <select style={inputStyle} value={form.tshirtSize} onChange={e => setForm(p => ({ ...p, tshirtSize: e.target.value }))}>
-                                {TSHIRT_SIZES.map(sz => <option key={sz} value={sz}>{sz}</option>)}
-                            </select>
+                    {/* Experience Level Selector: Fresher vs Experienced */}
+                    <div>
+                        <label style={labelStyle}>Work Experience *</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}>
+                            {[
+                                { id: 'experienced', title: 'Experienced', sub: 'Prior company / ASC' },
+                                { id: 'fresher', title: 'Fresher', sub: '0 yrs experience' },
+                            ].map(opt => {
+                                const selected = form.experienceType === opt.id;
+                                return (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setError('');
+                                            setForm(p => ({
+                                                ...p,
+                                                experienceType: opt.id,
+                                                workHistory: opt.id === 'experienced' && (!p.workHistory || p.workHistory.length === 0)
+                                                    ? [{ company: '', years: '' }]
+                                                    : p.workHistory,
+                                            }));
+                                        }}
+                                        style={{
+                                            minWidth: 0,
+                                            width: '100%',
+                                            boxSizing: 'border-box',
+                                            padding: '9px 8px',
+                                            borderRadius: 11,
+                                            border: `1.5px solid ${selected ? '#111827' : '#cbd5e1'}`,
+                                            backgroundColor: selected ? '#111827' : '#ffffff',
+                                            color: selected ? '#ffffff' : '#0f172a',
+                                            textAlign: 'left',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: 2,
+                                            overflow: 'hidden',
+                                        }}
+                                    >
+                                        <span style={{ fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                                            {opt.id === 'experienced' ? <Briefcase size={13} style={{ flexShrink: 0 }} /> : <Sparkles size={13} style={{ flexShrink: 0 }} />}
+                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{opt.title}</span>
+                                        </span>
+                                        <span style={{ fontSize: 10.5, color: selected ? '#cbd5e1' : '#64748b' }}>
+                                            {opt.sub}
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
+                    {form.experienceType === 'fresher' && (
+                        <div style={{ padding: '10px 12px', borderRadius: 10, backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', fontSize: 12, color: '#047857', fontWeight: 600 }}>
+                            Fresher selected — 0 years prior experience recorded. Continue with T-Shirt size and languages below.
+                        </div>
+                    )}
+
+                    {form.experienceType === 'experienced' && (() => {
+                        const rows = form.workHistory || [];
+                        const totalYrs = Number(rows.reduce((s, r) => s + (Number(r?.years) || 0), 0).toFixed(1));
+                        return (
+                            <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
+                                        Companies & Years Worked *
+                                    </span>
+                                    <span style={{ padding: '3px 9px', borderRadius: 999, backgroundColor: '#e0e7ff', color: '#3730a3', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                        Total: {totalYrs} yr{totalYrs === 1 ? '' : 's'}
+                                    </span>
+                                </div>
+
+                                {rows.map((row, idx) => (
+                                    <div key={idx} style={{ padding: 10, borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+                                                Company #{idx + 1}
+                                            </span>
+                                            {rows.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Remove company ${idx + 1}`}
+                                                    onClick={() => setForm(p => ({ ...p, workHistory: (p.workHistory || []).filter((_, i) => i !== idx) }))}
+                                                    style={{ padding: '4px 8px', borderRadius: 7, border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+                                                >
+                                                    <Trash2 size={12} /> Remove
+                                                </button>
+                                            )}
+                                        </div>
+                                        <input
+                                            style={inputStyle}
+                                            value={row.company}
+                                            onChange={e => {
+                                                const val = e.target.value;
+                                                setForm(p => {
+                                                    const next = [...(p.workHistory || [])];
+                                                    next[idx] = { ...next[idx], company: val };
+                                                    return { ...p, workHistory: next };
+                                                });
+                                            }}
+                                            placeholder="Company / Brand / ASC name (e.g. Urban Company)"
+                                        />
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                            <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                                Years *
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min="0.5"
+                                                max="45"
+                                                step="0.5"
+                                                style={{ ...inputStyle, flex: 1, minWidth: 0, maxWidth: 92 }}
+                                                value={row.years}
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setForm(p => {
+                                                        const next = [...(p.workHistory || [])];
+                                                        next[idx] = { ...next[idx], years: val };
+                                                        return { ...p, workHistory: next };
+                                                    });
+                                                }}
+                                                placeholder="e.g. 2"
+                                            />
+                                            <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>yrs</span>
+                                        </div>
+                                    </div>
+                                ))}
+
+                                <button
+                                    type="button"
+                                    onClick={() => setForm(p => ({ ...p, workHistory: [...(p.workHistory || []), { company: '', years: '' }] }))}
+                                    style={{
+                                        alignSelf: 'flex-start',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        padding: '7px 12px',
+                                        borderRadius: 9,
+                                        border: '1px dashed #2563eb',
+                                        backgroundColor: '#eff6ff',
+                                        color: '#1d4ed8',
+                                        fontSize: 12,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    <Plus size={14} /> Add More Company
+                                </button>
+                            </div>
+                        );
+                    })()}
+
                     <div>
-                        <label style={labelStyle}>Past Company / Experience Background {req.pastWorkplace && '*'}</label>
-                        <input style={inputStyle} value={form.pastWorkplace} onChange={e => setForm(p => ({ ...p, pastWorkplace: e.target.value }))} placeholder="e.g. Urban Company / LG ASC / Independent 5 yrs" />
+                        <label style={labelStyle}>T-Shirt Size</label>
+                        <select style={inputStyle} value={form.tshirtSize} onChange={e => setForm(p => ({ ...p, tshirtSize: e.target.value }))}>
+                            {TSHIRT_SIZES.map(sz => <option key={sz} value={sz}>{sz}</option>)}
+                        </select>
                     </div>
 
                     <div>

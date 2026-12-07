@@ -1293,8 +1293,27 @@ export default function PartnerAppSettings({ initialSubTab }) {
                             <div style={{ ...card, marginBottom: 0 }}>
                                 <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Capabilities & Background</div>
                                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                                    <div>Experience: <strong>{selectedPartner.years_experience ?? 0} yrs</strong></div>
-                                    <div>Past Workplace: <strong>{selectedPartner.onboarding_data?.pastWorkplace || '—'}</strong></div>
+                                    <div>
+                                        Experience: <strong>
+                                            {selectedPartner.onboarding_data?.experienceType === 'fresher'
+                                                ? 'Fresher (0 yrs)'
+                                                : `${selectedPartner.years_experience ?? 0} yrs`}
+                                        </strong>
+                                    </div>
+                                    <div>
+                                        Work History:{' '}
+                                        {Array.isArray(selectedPartner.onboarding_data?.workHistory) && selectedPartner.onboarding_data.workHistory.length > 0 ? (
+                                            <ul style={{ margin: '3px 0 4px 16px', padding: 0 }}>
+                                                {selectedPartner.onboarding_data.workHistory.map((w, i) => (
+                                                    <li key={i}>
+                                                        <strong>{w.company}</strong> — {w.years} yr{Number(w.years) === 1 ? '' : 's'}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ) : (
+                                            <strong>{selectedPartner.onboarding_data?.pastWorkplace || '—'}</strong>
+                                        )}
+                                    </div>
                                     <div>Vehicle: <strong>{selectedPartner.onboarding_data?.vehicleType || '—'}</strong></div>
                                     <div>Toolkit: <strong>{(selectedPartner.onboarding_data?.toolkitItems || []).join(', ') || '—'}</strong></div>
                                     <div>Quiz Score: <strong>{selectedPartner.quiz_score ?? 'N/A'}%</strong></div>
