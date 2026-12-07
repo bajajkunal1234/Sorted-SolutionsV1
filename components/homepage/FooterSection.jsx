@@ -7,13 +7,41 @@ import './FooterSection.css';
 
 function FooterSection() {
     const [showJoinForm, setShowJoinForm] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState('');
+    const [submitted, setSubmitted] = useState(false);
     const [formData, setFormData] = useState({ name: '', email: '', location: '', experience: '' });
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        console.log('Join form:', formData);
-        setShowJoinForm(false);
-        setFormData({ name: '', email: '', location: '', experience: '' });
+        if (submitting) return;
+        setSubmitting(true);
+        setSubmitError('');
+
+        try {
+            const res = await fetch('/api/v2/technician-applications', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...formData,
+                    source: 'footer_legacy',
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.success) {
+                throw new Error(data?.error || 'Could not submit application. Please try again.');
+            }
+            setSubmitted(true);
+            setFormData({ name: '', email: '', location: '', experience: '' });
+            setTimeout(() => {
+                setShowJoinForm(false);
+                setSubmitted(false);
+            }, 2200);
+        } catch (err) {
+            setSubmitError(err?.message || 'Could not submit application. Please try again.');
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -97,7 +125,17 @@ function FooterSection() {
                             <X size={24} />
                         </button>
                         <h2>Join Our Team</h2>
+                        {submitted ? (
+                            <p style={{ color: '#10b981', fontWeight: 600, padding: '16px 0' }}>
+                                Application received! Our team will contact you shortly.
+                            </p>
+                        ) : (
                         <form onSubmit={handleSubmit}>
+                            {submitError && (
+                                <p style={{ color: '#ef4444', fontSize: '13px', marginBottom: '10px' }}>
+                                    {submitError}
+                                </p>
+                            )}
                             <input
                                 type="text"
                                 placeholder="Full Name"
@@ -126,8 +164,11 @@ function FooterSection() {
                                 onChange={(e) => setFormData({ ...formData, experience: e.target.value })}
                                 required
                             />
-                            <button type="submit" className="submit-button">Submit Application</button>
+                            <button type="submit" className="submit-button" disabled={submitting}>
+                                {submitting ? 'Submitting...' : 'Submit Application'}
+                            </button>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

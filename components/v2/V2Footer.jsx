@@ -12,6 +12,8 @@ export default function V2Footer() {
     const pathname = usePathname();
     const [showJoinForm, setShowJoinForm] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState('');
     const [formData, setFormData] = useState({
         name: '',
         phone: '',
@@ -25,14 +27,36 @@ export default function V2Footer() {
         return null;
     }
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        setSubmitted(true);
-        setTimeout(() => {
-            setShowJoinForm(false);
-            setSubmitted(false);
-            setFormData({ name: '', phone: '', location: '', experience: '', specialty: 'All Appliances' });
-        }, 3200);
+        if (submitting) return;
+        setSubmitting(true);
+        setSubmitError('');
+
+        try {
+            const res = await fetch('/api/v2/technician-applications', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...formData,
+                    source: 'footer_v2',
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.success) {
+                throw new Error(data?.error || 'Could not submit application. Please try again.');
+            }
+            setSubmitted(true);
+            setTimeout(() => {
+                setShowJoinForm(false);
+                setSubmitted(false);
+                setFormData({ name: '', phone: '', location: '', experience: '', specialty: 'All Appliances' });
+            }, 3200);
+        } catch (err) {
+            setSubmitError(err?.message || 'Could not submit application. Please try again.');
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -191,6 +215,19 @@ export default function V2Footer() {
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit} className="v2-footer-form">
+                                {submitError && (
+                                    <div style={{
+                                        padding: '10px 12px',
+                                        borderRadius: '8px',
+                                        backgroundColor: '#fef2f2',
+                                        border: '1px solid #fecaca',
+                                        color: '#b91c1c',
+                                        fontSize: '13px',
+                                        marginBottom: '10px',
+                                    }}>
+                                        {submitError}
+                                    </div>
+                                )}
                                 <div className="v2-footer-input-group">
                                     <label>Full Name</label>
                                     <input
@@ -254,8 +291,8 @@ export default function V2Footer() {
                                     </select>
                                 </div>
 
-                                <button type="submit" className="v2-footer-submit-btn">
-                                    Submit Application
+                                <button type="submit" className="v2-footer-submit-btn" disabled={submitting} style={{ opacity: submitting ? 0.7 : 1 }}>
+                                    {submitting ? 'Submitting...' : 'Submit Application'}
                                 </button>
 
                                 <a
