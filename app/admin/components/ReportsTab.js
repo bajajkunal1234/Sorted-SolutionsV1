@@ -28,7 +28,6 @@ import AdminSupportPanel from '@/components/admin/support/AdminSupportPanel';
 import SupportInbox from './reports/SupportInbox';
 import MapSettingsTab from './reports/MapSettingsTab';
 import InstalledDevicesReport from './reports/InstalledDevicesReport';
-import TechnicianApplicationsReport from './reports/TechnicianApplicationsReport';
 
 import { categoryGroups, settingsByCategory } from '@/lib/data/websiteSettingsData';
 
@@ -88,7 +87,6 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
         { id: 'slots', label: 'Website Settings', icon: Clock, component: WebsiteSettings, color: '#f97316', description: 'Manage website content & forms' },
         { id: 'print', label: 'Print Setup', icon: Printer, component: PrintSetup, color: '#84cc16', description: 'Configure print templates' },
         { id: 'technicians', label: 'Technician Management', icon: Users, component: TechnicianManagement, color: '#3b82f6', description: 'Manage technician accounts, credentials and permissions' },
-        { id: 'technician-applications', label: 'Technician Applications', icon: UserCheck, component: TechnicianApplicationsReport, color: '#10b981', description: 'Review footer Join Our Team technician job applications & hiring status' },
         { id: 'incentives', label: 'Performance Tracking', icon: Award, component: IncentivesManagement, color: '#0ea5e9', description: 'Track technician daily metrics and target achievements' },
         { id: 'financial', label: 'Financial Reports', icon: TrendingUp, component: FinancialReports, color: '#a855f7', description: 'View financial analytics' },
         { id: 'pos-sales', label: 'Store POS Sales Summary', icon: Store, component: StorePOSReport, color: '#f59e0b', description: 'Frequently sold POS items & quantities, bills, payment modes (UPI vs Cash), and revenue summary' },

@@ -1,49 +1,10 @@
 'use client'
 
-import { useState } from 'react';
 import Link from 'next/link';
-import { Phone, Mail, MapPin, X } from 'lucide-react';
+import { Phone, Mail, MapPin } from 'lucide-react';
 import './FooterSection.css';
 
 function FooterSection() {
-    const [showJoinForm, setShowJoinForm] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState('');
-    const [submitted, setSubmitted] = useState(false);
-    const [formData, setFormData] = useState({ name: '', email: '', location: '', experience: '' });
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (submitting) return;
-        setSubmitting(true);
-        setSubmitError('');
-
-        try {
-            const res = await fetch('/api/v2/technician-applications', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    ...formData,
-                    source: 'footer_legacy',
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok || !data?.success) {
-                throw new Error(data?.error || 'Could not submit application. Please try again.');
-            }
-            setSubmitted(true);
-            setFormData({ name: '', email: '', location: '', experience: '' });
-            setTimeout(() => {
-                setShowJoinForm(false);
-                setSubmitted(false);
-            }, 2200);
-        } catch (err) {
-            setSubmitError(err?.message || 'Could not submit application. Please try again.');
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
     return (
         <footer className="footer-section">
             <div className="footer-content">
@@ -98,9 +59,9 @@ function FooterSection() {
 
                     <div className="join-team-block">
                         <h4>Join Our Team</h4>
-                        <button className="join-button" onClick={() => setShowJoinForm(true)}>
+                        <Link href="/partner" className="join-button">
                             Are You A Technician?
-                        </button>
+                        </Link>
                     </div>
                 </div>
             </div>
@@ -116,68 +77,8 @@ function FooterSection() {
             <div className="footer-bottom">
                 <p>©️ 2026 Perfect Trading Company. All Rights Reserved.</p>
             </div>
-
-            {/* Join Form Modal */}
-            {showJoinForm && (
-                <div className="modal-overlay" onClick={() => setShowJoinForm(false)}>
-                    <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-                        <button className="modal-close" onClick={() => setShowJoinForm(false)} aria-label="Close modal">
-                            <X size={24} />
-                        </button>
-                        <h2>Join Our Team</h2>
-                        {submitted ? (
-                            <p style={{ color: '#10b981', fontWeight: 600, padding: '16px 0' }}>
-                                Application received! Our team will contact you shortly.
-                            </p>
-                        ) : (
-                        <form onSubmit={handleSubmit}>
-                            {submitError && (
-                                <p style={{ color: '#ef4444', fontSize: '13px', marginBottom: '10px' }}>
-                                    {submitError}
-                                </p>
-                            )}
-                            <input
-                                type="text"
-                                placeholder="Full Name"
-                                value={formData.name}
-                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                required
-                            />
-                            <input
-                                type="email"
-                                placeholder="Email Address"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                required
-                            />
-                            <input
-                                type="text"
-                                placeholder="Location"
-                                value={formData.location}
-                                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                required
-                            />
-                            <input
-                                type="number"
-                                placeholder="Years of Experience"
-                                value={formData.experience}
-                                onChange={(e) => setFormData({ ...formData, experience: e.target.value })}
-                                required
-                            />
-                            <button type="submit" className="submit-button" disabled={submitting}>
-                                {submitting ? 'Submitting...' : 'Submit Application'}
-                            </button>
-                        </form>
-                        )}
-                    </div>
-                </div>
-            )}
         </footer>
     );
 }
 
 export default FooterSection;
-
-
-
-
