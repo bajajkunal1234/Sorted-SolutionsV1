@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { MapContainer, TileLayer, Circle, Marker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Circle, Polygon, Marker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Search, MapPin, Crosshair, Plus, Ban, X, Target, RotateCcw } from 'lucide-react';
@@ -9,6 +9,24 @@ import { MUMBAI_LOCALITIES, MUMBAI_LOCALITY_COORDS } from '@/lib/data/mumbaiLoca
 import { haversineKm } from '@/lib/partnerConfig';
 
 const MUMBAI_DEFAULT_CENTER = [19.119, 72.869];
+
+let cachedBoundaries = null;
+let boundariesFetchPromise = null;
+
+function loadPincodeBoundaries() {
+    if (cachedBoundaries) return Promise.resolve(cachedBoundaries);
+    if (typeof window === 'undefined') return Promise.resolve({});
+    if (!boundariesFetchPromise) {
+        boundariesFetchPromise = fetch('/data/mumbai-pincode-boundaries.json')
+            .then((res) => (res.ok ? res.json() : {}))
+            .then((data) => {
+                cachedBoundaries = data || {};
+                return cachedBoundaries;
+            })
+            .catch(() => ({}));
+    }
+    return boundariesFetchPromise;
+}
 
 // Build deduplicated pincode directory with coordinates and locality labels
 function buildPincodeDirectory() {
@@ -65,7 +83,7 @@ function buildPincodeDirectory() {
     return list.sort((a, b) => a.pincode.localeCompare(b.pincode));
 }
 
-const PINCODE_DIRECTORY = buildPincodeDirectory();
+const BASE_PINCODE_DIRECTORY = buildPincodeDirectory();
 
 const homeBaseIcon = new L.DivIcon({
     className: '',
@@ -83,8 +101,22 @@ function MapViewportSync({ focusTarget }) {
     }, [map]);
 
     useEffect(() => {
-        if (focusTarget && Array.isArray(focusTarget) && focusTarget.length === 2) {
+        if (!focusTarget) return;
+        if (focusTarget.bounds && focusTarget.bounds.length === 4) {
+            const [minLat, minLng, maxLat, maxLng] = focusTarget.bounds;
+            map.fitBounds(
+                [
+                    [minLat, minLng],
+                    [maxLat, maxLng],
+                ],
+                { padding: [32, 32], maxZoom: 14, animate: true, duration: 0.55 }
+            );
+            return;
+        }
+        if (Array.isArray(focusTarget) && focusTarget.length === 2) {
             map.flyTo(focusTarget, 12, { animate: true, duration: 0.65 });
+        } else if (Array.isArray(focusTarget.center) && focusTarget.center.length === 2) {
+            map.flyTo(focusTarget.center, 12, { animate: true, duration: 0.65 });
         }
     }, [focusTarget, map]);
 
@@ -120,10 +152,72 @@ export default function PincodeCoverageMap({
 }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [brushMode, setBrushMode] = useState('include'); // 'include' | 'exclude' | 'home'
-    const [focusPoint, setFocusPoint] = useState(
+    const [boundaries, setBoundaries] = useState(() => cachedBoundaries);
+    const [initialCenter] = useState(() => (
         baseLat && baseLng ? [Number(baseLat), Number(baseLng)] : MUMBAI_DEFAULT_CENTER
-    );
+    ));
+    const [focusTarget, setFocusTarget] = useState(null);
+    const [focusedPin, setFocusedPin] = useState(null);
     const [locatingGps, setLocatingGps] = useState(false);
+
+    useEffect(() => {
+        if (cachedBoundaries) {
+            setBoundaries(cachedBoundaries);
+            return;
+        }
+        let cancelled = false;
+        loadPincodeBoundaries().then((data) => {
+            if (!cancelled && data) setBoundaries(data);
+        });
+        return () => { cancelled = true; };
+    }, []);
+
+    const zoneDirectory = useMemo(() => {
+        const merged = new Map();
+        BASE_PINCODE_DIRECTORY.forEach((item) => {
+            const boundary = boundaries?.[item.pincode];
+            merged.set(item.pincode, {
+                ...item,
+                lat: boundary?.c?.[0] ?? item.lat,
+                lng: boundary?.c?.[1] ?? item.lng,
+                bounds: boundary?.b || null,
+                polygons: boundary?.p || null,
+            });
+        });
+
+        if (boundaries) {
+            Object.entries(boundaries).forEach(([pin, entry]) => {
+                if (merged.has(pin) || !entry?.c || !entry?.p?.length) return;
+                merged.set(pin, {
+                    pincode: pin,
+                    localities: [entry.n || pin],
+                    label: entry.n || pin,
+                    lat: entry.c[0],
+                    lng: entry.c[1],
+                    bounds: entry.b || null,
+                    polygons: entry.p,
+                });
+            });
+        }
+
+        return Array.from(merged.values()).sort((a, b) => a.pincode.localeCompare(b.pincode));
+    }, [boundaries]);
+
+    const pinLookup = useMemo(() => {
+        const map = new Map();
+        zoneDirectory.forEach((z) => map.set(z.pincode, z));
+        return map;
+    }, [zoneDirectory]);
+
+    const focusZone = (zone) => {
+        if (!zone) return;
+        setFocusedPin(zone.pincode);
+        setFocusTarget(
+            zone.bounds
+                ? { bounds: zone.bounds, center: [zone.lat, zone.lng] }
+                : [zone.lat, zone.lng]
+        );
+    };
 
     const includedSet = useMemo(() => new Set((includedPincodes || []).map(String)), [includedPincodes]);
     const excludedSet = useMemo(() => new Set((excludedPincodes || []).map(String)), [excludedPincodes]);
@@ -131,11 +225,11 @@ export default function PincodeCoverageMap({
     const searchMatches = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         if (!q) return [];
-        return PINCODE_DIRECTORY.filter(item =>
+        return zoneDirectory.filter(item =>
             item.pincode.includes(q) ||
             item.localities.some(l => l.toLowerCase().includes(q))
         ).slice(0, 8);
-    }, [searchQuery]);
+    }, [searchQuery, zoneDirectory]);
 
     const emitChange = (nextIncluded, nextExcluded, nextLat = baseLat, nextLng = baseLng, nextRadius = radiusKm) => {
         if (readOnly || !onChange) return;
@@ -184,7 +278,7 @@ export default function PincodeCoverageMap({
 
     const applyRadiusSelection = (lat, lng, km) => {
         if (readOnly || !lat || !lng) return;
-        const matched = PINCODE_DIRECTORY.filter(item => haversineKm(lat, lng, item.lat, item.lng) <= km)
+        const matched = zoneDirectory.filter(item => haversineKm(lat, lng, item.lat, item.lng) <= km)
             .map(item => item.pincode);
         const excSet = new Set(excludedPincodes.map(String));
         const merged = [...new Set([...matched])].filter(pin => !excSet.has(pin));
@@ -198,7 +292,7 @@ export default function PincodeCoverageMap({
             (pos) => {
                 const lat = pos.coords.latitude;
                 const lng = pos.coords.longitude;
-                setFocusPoint([lat, lng]);
+                setFocusTarget([lat, lng]);
                 applyRadiusSelection(lat, lng, radiusKm || 6);
                 setLocatingGps(false);
             },
@@ -209,7 +303,13 @@ export default function PincodeCoverageMap({
         );
     };
 
-    const getPinInfo = (pin) => PINCODE_DIRECTORY.find(p => p.pincode === String(pin));
+    const handlePickHome = (lat, lng) => {
+        setFocusTarget([lat, lng]);
+        applyRadiusSelection(lat, lng, radiusKm || 6);
+        setBrushMode('include');
+    };
+
+    const getPinInfo = (pin) => pinLookup.get(String(pin));
 
     const surfaceBg = darkTheme ? 'var(--bg-elevated, #1e293b)' : '#ffffff';
     const subtleBg = darkTheme ? 'var(--bg-secondary, #0f172a)' : '#f8fafc';
@@ -228,7 +328,7 @@ export default function PincodeCoverageMap({
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search Mumbai pincode or locality (e.g. 400053, Andheri)..."
+                            placeholder="Search Mumbai / MMR pincode or area (e.g. 400057, Vile Parle)..."
                             style={{
                                 width: '100%',
                                 padding: '10px 12px 10px 36px',
@@ -281,7 +381,7 @@ export default function PincodeCoverageMap({
                                             }}
                                         >
                                             <div
-                                                onClick={() => setFocusPoint([item.lat, item.lng])}
+                                                onClick={() => focusZone(item)}
                                                 style={{ cursor: 'pointer', flex: 1, minWidth: 0 }}
                                             >
                                                 <div style={{ fontWeight: 700, fontSize: 13, color: textMain }}>
@@ -296,7 +396,7 @@ export default function PincodeCoverageMap({
                                                     type="button"
                                                     onClick={() => {
                                                         togglePincode(item.pincode, 'include');
-                                                        setFocusPoint([item.lat, item.lng]);
+                                                        focusZone(item);
                                                     }}
                                                     style={{
                                                         padding: '5px 10px',
@@ -315,7 +415,7 @@ export default function PincodeCoverageMap({
                                                     type="button"
                                                     onClick={() => {
                                                         togglePincode(item.pincode, 'exclude');
-                                                        setFocusPoint([item.lat, item.lng]);
+                                                        focusZone(item);
                                                     }}
                                                     style={{
                                                         padding: '5px 9px',
@@ -469,7 +569,7 @@ export default function PincodeCoverageMap({
                 zIndex: 1,
             }}>
                 <MapContainer
-                    center={focusPoint}
+                    center={initialCenter}
                     zoom={11}
                     style={{ height: '100%', width: '100%' }}
                     scrollWheelZoom={true}
@@ -478,14 +578,10 @@ export default function PincodeCoverageMap({
                         attribution="&copy; Google Maps"
                         url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
                     />
-                    <MapViewportSync focusTarget={focusPoint} />
+                    <MapViewportSync focusTarget={focusTarget} />
                     <HomePinClickCatcher
                         enabled={!readOnly && brushMode === 'home'}
-                        onPick={(lat, lng) => {
-                            setFocusPoint([lat, lng]);
-                            applyRadiusSelection(lat, lng, radiusKm || 6);
-                            setBrushMode('include');
-                        }}
+                        onPick={handlePickHome}
                     />
 
                     {/* Home Radius Ring */}
@@ -509,42 +605,71 @@ export default function PincodeCoverageMap({
                         </>
                     )}
 
-                    {/* All Mumbai Pincode Target Zones */}
-                    {PINCODE_DIRECTORY.map(zone => {
+                    {/* Exact Official Postal Boundary Polygons (+ rare sub-office fallback if selected) */}
+                    {zoneDirectory.map(zone => {
                         const isInc = includedSet.has(zone.pincode);
                         const isExc = excludedSet.has(zone.pincode);
+                        const isFocused = focusedPin === zone.pincode;
 
                         // In readOnly mode, only render selected zones prominently
                         if (readOnly && !isInc && !isExc) return null;
 
+                        // Only show circle fallback for non-delivery sub-offices (e.g. 400036/400062/421208) when active
+                        if (!zone.polygons && !isInc && !isExc && !isFocused) return null;
+
                         const pathOptions = isInc
-                            ? { color: '#1d4ed8', weight: 2.5, fillColor: '#2563eb', fillOpacity: 0.34 }
+                            ? { color: '#1d4ed8', weight: isFocused ? 3 : 2.5, opacity: 0.95, fillColor: '#2563eb', fillOpacity: 0.24 }
                             : isExc
-                            ? { color: '#dc2626', weight: 2, dashArray: '4 4', fillColor: '#ef4444', fillOpacity: 0.28 }
-                            : { color: '#94a3b8', weight: 1, fillColor: '#cbd5e1', fillOpacity: 0.14 };
+                            ? { color: '#dc2626', weight: isFocused ? 3 : 2.2, opacity: 0.95, dashArray: '5 4', fillColor: '#ef4444', fillOpacity: 0.22 }
+                            : isFocused
+                            ? { color: '#d93025', weight: 2.5, opacity: 0.95, dashArray: '5 4', fillColor: '#ef4444', fillOpacity: 0.08 }
+                            : { color: '#475569', weight: 1, opacity: 0.45, fillColor: '#94a3b8', fillOpacity: 0.05 };
+
+                        const eventHandlers = {
+                            click: (e) => {
+                                if (readOnly) return;
+                                if (brushMode === 'home' && e?.latlng) {
+                                    handlePickHome(e.latlng.lat, e.latlng.lng);
+                                    return;
+                                }
+                                togglePincode(zone.pincode, brushMode);
+                            },
+                        };
+
+                        const tooltipNode = (
+                            <Tooltip direction="top" sticky>
+                                <div style={{ fontSize: 11.5, lineHeight: 1.35 }}>
+                                    <strong>{zone.pincode}</strong> — {zone.label}
+                                    <div style={{ fontSize: 10.5, color: isInc ? '#2563eb' : isExc ? '#ef4444' : '#64748b' }}>
+                                        {isInc ? 'Targeted (Click to remove)' : isExc ? 'Excluded (Click to remove)' : 'Click boundary to target'}
+                                    </div>
+                                </div>
+                            </Tooltip>
+                        );
+
+                        if (zone.polygons) {
+                            const positions = zone.polygons.length === 1 ? zone.polygons[0] : zone.polygons;
+                            return (
+                                <Polygon
+                                    key={zone.pincode}
+                                    positions={positions}
+                                    pathOptions={pathOptions}
+                                    eventHandlers={eventHandlers}
+                                >
+                                    {tooltipNode}
+                                </Polygon>
+                            );
+                        }
 
                         return (
                             <Circle
                                 key={zone.pincode}
                                 center={[zone.lat, zone.lng]}
-                                radius={1150}
+                                radius={700}
                                 pathOptions={pathOptions}
-                                eventHandlers={{
-                                    click: () => {
-                                        if (!readOnly && brushMode !== 'home') {
-                                            togglePincode(zone.pincode, brushMode);
-                                        }
-                                    },
-                                }}
+                                eventHandlers={eventHandlers}
                             >
-                                <Tooltip direction="top" sticky>
-                                    <div style={{ fontSize: 11.5, lineHeight: 1.35 }}>
-                                        <strong>{zone.pincode}</strong> — {zone.label}
-                                        <div style={{ fontSize: 10.5, color: isInc ? '#2563eb' : isExc ? '#ef4444' : '#64748b' }}>
-                                            {isInc ? 'Targeted (Click to remove)' : isExc ? 'Excluded (Click to remove)' : 'Click to target'}
-                                        </div>
-                                    </div>
-                                </Tooltip>
+                                {tooltipNode}
                             </Circle>
                         );
                     })}
@@ -571,6 +696,9 @@ export default function PincodeCoverageMap({
                     {excludedPincodes.length > 0 && (
                         <span style={{ color: '#fca5a5' }}>• {excludedPincodes.length} Excluded</span>
                     )}
+                    {!boundaries && (
+                        <span style={{ color: '#cbd5e1', fontWeight: 500 }}>• Loading boundaries...</span>
+                    )}
                 </div>
             </div>
 
@@ -584,7 +712,7 @@ export default function PincodeCoverageMap({
                                 return (
                                     <span
                                         key={pin}
-                                        onClick={() => info && setFocusPoint([info.lat, info.lng])}
+                                        onClick={() => info && focusZone(info)}
                                         style={{
                                             display: 'inline-flex',
                                             alignItems: 'center',
@@ -622,7 +750,7 @@ export default function PincodeCoverageMap({
                                 return (
                                     <span
                                         key={`exc-${pin}`}
-                                        onClick={() => info && setFocusPoint([info.lat, info.lng])}
+                                        onClick={() => info && focusZone(info)}
                                         style={{
                                             display: 'inline-flex',
                                             alignItems: 'center',
