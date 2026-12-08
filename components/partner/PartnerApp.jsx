@@ -480,12 +480,6 @@ export default function PartnerApp() {
     const appCfg = settings?.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
     const firstName = partner?.name ? String(partner.name).trim().split(' ')[0] : 'partner';
 
-    useEffect(() => {
-        if (partner && !access.eligibleForJobs && activeTab !== 'home') {
-            setActiveTab('home');
-        }
-    }, [partner, access.eligibleForJobs, activeTab]);
-
     const todayJobs = dashboard?.todayJobs || [];
     const newOffers = dashboard?.newOffers || [];
     const ongoingJobs = dashboard?.ongoingJobs || [];
@@ -694,12 +688,31 @@ export default function PartnerApp() {
     }
 
     // ── RENDER: LOGGED IN 5-TAB PARTNER SHELL ──────────────────────────────────
+    const LOCKED_TAB_PREVIEW = {
+        new: {
+            title: 'New Job Offers Locked',
+            subtitle: 'Live customer job leads matching your selected service pincodes will appear here once your application & interview are approved.',
+        },
+        ongoing: {
+            title: 'Ongoing Jobs Locked',
+            subtitle: 'Track active customer visits, GPS check-in, upfront quotations, repair photos, and invoice collections once your Partner ID is active.',
+        },
+        target: {
+            title: 'Targets & Career Path Locked',
+            subtitle: 'Track your First-Time Fix Rate (FTFR), customer ratings, monthly jobs, and tier progression once activated.',
+        },
+        money: {
+            title: 'Money & Wallet Locked',
+            subtitle: 'View wallet balance, free lead credits, job earnings, and payout transactions once your Partner ID goes live.',
+        },
+    };
+
     const visibleTabs = [
-        { id: 'home', label: 'Home', icon: Home },
-        { id: 'new', label: 'New', icon: FileText, badge: newOffers.length || 0, badgeBg: '#2563eb' },
-        { id: 'ongoing', label: 'Ongoing', icon: Clock, badge: ongoingJobs.length || 0, badgeBg: '#ef4444' },
-        { id: 'target', label: 'Target', icon: Target },
-        { id: 'money', label: 'Money', icon: Wallet },
+        { id: 'home', label: 'Home', icon: Home, locked: false },
+        { id: 'new', label: 'New', icon: FileText, badge: isApproved ? (newOffers.length || 0) : 0, badgeBg: '#2563eb', locked: !isApproved },
+        { id: 'ongoing', label: 'Ongoing', icon: Clock, badge: isApproved ? (ongoingJobs.length || 0) : 0, badgeBg: '#ef4444', locked: !isApproved },
+        { id: 'target', label: 'Target', icon: Target, locked: !isApproved },
+        { id: 'money', label: 'Money', icon: Wallet, locked: !isApproved },
     ].filter(t => appCfg.enabledTabs?.[t.id] !== false);
 
     return (
@@ -723,7 +736,7 @@ export default function PartnerApp() {
                 display: 'flex',
                 flexDirection: 'column',
                 boxShadow: '0 0 40px rgba(15,23,42,0.08)',
-                paddingBottom: isApproved ? 'calc(68px + env(safe-area-inset-bottom))' : 'calc(24px + env(safe-area-inset-bottom))',
+                paddingBottom: 'calc(68px + env(safe-area-inset-bottom))',
             }}>
                 {/* Toast Notification */}
                 {toast && (
@@ -1304,22 +1317,7 @@ export default function PartnerApp() {
                             </button>
                         </div>
 
-                        {!isApproved ? (
-                            <div style={{ padding: 20, borderRadius: 14, backgroundColor: '#fffbeb', border: '1px solid #fde68a', textAlign: 'center' }}>
-                                <Lock size={28} color="#d97706" style={{ marginBottom: 8 }} />
-                                <div style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a' }}>Complete Onboarding to Receive New Jobs</div>
-                                <p style={{ fontSize: 12.5, color: '#64748b', margin: '6px 0 12px' }}>
-                                    New job offers matching your selected Mumbai pincodes unlock immediately once approved.
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={() => { setActiveTab('home'); setShowWizard(true); }}
-                                    style={{ padding: '10px 16px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
-                                >
-                                    Go to Onboarding
-                                </button>
-                            </div>
-                        ) : newOffers.length === 0 ? (
+                        {newOffers.length === 0 ? (
                             <div style={{ padding: 36, textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 14 }}>
                                 <Briefcase size={32} style={{ opacity: 0.4, marginBottom: 8 }} />
                                 <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>No new open jobs right now</div>
@@ -1581,6 +1579,100 @@ export default function PartnerApp() {
                     </div>
                 )}
 
+                {/* ═══════════════ LOCKED TAB PREVIEW (FOR UNAPPROVED / INACTIVE PARTNERS) ═══════════════ */}
+                {!isApproved && activeTab !== 'home' && (() => {
+                    const meta = LOCKED_TAB_PREVIEW[activeTab] || LOCKED_TAB_PREVIEW.new;
+                    const statusChip = isBlockedOrFired
+                        ? access.title
+                        : obStatus === 'submitted'
+                        ? 'Interview Call Next'
+                        : access.gate === 'inactive'
+                        ? 'Approved · Awaiting Activation'
+                        : 'Onboarding In Progress';
+                    return (
+                        <div style={{ padding: '24px 16px', paddingTop: 'calc(28px + env(safe-area-inset-top))' }}>
+                            <div style={{
+                                padding: 22,
+                                borderRadius: 18,
+                                backgroundColor: '#f8fafc',
+                                border: '1.5px dashed #cbd5e1',
+                                textAlign: 'center',
+                            }}>
+                                <div style={{
+                                    width: 48,
+                                    height: 48,
+                                    borderRadius: 14,
+                                    backgroundColor: '#e2e8f0',
+                                    color: '#475569',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    marginBottom: 12,
+                                }}>
+                                    <Lock size={22} />
+                                </div>
+                                <div style={{ marginBottom: 6 }}>
+                                    <span style={{
+                                        display: 'inline-block',
+                                        padding: '3px 10px',
+                                        borderRadius: 999,
+                                        backgroundColor: isBlockedOrFired ? '#fee2e2' : '#fef3c7',
+                                        color: isBlockedOrFired ? '#b91c1c' : '#b45309',
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        textTransform: 'uppercase',
+                                        letterSpacing: 0.3,
+                                    }}>
+                                        Preview Locked · {statusChip}
+                                    </span>
+                                </div>
+                                <h3 style={{ margin: '6px 0', fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                                    {meta.title}
+                                </h3>
+                                <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#475569', lineHeight: 1.55 }}>
+                                    {meta.subtitle}
+                                </p>
+                                <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab('home')}
+                                        style={{
+                                            padding: '10px 16px',
+                                            borderRadius: 10,
+                                            border: '1px solid #cbd5e1',
+                                            backgroundColor: '#ffffff',
+                                            color: '#0f172a',
+                                            fontWeight: 700,
+                                            fontSize: 13,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        Back to Home
+                                    </button>
+                                    {!isBlockedOrFired && access.canEditOnboarding && obStatus !== 'submitted' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => { setActiveTab('home'); setShowWizard(true); }}
+                                            style={{
+                                                padding: '10px 16px',
+                                                borderRadius: 10,
+                                                border: 'none',
+                                                backgroundColor: '#111827',
+                                                color: '#ffffff',
+                                                fontWeight: 700,
+                                                fontSize: 13,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            Continue Onboarding →
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })()}
+
                 {/* ═══════════════ FLOATING "? HELP" DARK PILL ON HOMEPAGE ═══════════════ */}
                 {activeTab === 'home' && appCfg.showHelpPill !== false && !showWizard && (
                     <button
@@ -1588,7 +1680,7 @@ export default function PartnerApp() {
                         onClick={() => setShowHelpModal(true)}
                         style={{
                             position: 'fixed',
-                            bottom: isApproved ? 'calc(80px + env(safe-area-inset-bottom))' : 'calc(18px + env(safe-area-inset-bottom))',
+                            bottom: 'calc(80px + env(safe-area-inset-bottom))',
                             right: 'max(16px, calc(50% - 224px))',
                             zIndex: 900,
                             padding: '10px 16px',
@@ -1609,8 +1701,7 @@ export default function PartnerApp() {
                     </button>
                 )}
 
-                {/* ═══════════════ 5 BOTTOM NAVIGATION TABS (UNLOCKED AFTER APPROVAL & ACTIVATION) ═══════════════ */}
-                {isApproved && (
+                {/* ═══════════════ 5 BOTTOM NAVIGATION TABS (LOCKED FOR PREVIEW UNTIL APPROVED & ACTIVE) ═══════════════ */}
                 <nav style={{
                     position: 'fixed',
                     bottom: 0,
@@ -1628,10 +1719,12 @@ export default function PartnerApp() {
                     {visibleTabs.map(tab => {
                         const Icon = tab.icon;
                         const active = activeTab === tab.id;
+                        const locked = Boolean(tab.locked);
                         return (
                             <button
                                 key={tab.id}
                                 type="button"
+                                aria-label={locked ? `${tab.label} (Locked)` : tab.label}
                                 onClick={() => setActiveTab(tab.id)}
                                 style={{
                                     padding: '10px 4px 8px',
@@ -1642,7 +1735,7 @@ export default function PartnerApp() {
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     gap: 3,
-                                    color: active ? '#0f172a' : '#64748b',
+                                    color: locked ? (active ? '#475569' : '#94a3b8') : (active ? '#0f172a' : '#64748b'),
                                     fontWeight: active ? 800 : 500,
                                     fontSize: 11,
                                     cursor: 'pointer',
@@ -1651,7 +1744,24 @@ export default function PartnerApp() {
                             >
                                 <div style={{ position: 'relative', display: 'inline-flex' }}>
                                     <Icon size={20} strokeWidth={active ? 2.4 : 1.8} />
-                                    {tab.badge > 0 && (
+                                    {locked ? (
+                                        <span style={{
+                                            position: 'absolute',
+                                            top: -4,
+                                            right: -8,
+                                            width: 14,
+                                            height: 14,
+                                            borderRadius: 999,
+                                            backgroundColor: '#f1f5f9',
+                                            border: '1px solid #cbd5e1',
+                                            color: '#64748b',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                        }}>
+                                            <Lock size={8.5} strokeWidth={2.5} />
+                                        </span>
+                                    ) : tab.badge > 0 && (
                                         <span style={{
                                             position: 'absolute',
                                             top: -5,
@@ -1678,7 +1788,6 @@ export default function PartnerApp() {
                         );
                     })}
                 </nav>
-                )}
 
                 {/* ═══════════════ LEFT NAVIGATION DRAWER (FROM HOMEPAGE) ═══════════════ */}
                 {drawerOpen && (
