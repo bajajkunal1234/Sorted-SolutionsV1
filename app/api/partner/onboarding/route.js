@@ -3,7 +3,6 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { authenticatePartnerRequest, sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
 import { logInteractionServer } from '@/lib/log-interaction-server';
-import { generateAccountSKU } from '@/lib/generateAccountSKU';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,9 +94,11 @@ export async function PUT(request) {
                 ? Number(mergedOnboardingData.yearsExperience)
                 : partner.years_experience);
 
+        const clampedStep = Math.min(Math.max(1, Number(body.step || partner.onboarding_step || 1)), 3);
+
         const updatePayload = {
             onboarding_data: mergedOnboardingData,
-            onboarding_step: Number(body.step || partner.onboarding_step || 1),
+            onboarding_step: clampedStep,
             name: String(mergedOnboardingData.fullName || partner.name || '').trim() || partner.name,
             email: mergedOnboardingData.email !== undefined ? (mergedOnboardingData.email || null) : partner.email,
             photo_url: mergedOnboardingData.selfieUrl || partner.photo_url || null,
@@ -118,77 +119,23 @@ export async function PUT(request) {
             bank_details: mergedOnboardingData.bankDetails || partner.bank_details || {},
             quiz_score: mergedOnboardingData.quizScore !== undefined && mergedOnboardingData.quizScore !== null
                 ? Number(mergedOnboardingData.quizScore)
-                : partner.quiz_score,
+                : (partner.quiz_score ?? null),
             updated_at: new Date().toISOString(),
         };
 
         if (action === 'submit') {
-            const quizScore = Number(updatePayload.quiz_score ?? 0);
-            const passThreshold = Number(settings.onboarding.minPassScorePercent ?? 60);
-            const canAutoApprove = settings.onboarding.autoApproveL1 && quizScore >= passThreshold;
-
             updatePayload.onboarding_submitted_at = new Date().toISOString();
             updatePayload.onboarding_review_notes = null;
-
-            if (canAutoApprove) {
-                const startTier = partner.partner_tier || settings.onboarding.defaultStartingTier || 'freelance';
-                const tierCfg = settings.tiers[startTier] || settings.tiers.freelance;
-                const freeLeads = Number(tierCfg?.freeLeadsIncluded ?? 5);
-
-                // Ensure ledger account exists
-                let ledgerId = partner.ledger_id || null;
-                if (!ledgerId) {
-                    try {
-                        const sku = await generateAccountSKU('technician', 'technicians');
-                        const { data: acct } = await supabase
-                            .from('accounts')
-                            .insert({
-                                name: updatePayload.name,
-                                sku,
-                                mobile: (partner.phone || '').replace(/\D/g, '').slice(-10),
-                                type: 'technician',
-                                under: 'current-liabilities',
-                                opening_balance: 0,
-                                balance_type: 'cr',
-                                status: 'active',
-                                created_at: new Date().toISOString(),
-                            })
-                            .select('id')
-                            .single();
-                        if (acct?.id) ledgerId = acct.id;
-                    } catch (e) {
-                        console.warn('[partner/onboarding] Auto-ledger creation skipped:', e.message);
-                    }
-                }
-
-                updatePayload.onboarding_status = 'approved';
-                updatePayload.onboarding_reviewed_at = new Date().toISOString();
-                updatePayload.is_active = true;
-                updatePayload.status = 'active';
-                updatePayload.date_joined = partner.date_joined || new Date().toISOString().split('T')[0];
-                updatePayload.free_leads_remaining = freeLeads;
-                if (ledgerId) updatePayload.ledger_id = ledgerId;
-
-                if (freeLeads > 0) {
-                    await safeSupabaseCall(supabase.from('partner_wallet_transactions').insert({
-                        technician_id: partner.id,
-                        tx_type: 'free_lead_grant',
-                        amount: freeLeads,
-                        balance_after: Number(partner.wallet_balance || 0),
-                        description: `Auto-approved L1 Freelancer welcome grant (${freeLeads} free leads)`,
-                    }));
-                }
-            } else {
-                updatePayload.onboarding_status = 'submitted';
-                updatePayload.status = 'pending_approval';
-            }
+            // Applications complete 3 initial steps and await interview call + post-approval agreement signing
+            updatePayload.onboarding_status = 'submitted';
+            updatePayload.status = 'pending_approval';
 
             // Notify Admin inside app_notifications
             await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'admin',
                 recipient_id: 'admin',
-                title: canAutoApprove ? 'New Partner Auto-Activated (L1)' : 'New Partner Onboarding Submitted',
-                message: `${updatePayload.name} submitted partner onboarding (${includedPins.length} pincodes, Quiz: ${updatePayload.quiz_score ?? 0}%).`,
+                title: 'New Partner Application — Interview Call Needed',
+                message: `${updatePayload.name} submitted onboarding details (${derivedSkills.length} appliances, ${includedPins.length} pincodes). Call for interview & further process.`,
                 link: '/admin?tab=reports',
                 is_read: false,
             }));
@@ -197,7 +144,7 @@ export async function PUT(request) {
                 type: 'partner-onboarding-submitted',
                 category: 'account',
                 performedByName: updatePayload.name,
-                description: `Partner submitted self-onboarding (${includedPins.length} pincodes, quiz ${updatePayload.quiz_score ?? 0}%)`,
+                description: `Partner submitted 3-step application (${derivedSkills.length} appliances, ${includedPins.length} pincodes) — awaiting interview`,
                 metadata: { technician_id: partner.id, status: updatePayload.onboarding_status },
                 source: 'Partner App',
             }).catch(() => {});

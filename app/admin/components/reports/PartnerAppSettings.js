@@ -5,9 +5,34 @@ import dynamic from 'next/dynamic';
 import {
     Save, Loader2, CheckCircle2, AlertCircle, UserCheck, Settings,
     Award, Smartphone, Plus, Trash2, Eye, MapPin, ShieldCheck,
-    Wallet, ExternalLink, X, Check, RefreshCcw, Ban, Power, History, PauseCircle
+    Wallet, ExternalLink, X, Check, RefreshCcw, Ban, Power, History, PauseCircle,
+    Search, Briefcase, Clock, PhoneCall, Wrench, Languages, Mail
 } from 'lucide-react';
-import { DEFAULT_PARTNER_SETTINGS, DEFAULT_BLOCK_REASONS, CORE_APPLIANCE_OPTIONS } from '@/lib/partnerConfig';
+import { DEFAULT_PARTNER_SETTINGS, DEFAULT_BLOCK_REASONS, SKILL_DEPTH_OPTIONS } from '@/lib/partnerConfig';
+
+const DEPTH_LABEL_MAP = Object.fromEntries(SKILL_DEPTH_OPTIONS.map(d => [d.id, d.label]));
+
+function formatShift12(hhmm) {
+    if (!hhmm || !String(hhmm).includes(':')) return hhmm || '—';
+    const [hStr, mStr] = String(hhmm).split(':');
+    const h = Number(hStr);
+    if (Number.isNaN(h)) return hhmm;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, '0')}:${mStr} ${ampm}`;
+}
+
+function getPartnerExperienceSummary(p) {
+    const obd = p?.onboarding_data || {};
+    if (obd.experienceType === 'fresher') return 'Fresher (0 yrs)';
+    if (Array.isArray(obd.workHistory) && obd.workHistory.length > 0) {
+        const total = Number(obd.workHistory.reduce((s, w) => s + (Number(w?.years) || 0), 0).toFixed(1));
+        const companies = obd.workHistory.map(w => w.company).filter(Boolean).join(', ');
+        return companies ? `${total} yrs (${companies})` : `${total} yrs`;
+    }
+    const yrs = p?.years_experience ?? 0;
+    return obd.pastWorkplace ? `${yrs} yrs (${obd.pastWorkplace})` : `${yrs} yrs`;
+}
 
 const PincodeCoverageMap = dynamic(() => import('@/components/partner/PincodeCoverageMap'), {
     ssr: false,
@@ -40,6 +65,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
 
     // Applications review state
     const [appFilter, setAppFilter] = useState('all'); // 'all' | 'submitted' | 'draft' | 'approved' | 'inactive' | 'blocked' | 'rejected'
+    const [appSearch, setAppSearch] = useState('');
     const [selectedPartner, setSelectedPartner] = useState(null);
     const [reviewNotes, setReviewNotes] = useState('');
     const [approveTier, setApproveTier] = useState('freelance');
@@ -179,14 +205,25 @@ export default function PartnerAppSettings({ initialSubTab }) {
     };
 
     const filteredPartners = useMemo(() => {
-        if (appFilter === 'all') return partners;
-        if (appFilter === 'blocked') return partners.filter(p => Boolean(p.is_blocked));
-        if (appFilter === 'inactive') return partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved' && p.is_active !== true);
-        if (appFilter === 'submitted') return partners.filter(p => ['submitted', 'revision_requested'].includes(p.onboarding_status));
-        if (appFilter === 'rejected') return partners.filter(p => ['rejected', 'revision_requested'].includes(p.onboarding_status));
-        if (appFilter === 'approved') return partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved');
-        return partners.filter(p => (p.onboarding_status || 'approved') === appFilter);
-    }, [partners, appFilter]);
+        let base = partners;
+        if (appFilter === 'blocked') base = partners.filter(p => Boolean(p.is_blocked));
+        else if (appFilter === 'inactive') base = partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved' && p.is_active !== true);
+        else if (appFilter === 'submitted') base = partners.filter(p => ['submitted', 'revision_requested'].includes(p.onboarding_status));
+        else if (appFilter === 'rejected') base = partners.filter(p => ['rejected', 'revision_requested'].includes(p.onboarding_status));
+        else if (appFilter === 'approved') base = partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved');
+        else if (appFilter !== 'all') base = partners.filter(p => (p.onboarding_status || 'approved') === appFilter);
+
+        const q = appSearch.trim().toLowerCase();
+        if (!q) return base;
+        return base.filter(p => {
+            const name = String(p.name || '').toLowerCase();
+            const phone = String(p.phone || '').toLowerCase();
+            const email = String(p.onboarding_data?.email || p.email || '').toLowerCase();
+            const pins = (p.service_pincodes || []).join(' ').toLowerCase();
+            const skills = (p.skills || []).join(' ').toLowerCase();
+            return name.includes(q) || phone.includes(q) || email.includes(q) || pins.includes(q) || skills.includes(q);
+        });
+    }, [partners, appFilter, appSearch]);
 
     const ob = settings.onboarding || DEFAULT_PARTNER_SETTINGS.onboarding;
     const req = ob.requiredFields || {};
@@ -246,7 +283,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         <Smartphone size={22} color="#f59e0b" /> Partner App & Onboarding Settings
                     </h2>
                     <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Configure self-onboarding on <code>/partner</code>, KYC requirements, skill quizzes, L1/L2/L3 tier rules, and review partner applications.
+                        Configure 3-step self-onboarding on <code>/partner</code>, L1/L2/L3 tier rules, and review partner applications for interview & activation.
                     </p>
                 </div>
 
@@ -349,10 +386,10 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 <ShieldCheck size={16} color="#10b981" />
                                 <span><strong>OTP-Only Login & Join</strong> Enforced</span>
                             </div>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-secondary)', cursor: 'pointer', fontSize: 13 }}>
-                                <input type="checkbox" checked={Boolean(ob.autoApproveL1)} onChange={e => updateOnboarding({ autoApproveL1: e.target.checked })} />
-                                <span><strong>Auto-Approve L1</strong> if Quiz passes</span>
-                            </label>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-secondary)', fontSize: 13 }}>
+                                <PhoneCall size={16} color="#3b82f6" />
+                                <span><strong>3-Step Intake → Interview Call → Agreement</strong></span>
+                            </div>
                             <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-secondary)', cursor: 'pointer', fontSize: 13 }}>
                                 <input type="checkbox" checked={ob.showOnboardingBannerOnHome !== false} onChange={e => updateOnboarding({ showOnboardingBannerOnHome: e.target.checked })} />
                                 <span>Show Onboarding Wizard on <strong>Home Tab</strong></span>
@@ -367,10 +404,6 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     <option value="hybrid">Level 2 — Hybrid</option>
                                     <option value="salaried">Level 3 — Salaried</option>
                                 </select>
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Minimum Quiz Pass Score (%)</label>
-                                <input type="number" min="0" max="100" style={inputStyle} value={ob.minPassScorePercent ?? 60} onChange={e => updateOnboarding({ minPassScorePercent: Number(e.target.value) })} />
                             </div>
                             <div>
                                 <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Minimum Target Pincodes</label>
@@ -394,10 +427,10 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         </div>
                     </div>
 
-                    {/* Wizard Steps + Required Documents Matrix */}
+                    {/* 3 Wizard Steps + Required Intake Fields */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
                         <div style={card}>
-                            <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Wizard Steps (Enable & Rename)</h3>
+                            <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Onboarding Wizard Steps (3 Steps)</h3>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                 {(ob.steps || []).map((st, idx) => (
                                     <div key={st.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -426,18 +459,10 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         </div>
 
                         <div style={card}>
-                            <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Mandatory Documents & Fields</h3>
+                            <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Required Initial Intake Fields</h3>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                                 {[
-                                    ['selfie', 'Live Selfie'],
-                                    ['aadhaar', 'Aadhaar Card'],
-                                    ['pan', 'PAN Card'],
-                                    ['drivingLicence', 'Driving Licence'],
-                                    ['policeVerification', 'Police Verification'],
-                                    ['bankDetails', 'Bank Account + IFSC'],
-                                    ['cancelledCheque', 'Cancelled Cheque'],
-                                    ['introVideo', '30s Intro Video'],
-                                    ['emergencyContact', 'Family Emergency Contact'],
+                                    ['selfie', 'Live Selfie Photo'],
                                     ['pastWorkplace', 'Work Experience (Exp / Fresher)'],
                                     ['email', 'Email Address'],
                                 ].map(([k, lbl]) => (
@@ -447,12 +472,14 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     </label>
                                 ))}
                             </div>
+                            <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                                Vehicle, KYC & agreement signing have been moved to post-interview onboarding after interview approval.
+                            </div>
                         </div>
                     </div>
 
                     {/* Language Options */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16 }}>
-
                         <div style={card}>
                             <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>Languages Spoken Options</h3>
                             <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
@@ -482,10 +509,15 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         </div>
                     </div>
 
-                    {/* Code of Conduct Clauses */}
+                    {/* Post-Interview Onboarding Agreement Clauses */}
                     <div style={card}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>Code of Conduct & Partner Agreement Clauses</h3>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>Post-Interview Partner Agreement Clauses</h3>
+                                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                    Configured here for signing after the candidate passes their interview call.
+                                </div>
+                            </div>
                             <button
                                 type="button"
                                 className="btn btn-secondary"
@@ -544,104 +576,17 @@ export default function PartnerAppSettings({ initialSubTab }) {
                             ))}
                         </div>
                     </div>
-
-                    {/* Screening Quiz Builder */}
-                    <div style={card}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                            <div>
-                                <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>Trade & Policy Screening Quiz</h3>
-                                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Auto-filtered during onboarding by the partner's selected appliances (+ General policy).</div>
-                            </div>
-                            <button
-                                type="button"
-                                className="btn btn-secondary"
-                                onClick={() => updateOnboarding({
-                                    quizQuestions: [
-                                        ...(ob.quizQuestions || []),
-                                        { id: `q_${Date.now()}`, category: 'general', question: 'New question?', options: ['Option A', 'Option B', 'Option C', 'Option D'], correctIndex: 0 },
-                                    ],
-                                })}
-                            >
-                                <Plus size={14} /> Add Question
-                            </button>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                            {(ob.quizQuestions || []).map((q, qIdx) => (
-                                <div key={q.id} style={{ padding: 12, borderRadius: 10, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)', display: 'grid', gap: 8 }}>
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                        <select
-                                            style={{ ...inputStyle, width: 170 }}
-                                            value={q.category || 'general'}
-                                            onChange={e => {
-                                                const next = [...ob.quizQuestions];
-                                                next[qIdx] = { ...q, category: e.target.value };
-                                                updateOnboarding({ quizQuestions: next });
-                                            }}
-                                        >
-                                            <option value="general">General Policy</option>
-                                            {CORE_APPLIANCE_OPTIONS.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                                        </select>
-                                        <input
-                                            style={inputStyle}
-                                            value={q.question}
-                                            onChange={e => {
-                                                const next = [...ob.quizQuestions];
-                                                next[qIdx] = { ...q, question: e.target.value };
-                                                updateOnboarding({ quizQuestions: next });
-                                            }}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => updateOnboarding({ quizQuestions: ob.quizQuestions.filter((_, i) => i !== qIdx) })}
-                                            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
-                                        >
-                                            <Trash2 size={15} />
-                                        </button>
-                                    </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                                        {(q.options || []).map((opt, oIdx) => (
-                                            <div key={oIdx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                <input
-                                                    type="radio"
-                                                    name={`admin-q-${q.id}`}
-                                                    checked={Number(q.correctIndex) === oIdx}
-                                                    onChange={() => {
-                                                        const next = [...ob.quizQuestions];
-                                                        next[qIdx] = { ...q, correctIndex: oIdx };
-                                                        updateOnboarding({ quizQuestions: next });
-                                                    }}
-                                                    title="Mark as correct option"
-                                                />
-                                                <input
-                                                    style={inputStyle}
-                                                    value={opt}
-                                                    onChange={e => {
-                                                        const next = [...ob.quizQuestions];
-                                                        const opts = [...q.options];
-                                                        opts[oIdx] = e.target.value;
-                                                        next[qIdx] = { ...q, options: opts };
-                                                        updateOnboarding({ quizQuestions: next });
-                                                    }}
-                                                />
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
                 </div>
             )}
 
             {/* ═══════════════ TAB 2: APPLICATIONS & PARTNER REVIEW QUEUE ═══════════════ */}
             {activeTab === 'applications' && (
                 <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             {[
                                 ['all', `All (${partners.length})`],
-                                ['submitted', `Pending Review (${pendingCount})`],
+                                ['submitted', `Interview Queue (${pendingCount})`],
                                 ['draft', `In Onboarding (${partners.filter(p => p.onboarding_status === 'draft').length})`],
                                 ['approved', `Approved (${partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved').length})`],
                                 ['inactive', `Inactive (${partners.filter(p => !p.is_blocked && (p.onboarding_status || 'approved') === 'approved' && p.is_active !== true).length})`],
@@ -663,16 +608,33 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 </button>
                             ))}
                         </div>
-                        <button type="button" onClick={loadAll} className="btn btn-secondary" style={{ fontSize: 12 }}>
-                            <RefreshCcw size={14} /> Refresh
-                        </button>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: '1 1 240px', maxWidth: 360 }}>
+                            <div style={{ position: 'relative', flex: 1 }}>
+                                <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
+                                <input
+                                    style={{ ...inputStyle, paddingLeft: 30, fontSize: 12.5 }}
+                                    value={appSearch}
+                                    onChange={e => setAppSearch(e.target.value)}
+                                    placeholder="Search name, phone, appliance, pincode..."
+                                />
+                            </div>
+                            <button type="button" onClick={loadAll} className="btn btn-secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                                <RefreshCcw size={14} /> Refresh
+                            </button>
+                        </div>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 12 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
                         {filteredPartners.map(p => {
                             const st = p.onboarding_status || 'approved';
-                            const tier = p.partner_tier || 'freelance';
+                            const obd = p.onboarding_data || {};
+                            const appliancesList = Array.isArray(obd.appliances) && obd.appliances.length > 0
+                                ? obd.appliances.map(a => a.name || a.id)
+                                : (p.skills || []);
+                            const langs = Array.isArray(obd.languages) ? obd.languages : [];
                             const badgeColor = st === 'approved' ? '#10b981' : st === 'submitted' ? '#3b82f6' : st === 'rejected' ? '#ef4444' : '#f59e0b';
+                            const statusLabel = st === 'submitted' ? 'INTERVIEW PENDING' : st.replace('_', ' ');
+
                             return (
                                 <div
                                     key={p.id}
@@ -680,27 +642,29 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                         ...card,
                                         marginBottom: 0,
                                         cursor: 'pointer',
-                                        borderColor: p.is_blocked ? 'rgba(239, 68, 68, 0.55)' : 'var(--border-primary)',
+                                        borderColor: p.is_blocked ? 'rgba(239, 68, 68, 0.55)' : st === 'submitted' ? 'rgba(59, 130, 246, 0.45)' : 'var(--border-primary)',
                                     }}
                                     onClick={() => openPartnerDossier(p)}
                                 >
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                                        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                                        <div style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
                                             {p.photo_url ? (
-                                                <img src={p.photo_url} alt={p.name} style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }} />
+                                                <img src={p.photo_url} alt={p.name} style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
                                             ) : (
-                                                <div style={{ width: 42, height: 42, borderRadius: '50%', backgroundColor: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                                                <div style={{ width: 44, height: 44, borderRadius: '50%', backgroundColor: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>
                                                     {(p.name || 'P')[0]}
                                                 </div>
                                             )}
-                                            <div>
-                                                <div style={{ fontWeight: 700, fontSize: 14.5 }}>{p.name}</div>
-                                                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{p.phone}</div>
+                                            <div style={{ minWidth: 0 }}>
+                                                <div style={{ fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                                                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                                                    {p.phone}{(obd.email || p.email) ? ` · ${obd.email || p.email}` : ''}
+                                                </div>
                                             </div>
                                         </div>
-                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                                            <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 10.5, fontWeight: 800, backgroundColor: `${badgeColor}20`, color: badgeColor, textTransform: 'uppercase' }}>
-                                                {st.replace('_', ' ')}
+                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+                                            <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 800, backgroundColor: `${badgeColor}20`, color: badgeColor, textTransform: 'uppercase' }}>
+                                                {statusLabel}
                                             </span>
                                             {p.is_blocked ? (
                                                 <span style={{ padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 800, backgroundColor: 'rgba(239,68,68,0.16)', color: '#ef4444', textTransform: 'uppercase' }}>
@@ -718,16 +682,39 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                             Blocked: {p.blocked_reason_label}
                                         </div>
                                     )}
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                        <span>Tier: <strong>{tier.toUpperCase()}</strong></span>
-                                        <span>• Pincodes: <strong>{(p.service_pincodes || []).length}</strong></span>
-                                        <span>• Wallet: <strong>₹{p.wallet_balance || 0}</strong></span>
-                                        <span>• Free Leads: <strong>{p.free_leads_remaining ?? 0}</strong></span>
-                                        {p.quiz_score != null && <span>• Quiz: <strong>{p.quiz_score}%</strong></span>}
+                                    <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <div>
+                                            Exp: <strong>{getPartnerExperienceSummary(p)}</strong>
+                                            {langs.length > 0 && <> · Languages: <strong>{langs.join(', ')}</strong></>}
+                                        </div>
+                                        {appliancesList.length > 0 && (
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+                                                {appliancesList.slice(0, 4).map((ap, idx) => (
+                                                    <span key={idx} style={{ padding: '2px 7px', borderRadius: 6, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)', fontSize: 11, fontWeight: 600 }}>
+                                                        {ap}
+                                                    </span>
+                                                ))}
+                                                {appliancesList.length > 4 && (
+                                                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>+{appliancesList.length - 4} more</span>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                                        <span>Pincodes: <strong>{(p.service_pincodes || []).length}</strong></span>
+                                        <span>• Off: <strong>{obd.weeklyOffDay || p.weekly_off_day || 'Sunday'}</strong></span>
+                                        {obd.shiftStart && obd.shiftEnd && (
+                                            <span>• Shift: <strong>{formatShift12(obd.shiftStart)}–{formatShift12(obd.shiftEnd)}</strong></span>
+                                        )}
+                                        <span>• Step: <strong>{Math.min(Number(p.onboarding_step || 1), 3)}/3</strong></span>
                                     </div>
                                     <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-                                        <span>Jobs Closed: {p.jobStats?.closed || 0}</span>
-                                        <span style={{ color: 'var(--color-primary)', fontWeight: 700 }}>Inspect / Block / Review →</span>
+                                        <span>
+                                            {p.onboarding_submitted_at
+                                                ? `Applied ${new Date(p.onboarding_submitted_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`
+                                                : `Jobs Closed: ${p.jobStats?.closed || 0}`}
+                                        </span>
+                                        <span style={{ color: 'var(--color-primary)', fontWeight: 700 }}>View Submitted Details →</span>
                                     </div>
                                 </div>
                             );
@@ -1260,62 +1247,217 @@ export default function PartnerAppSettings({ initialSubTab }) {
                             )}
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginBottom: 14 }}>
-                            <div style={{ ...card, marginBottom: 0 }}>
-                                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Capabilities & Background</div>
-                                <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                                    <div>
-                                        Experience: <strong>
-                                            {selectedPartner.onboarding_data?.experienceType === 'fresher'
-                                                ? 'Fresher (0 yrs)'
-                                                : `${selectedPartner.years_experience ?? 0} yrs`}
-                                        </strong>
+                        {/* ── FULL SUBMITTED ONBOARDING DETAILS (STEPS 1–3) ── */}
+                        {(() => {
+                            const obd = selectedPartner.onboarding_data || {};
+                            const emailVal = obd.email || selectedPartner.email || '';
+                            const langs = Array.isArray(obd.languages) ? obd.languages : [];
+                            const appliancesList = Array.isArray(obd.appliances) ? obd.appliances : [];
+                            const workRows = Array.isArray(obd.workHistory) ? obd.workHistory : [];
+                            const workDays = Array.isArray(obd.workingDays) ? obd.workingDays : [];
+                            const docs = [
+                                ['Aadhaar', selectedPartner.aadhaar_url],
+                                ['PAN', selectedPartner.pan_url],
+                                ['Licence', selectedPartner.driving_licence_url],
+                                ['Intro Video', obd.introVideoUrl],
+                                ['Bank Cheque', selectedPartner.bank_details?.chequeUrl],
+                            ].filter(([, url]) => !!url);
+
+                            return (
+                                <div style={{ display: 'grid', gap: 12, marginBottom: 14 }}>
+                                    {/* Step 1 + Step 3 Summary Grid */}
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+                                        {/* Step 1: Profile & Languages */}
+                                        <div style={{ ...card, marginBottom: 0 }}>
+                                            <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <UserCheck size={15} color="#3b82f6" /> Step 1 · Profile & Languages
+                                            </div>
+                                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
+                                                {selectedPartner.photo_url ? (
+                                                    <a href={selectedPartner.photo_url} target="_blank" rel="noreferrer" title="View full selfie">
+                                                        <img src={selectedPartner.photo_url} alt={selectedPartner.name} style={{ width: 54, height: 54, borderRadius: 12, objectFit: 'cover', border: '1px solid var(--border-primary)' }} />
+                                                    </a>
+                                                ) : (
+                                                    <div style={{ width: 54, height: 54, borderRadius: 12, backgroundColor: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-tertiary)' }}>No Selfie</div>
+                                                )}
+                                                <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                                                    <div>Name: <strong style={{ color: 'var(--text-primary)' }}>{obd.fullName || selectedPartner.name}</strong></div>
+                                                    <div>Mobile: <strong>{selectedPartner.phone}</strong></div>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                        <Mail size={12} /> Email: <strong>{emailVal || 'Not provided'}</strong>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
+                                                <Languages size={13} /> Languages Spoken:
+                                            </div>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                                                {langs.length > 0 ? langs.map(l => (
+                                                    <span key={l} style={{ padding: '2px 8px', borderRadius: 999, backgroundColor: 'rgba(59,130,246,0.14)', color: '#60a5fa', fontSize: 11.5, fontWeight: 600 }}>
+                                                        {l}
+                                                    </span>
+                                                )) : <span style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>—</span>}
+                                            </div>
+                                            {selectedPartner.onboarding_submitted_at && (
+                                                <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-tertiary)' }}>
+                                                    Submitted: {new Date(selectedPartner.onboarding_submitted_at).toLocaleString('en-IN')}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Step 3: Shift & Availability */}
+                                        <div style={{ ...card, marginBottom: 0 }}>
+                                            <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <Clock size={15} color="#10b981" /> Step 3 · Working Hours & Availability
+                                            </div>
+                                            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
+                                                <div>
+                                                    Working Days:{' '}
+                                                    {workDays.length > 0 ? (
+                                                        <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4, verticalAlign: 'middle' }}>
+                                                            {workDays.map(d => (
+                                                                <span key={d} style={{ padding: '1px 7px', borderRadius: 6, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)', fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>{d}</span>
+                                                            ))}
+                                                        </span>
+                                                    ) : <strong>—</strong>}
+                                                </div>
+                                                <div>
+                                                    Shift Timing: <strong>{formatShift12(obd.shiftStart || '09:00')} – {formatShift12(obd.shiftEnd || '19:00')}</strong>
+                                                </div>
+                                                <div>
+                                                    Weekly Off: <strong>{obd.weeklyOffDay || selectedPartner.weekly_off_day || 'Sunday'}</strong>
+                                                </div>
+                                                <div>
+                                                    Urgent / Emergency Jobs:{' '}
+                                                    <strong style={{ color: (obd.emergencyOptIn ?? selectedPartner.emergency_opt_in) ? '#10b981' : 'var(--text-secondary)' }}>
+                                                        {(obd.emergencyOptIn ?? selectedPartner.emergency_opt_in) ? 'Yes — Available' : 'Standard hours only'}
+                                                    </strong>
+                                                </div>
+                                                <div>
+                                                    Pincodes Selected: <strong>{(selectedPartner.service_pincodes || []).length} targeted</strong>
+                                                    {(selectedPartner.excluded_pincodes || []).length > 0 && ` · ${selectedPartner.excluded_pincodes.length} excluded`}
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div>
-                                        Work History:{' '}
-                                        {Array.isArray(selectedPartner.onboarding_data?.workHistory) && selectedPartner.onboarding_data.workHistory.length > 0 ? (
-                                            <ul style={{ margin: '3px 0 4px 16px', padding: 0 }}>
-                                                {selectedPartner.onboarding_data.workHistory.map((w, i) => (
-                                                    <li key={i}>
-                                                        <strong>{w.company}</strong> — {w.years} yr{Number(w.years) === 1 ? '' : 's'}
-                                                    </li>
+
+                                    {/* Step 2: Experience + Appliances, Repair Depth & Brands */}
+                                    <div style={{ ...card, marginBottom: 0 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                                            <div style={{ fontWeight: 700, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <Wrench size={15} color="#f59e0b" /> Step 2 · Appliances, Brands & Work Experience
+                                            </div>
+                                            <span style={{
+                                                padding: '3px 10px',
+                                                borderRadius: 999,
+                                                fontSize: 11.5,
+                                                fontWeight: 700,
+                                                backgroundColor: obd.experienceType === 'fresher' ? 'rgba(16,185,129,0.14)' : 'rgba(99,102,241,0.16)',
+                                                color: obd.experienceType === 'fresher' ? '#10b981' : '#818cf8',
+                                            }}>
+                                                {obd.experienceType === 'fresher'
+                                                    ? 'Fresher (0 yrs experience)'
+                                                    : `Experienced · ${selectedPartner.years_experience ?? 0} yrs total`}
+                                            </span>
+                                        </div>
+
+                                        {obd.experienceType !== 'fresher' && (
+                                            <div style={{ marginBottom: 12, padding: 10, borderRadius: 10, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)', fontSize: 12 }}>
+                                                <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
+                                                    <Briefcase size={13} color="#60a5fa" /> Work History
+                                                </div>
+                                                {workRows.length > 0 ? (
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                                        {workRows.map((w, i) => (
+                                                            <span key={i} style={{ padding: '4px 10px', borderRadius: 8, backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-primary)', fontSize: 12 }}>
+                                                                <strong>{w.company}</strong> — {w.years} yr{Number(w.years) === 1 ? '' : 's'}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <div style={{ color: 'var(--text-secondary)' }}>{obd.pastWorkplace || 'No company details recorded'}</div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {appliancesList.length > 0 ? (
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 10 }}>
+                                                {appliancesList.map((app, aIdx) => (
+                                                    <div key={app.id || aIdx} style={{ padding: 10, borderRadius: 10, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+                                                        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{app.name || app.id}</div>
+                                                        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 3 }}>Can Do:</div>
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 7 }}>
+                                                            {(app.depths || []).length > 0 ? app.depths.map(dId => (
+                                                                <span key={dId} style={{ padding: '2px 7px', borderRadius: 6, backgroundColor: 'rgba(37,99,235,0.16)', color: '#60a5fa', fontSize: 11, fontWeight: 600 }}>
+                                                                    {DEPTH_LABEL_MAP[dId] || dId}
+                                                                </span>
+                                                            )) : <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>—</span>}
+                                                        </div>
+                                                        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 3 }}>Brands Experienced In:</div>
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                                            {(app.brands || []).length > 0 ? app.brands.map(b => (
+                                                                <span key={b} style={{ padding: '2px 7px', borderRadius: 999, backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-primary)', fontSize: 11 }}>
+                                                                    {b}
+                                                                </span>
+                                                            )) : <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>All / Any brand</span>}
+                                                        </div>
+                                                    </div>
                                                 ))}
-                                            </ul>
+                                            </div>
+                                        ) : (selectedPartner.skills || []).length > 0 ? (
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                                {selectedPartner.skills.map((s, i) => (
+                                                    <span key={i} style={{ padding: '3px 9px', borderRadius: 8, backgroundColor: 'var(--bg-secondary)', fontSize: 12, fontWeight: 600 }}>{s}</span>
+                                                ))}
+                                            </div>
                                         ) : (
-                                            <strong>{selectedPartner.onboarding_data?.pastWorkplace || '—'}</strong>
+                                            <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No appliances selected yet.</div>
                                         )}
                                     </div>
-                                    <div>Vehicle: <strong>{selectedPartner.onboarding_data?.vehicleType || '—'}</strong></div>
-                                    <div>Quiz Score: <strong>{selectedPartner.quiz_score ?? 'N/A'}%</strong></div>
-                                </div>
-                            </div>
 
-                            <div style={{ ...card, marginBottom: 0 }}>
-                                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>KYC, Docs & Bank</div>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                                    {[
-                                        ['Aadhaar', selectedPartner.aadhaar_url],
-                                        ['PAN', selectedPartner.pan_url],
-                                        ['Licence', selectedPartner.driving_licence_url],
-                                        ['Intro Video', selectedPartner.onboarding_data?.introVideoUrl],
-                                        ['Bank Cheque', selectedPartner.bank_details?.chequeUrl],
-                                    ].filter(([, url]) => !!url).map(([lbl, url]) => (
-                                        <a key={lbl} href={url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ fontSize: 11.5, padding: '4px 9px', textDecoration: 'none' }}>
-                                            View {lbl} ↗
-                                        </a>
-                                    ))}
+                                    {/* Post-Interview Agreement & KYC Status (only show links if legacy docs exist) */}
+                                    <div style={{ ...card, marginBottom: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                                        <div>
+                                            <div style={{ fontWeight: 700, fontSize: 13 }}>Interview, KYC & Onboarding Agreement</div>
+                                            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                                {obd.signedAt
+                                                    ? `Agreement signed by ${obd.signatureName || selectedPartner.name} on ${new Date(obd.signedAt).toLocaleDateString('en-IN')}`
+                                                    : 'Agreement signing & KYC collection scheduled after interview approval.'}
+                                            </div>
+                                        </div>
+                                        {docs.length > 0 && (
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                                {docs.map(([lbl, url]) => (
+                                                    <a key={lbl} href={url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ fontSize: 11.5, padding: '4px 9px', textDecoration: 'none' }}>
+                                                        View {lbl} ↗
+                                                    </a>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
-                                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                                    Bank A/c: <strong>{selectedPartner.bank_details?.accountNumber || '—'}</strong> ({selectedPartner.bank_details?.ifsc || '—'})
-                                </div>
-                            </div>
-                        </div>
+                            );
+                        })()}
 
-                        {/* Interactive Map showing Partner's Google Ads Style Pincode Selection */}
+                        {/* Interactive Map showing Partner's Exact Postal Pincode Boundaries */}
                         <div style={card}>
                             <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <MapPin size={15} color="#3b82f6" /> Partner Pincode Coverage (Admin Can Edit Live)
                             </div>
+                            {(selectedPartner.service_pincodes || []).length > 0 && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                                    {selectedPartner.service_pincodes.map(pin => (
+                                        <span key={pin} style={{ padding: '2px 8px', borderRadius: 999, backgroundColor: 'rgba(37,99,235,0.16)', color: '#60a5fa', fontSize: 11.5, fontWeight: 700 }}>
+                                            {pin}
+                                        </span>
+                                    ))}
+                                    {(selectedPartner.excluded_pincodes || []).map(pin => (
+                                        <span key={`exc-${pin}`} style={{ padding: '2px 8px', borderRadius: 999, backgroundColor: 'rgba(239,68,68,0.16)', color: '#f87171', fontSize: 11.5, fontWeight: 700 }}>
+                                            Excluded: {pin}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                             <PincodeCoverageMap
                                 includedPincodes={selectedPartner.service_pincodes || []}
                                 excludedPincodes={selectedPartner.excluded_pincodes || []}

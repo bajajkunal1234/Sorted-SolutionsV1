@@ -3,12 +3,11 @@
 import { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import {
-    Camera, Check, ChevronLeft, ChevronRight, Upload, Loader2,
-    MapPin, ShieldCheck, Award, Smartphone, CheckCircle2,
-    AlertCircle, Video, Sparkles, Car, CreditCard, UserCheck,
-    Plus, Trash2, Briefcase
+    Camera, ChevronLeft, ChevronRight, Loader2,
+    MapPin, CheckCircle2, AlertCircle, Sparkles,
+    Plus, Trash2, Briefcase, PhoneCall
 } from 'lucide-react';
-import { CORE_APPLIANCE_OPTIONS, SKILL_DEPTH_OPTIONS } from '@/lib/partnerConfig';
+import { CORE_APPLIANCE_OPTIONS, SKILL_DEPTH_OPTIONS, INITIAL_ONBOARDING_STEP_IDS } from '@/lib/partnerConfig';
 
 const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
     ssr: false,
@@ -98,17 +97,15 @@ export default function PartnerOnboardingWizard({
     onClose,
 }) {
     const obSettings = settings?.onboarding || {};
-    const tierCfg = settings?.tiers?.[partner?.partner_tier || 'freelance'] || settings?.tiers?.freelance || {};
     const req = obSettings.requiredFields || {};
 
     const enabledSteps = useMemo(() => {
-        const list = (obSettings.steps || []).filter(s => s.enabled !== false);
+        const allowed = new Set(INITIAL_ONBOARDING_STEP_IDS);
+        const list = (obSettings.steps || []).filter(s => s.enabled !== false && allowed.has(s.id));
         return list.length > 0 ? list : [
             { id: 'identity', title: 'Profile Details' },
             { id: 'skills', title: 'Appliances & Experience' },
             { id: 'coverage', title: 'Pincode Map & Hours' },
-            { id: 'kyc', title: 'Vehicle, KYC & Bank' },
-            { id: 'assessment', title: 'Trade Quiz & E-Sign' },
         ];
     }, [obSettings.steps]);
 
@@ -121,7 +118,6 @@ export default function PartnerOnboardingWizard({
     const [saving, setSaving] = useState(false);
     const [uploadingKey, setUploadingKey] = useState('');
     const [error, setError] = useState('');
-    const [deviceCheck, setDeviceCheck] = useState(null);
 
     const existing = partner?.onboarding_data || {};
     const [form, setForm] = useState({
@@ -152,64 +148,17 @@ export default function PartnerOnboardingWizard({
         shiftEnd: existing.shiftEnd || '19:00',
         weeklyOffDay: existing.weeklyOffDay || partner?.weekly_off_day || 'Sunday',
         emergencyOptIn: existing.emergencyOptIn ?? Boolean(partner?.emergency_opt_in),
-
-        vehicleType: existing.vehicleType || 'bike-petrol',
-        canCarryHeavyParts: Boolean(existing.canCarryHeavyParts),
-        rcInsuranceUrl: existing.rcInsuranceUrl || '',
-        aadhaarFrontUrl: existing.aadhaarFrontUrl || partner?.aadhaar_url || '',
-        aadhaarBackUrl: existing.aadhaarBackUrl || '',
-        panUrl: existing.panUrl || partner?.pan_url || '',
-        drivingLicenceUrl: existing.drivingLicenceUrl || partner?.driving_licence_url || '',
-        policeVerificationUrl: existing.policeVerificationUrl || '',
-        emergencyContactName: existing.emergencyContactName || '',
-        emergencyContactPhone: existing.emergencyContactPhone || '',
-        referenceName: existing.referenceName || '',
-        referencePhone: existing.referencePhone || '',
-
-        bankDetails: {
-            accountHolder: existing.bankDetails?.accountHolder || partner?.bank_details?.accountHolder || existing.fullName || partner?.name || '',
-            accountNumber: existing.bankDetails?.accountNumber || partner?.bank_details?.accountNumber || '',
-            ifsc: existing.bankDetails?.ifsc || partner?.bank_details?.ifsc || '',
-            upiId: existing.bankDetails?.upiId || partner?.bank_details?.upiId || '',
-            chequeUrl: existing.bankDetails?.chequeUrl || partner?.bank_details?.chequeUrl || '',
-        },
-
-        quizAnswers: existing.quizAnswers || {},
-        introVideoUrl: existing.introVideoUrl || '',
-        agreedClauses: existing.agreedClauses || {},
-        signatureName: existing.signatureName || existing.fullName || partner?.name || '',
     });
 
     const activeStep = enabledSteps[stepIdx] || enabledSteps[0];
 
-    // Relevant quiz questions based on selected appliances + general
-    const relevantQuestions = useMemo(() => {
-        const allQ = obSettings.quizQuestions || [];
-        const chosenIds = new Set((form.appliances || []).map(a => a.id));
-        const filtered = allQ.filter(q => q.category === 'general' || chosenIds.size === 0 || chosenIds.has(q.category));
-        return filtered.length > 0 ? filtered : allQ;
-    }, [obSettings.quizQuestions, form.appliances]);
-
-    const computedQuizScore = useMemo(() => {
-        if (relevantQuestions.length === 0) return 100;
-        let correct = 0;
-        relevantQuestions.forEach(q => {
-            if (Number(form.quizAnswers[q.id]) === Number(q.correctIndex)) correct += 1;
-        });
-        return Math.round((correct / relevantQuestions.length) * 100);
-    }, [relevantQuestions, form.quizAnswers]);
-
-    const handleFileUpload = async (fieldKey, file, folder, nestedBank = false) => {
+    const handleFileUpload = async (fieldKey, file, folder) => {
         if (!file) return;
         setError('');
         setUploadingKey(fieldKey);
         try {
             const url = await uploadFileToServer(file, folder);
-            if (nestedBank) {
-                setForm(prev => ({ ...prev, bankDetails: { ...prev.bankDetails, [fieldKey]: url } }));
-            } else {
-                setForm(prev => ({ ...prev, [fieldKey]: url }));
-            }
+            setForm(prev => ({ ...prev, [fieldKey]: url }));
         } catch (err) {
             setError(err.message || 'Upload failed. Please try a smaller file.');
         } finally {
@@ -262,39 +211,7 @@ export default function PartnerOnboardingWizard({
         }));
     };
 
-    const runDeviceCheck = async () => {
-        const res = {
-            online: typeof navigator !== 'undefined' ? navigator.onLine : true,
-            camera: typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia,
-            notifications: typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
-            gps: 'checking',
-            checkedAt: new Date().toISOString(),
-        };
-        setDeviceCheck(res);
-
-        if (typeof navigator !== 'undefined' && navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    setDeviceCheck(prev => ({
-                        ...prev,
-                        gps: `OK (±${Math.round(pos.coords.accuracy || 0)}m)`,
-                    }));
-                },
-                (err) => {
-                    setDeviceCheck(prev => ({
-                        ...prev,
-                        gps: err.code === 1 ? 'Permission Denied' : 'Unavailable',
-                    }));
-                },
-                { enableHighAccuracy: true, timeout: 7000 }
-            );
-        } else {
-            setDeviceCheck(prev => ({ ...prev, gps: 'Unsupported' }));
-        }
-    };
-
-    const validateCurrentStep = (isSubmit = false) => {
-        const sid = activeStep?.id;
+    const validateStepById = (sid) => {
         if (sid === 'identity') {
             if (!form.fullName.trim()) return 'Please enter your full name.';
             if (req.selfie && !form.selfieUrl) return 'Please upload your live selfie / profile photo.';
@@ -318,30 +235,18 @@ export default function PartnerOnboardingWizard({
                 return `Please select at least ${minPins} service pincode(s) on the map.`;
             }
         }
-        if (sid === 'kyc') {
-            if (req.aadhaar && !form.aadhaarFrontUrl) return 'Please upload Aadhaar Card front photo.';
-            if (req.pan && !form.panUrl) return 'Please upload PAN Card photo.';
-            if (req.drivingLicence && !form.drivingLicenceUrl) return 'Please upload Driving Licence.';
-            if (req.policeVerification && !form.policeVerificationUrl) return 'Please upload Police Verification document.';
-            if (req.emergencyContact && (!form.emergencyContactName.trim() || !form.emergencyContactPhone.trim())) {
-                return 'Please provide an emergency family contact name and phone.';
-            }
-            if (req.bankDetails && (!form.bankDetails.accountNumber.trim() || !form.bankDetails.ifsc.trim())) {
-                return 'Please enter your bank account number and IFSC code for payouts.';
-            }
-            if (req.cancelledCheque && !form.bankDetails.chequeUrl) return 'Please upload Cancelled Cheque or Passbook photo.';
-        }
-        if (sid === 'assessment' && isSubmit) {
-            if (relevantQuestions.some(q => form.quizAnswers[q.id] === undefined)) {
-                return 'Please answer all screening questions before submitting.';
-            }
-            if (req.introVideo && !form.introVideoUrl) return 'Please upload a short 30-second intro video.';
-            const requiredClauses = (obSettings.agreementClauses || []).filter(c => c.required !== false);
-            const missingClause = requiredClauses.find(c => !form.agreedClauses[c.id]);
-            if (missingClause) return `Please accept: "${missingClause.title}"`;
-            if (!form.signatureName.trim()) return 'Please type your full name as your digital e-signature.';
-        }
         return '';
+    };
+
+    const validateCurrentStep = (isSubmit = false) => {
+        if (isSubmit) {
+            for (const step of enabledSteps) {
+                const err = validateStepById(step.id);
+                if (err) return err;
+            }
+            return '';
+        }
+        return validateStepById(activeStep?.id);
     };
 
     const persistToServer = async (actionType, nextStepNumber) => {
@@ -356,9 +261,6 @@ export default function PartnerOnboardingWizard({
                 onboarding_data: {
                     ...form,
                     ...expFields,
-                    quizScore: computedQuizScore,
-                    deviceCheck: deviceCheck || form.deviceCheck || null,
-                    signedAt: actionType === 'submit' ? new Date().toISOString() : undefined,
                 },
             };
 
@@ -432,45 +334,6 @@ export default function PartnerOnboardingWizard({
         marginBottom: 5,
     };
 
-    const renderUploadField = (fieldKey, label, value, accept = 'image/*', folder = 'partner-kyc', required = false, nestedBank = false, capture = undefined) => (
-        <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, backgroundColor: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                    {label} {required && <span style={{ color: '#ef4444' }}>*</span>}
-                </div>
-                <div style={{ fontSize: 11, color: value ? '#059669' : '#64748b', marginTop: 2 }}>
-                    {uploadingKey === fieldKey ? 'Uploading...' : value ? 'Uploaded ✓' : 'Not uploaded yet'}
-                </div>
-            </div>
-            {value && accept.startsWith('image') && (
-                <img src={value} alt={label} style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
-            )}
-            <label style={{
-                padding: '7px 11px',
-                borderRadius: 9,
-                backgroundColor: value ? '#ecfdf5' : '#111827',
-                color: value ? '#047857' : '#ffffff',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                flexShrink: 0,
-            }}>
-                {uploadingKey === fieldKey ? <Loader2 size={13} className="spin" /> : <Upload size={13} />}
-                <span>{value ? 'Replace' : 'Upload'}</span>
-                <input
-                    type="file"
-                    accept={accept}
-                    capture={capture}
-                    style={{ display: 'none' }}
-                    onChange={(e) => handleFileUpload(fieldKey, e.target.files?.[0], folder, nestedBank)}
-                />
-            </label>
-        </div>
-    );
-
     const progressPct = Math.round(((stepIdx + 1) / enabledSteps.length) * 100);
 
     return (
@@ -480,7 +343,7 @@ export default function PartnerOnboardingWizard({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                     <div>
                         <span style={{ fontSize: 11, fontWeight: 800, color: '#b45309', textTransform: 'uppercase', letterSpacing: 0.4 }}>
-                            Step {stepIdx + 1} of {enabledSteps.length} • {tierCfg.label || 'Level 1 Freelancer'}
+                            Step {stepIdx + 1} of {enabledSteps.length}
                         </span>
                         <h3 style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
                             {activeStep?.title}
@@ -923,200 +786,12 @@ export default function PartnerOnboardingWizard({
                             <span>Available for urgent / Emergency & same-day priority jobs</span>
                         </label>
                     </div>
-                </div>
-            )}
 
-            {/* STEP 4: VEHICLE, KYC & BANK */}
-            {activeStep?.id === 'kyc' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Car size={16} color="#2563eb" /> Vehicle & Transport
-                        </div>
-                        <select style={inputStyle} value={form.vehicleType} onChange={e => setForm(p => ({ ...p, vehicleType: e.target.value }))}>
-                            {(obSettings.vehicleOptions || []).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
-                        </select>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#0f172a', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={form.canCarryHeavyParts} onChange={e => setForm(p => ({ ...p, canCarryHeavyParts: e.target.checked }))} />
-                            <span>Can safely transport spare motors, drums, or AC units for 2-visit workshop jobs</span>
-                        </label>
-                        {form.vehicleType !== 'public' && renderUploadField('rcInsuranceUrl', 'Two-Wheeler RC / Insurance', form.rcInsuranceUrl, 'image/*,.pdf', 'partner-kyc', false)}
-                    </div>
-
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <UserCheck size={16} color="#10b981" /> KYC & Verification Documents
-                        </div>
-                        {renderUploadField('aadhaarFrontUrl', 'Aadhaar Card (Front)', form.aadhaarFrontUrl, 'image/*,.pdf', 'partner-kyc', req.aadhaar)}
-                        {renderUploadField('aadhaarBackUrl', 'Aadhaar Card (Back)', form.aadhaarBackUrl, 'image/*,.pdf', 'partner-kyc', false)}
-                        {renderUploadField('panUrl', 'PAN Card', form.panUrl, 'image/*,.pdf', 'partner-kyc', req.pan)}
-                        {renderUploadField('drivingLicenceUrl', 'Driving Licence', form.drivingLicenceUrl, 'image/*,.pdf', 'partner-kyc', req.drivingLicence)}
-                        {renderUploadField('policeVerificationUrl', 'Police Verification Certificate', form.policeVerificationUrl, 'image/*,.pdf', 'partner-kyc', req.policeVerification)}
-                    </div>
-
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>Emergency Contact & Reference</div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                            <div>
-                                <label style={labelStyle}>Family Contact Name {req.emergencyContact && '*'}</label>
-                                <input style={inputStyle} value={form.emergencyContactName} onChange={e => setForm(p => ({ ...p, emergencyContactName: e.target.value }))} placeholder="Name" />
-                            </div>
-                            <div>
-                                <label style={labelStyle}>Family Contact Phone {req.emergencyContact && '*'}</label>
-                                <input type="tel" style={inputStyle} value={form.emergencyContactPhone} onChange={e => setForm(p => ({ ...p, emergencyContactPhone: e.target.value }))} placeholder="10-digit mobile" />
-                            </div>
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                            <div>
-                                <label style={labelStyle}>Local Peer / Shop Reference</label>
-                                <input style={inputStyle} value={form.referenceName} onChange={e => setForm(p => ({ ...p, referenceName: e.target.value }))} placeholder="Optional name" />
-                            </div>
-                            <div>
-                                <label style={labelStyle}>Reference Phone</label>
-                                <input type="tel" style={inputStyle} value={form.referencePhone} onChange={e => setForm(p => ({ ...p, referencePhone: e.target.value }))} placeholder="Optional mobile" />
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <CreditCard size={16} color="#6366f1" /> Bank & Payout Details
-                        </div>
-                        <input style={inputStyle} value={form.bankDetails.accountHolder} onChange={e => setForm(p => ({ ...p, bankDetails: { ...p.bankDetails, accountHolder: e.target.value } }))} placeholder="Account Holder Name" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                            <input style={inputStyle} value={form.bankDetails.accountNumber} onChange={e => setForm(p => ({ ...p, bankDetails: { ...p.bankDetails, accountNumber: e.target.value } }))} placeholder={`Account Number ${req.bankDetails ? '*' : ''}`} />
-                            <input style={inputStyle} value={form.bankDetails.ifsc} onChange={e => setForm(p => ({ ...p, bankDetails: { ...p.bankDetails, ifsc: e.target.value.toUpperCase() } }))} placeholder={`IFSC Code ${req.bankDetails ? '*' : ''}`} />
-                        </div>
-                        <input style={inputStyle} value={form.bankDetails.upiId} onChange={e => setForm(p => ({ ...p, bankDetails: { ...p.bankDetails, upiId: e.target.value } }))} placeholder="UPI ID (optional)" />
-                        {renderUploadField('chequeUrl', 'Cancelled Cheque / Passbook', form.bankDetails.chequeUrl, 'image/*,.pdf', 'partner-bank', req.cancelledCheque, true)}
-                    </div>
-                </div>
-            )}
-
-            {/* STEP 5: TRADE QUIZ, VIDEO, CODE OF CONDUCT & DEVICE CHECK */}
-            {activeStep?.id === 'assessment' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {/* Trade Quiz */}
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Award size={16} color="#f59e0b" /> Skill & Policy Check ({relevantQuestions.length} Qs)
-                            </div>
-                            <span style={{
-                                padding: '3px 9px',
-                                borderRadius: 999,
-                                fontSize: 11,
-                                fontWeight: 800,
-                                backgroundColor: computedQuizScore >= (obSettings.minPassScorePercent ?? 60) ? '#d1fae5' : '#fef3c7',
-                                color: computedQuizScore >= (obSettings.minPassScorePercent ?? 60) ? '#047857' : '#b45309',
-                            }}>
-                                Score: {computedQuizScore}%
-                            </span>
-                        </div>
-
-                        {relevantQuestions.map((q, qIdx) => (
-                            <div key={q.id} style={{ padding: 10, borderRadius: 10, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
-                                    {qIdx + 1}. {q.question}
-                                </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                                    {(q.options || []).map((opt, oIdx) => {
-                                        const picked = Number(form.quizAnswers[q.id]) === oIdx;
-                                        return (
-                                            <label
-                                                key={oIdx}
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: 8,
-                                                    padding: '7px 10px',
-                                                    borderRadius: 8,
-                                                    border: `1px solid ${picked ? '#2563eb' : '#e2e8f0'}`,
-                                                    backgroundColor: picked ? '#eff6ff' : '#ffffff',
-                                                    color: '#0f172a',
-                                                    fontSize: 12,
-                                                    cursor: 'pointer',
-                                                }}
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name={`quiz-${q.id}`}
-                                                    checked={picked}
-                                                    onChange={() => setForm(p => ({ ...p, quizAnswers: { ...p.quizAnswers, [q.id]: oIdx } }))}
-                                                />
-                                                <span>{opt}</span>
-                                            </label>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Optional 30s Intro Video */}
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Video size={16} color="#8b5cf6" /> 30-Second Intro Video {req.introVideo ? '*' : '(Optional)'}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                            Say your name, years of experience, and your strongest appliance skill. Boosts fast-track approval.
-                        </div>
-                        {renderUploadField('introVideoUrl', 'Intro Video Clip', form.introVideoUrl, 'video/*', 'partner-videos', req.introVideo, false, 'user')}
-                    </div>
-
-                    {/* Device Check */}
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Smartphone size={16} color="#0ea5e9" /> App & GPS Readiness Check
-                            </div>
-                            <button
-                                type="button"
-                                onClick={runDeviceCheck}
-                                style={{ padding: '6px 10px', borderRadius: 8, border: 'none', backgroundColor: '#0ea5e9', color: '#ffffff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                            >
-                                Run Check
-                            </button>
-                        </div>
-                        {deviceCheck && (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11.5 }}>
-                                <span style={{ padding: '4px 8px', borderRadius: 999, backgroundColor: deviceCheck.online ? '#ecfdf5' : '#fef2f2', color: deviceCheck.online ? '#047857' : '#dc2626', fontWeight: 600 }}>
-                                    Network: {deviceCheck.online ? 'Online' : 'Offline'}
-                                </span>
-                                <span style={{ padding: '4px 8px', borderRadius: 999, backgroundColor: String(deviceCheck.gps).startsWith('OK') ? '#ecfdf5' : '#fef3c7', color: String(deviceCheck.gps).startsWith('OK') ? '#047857' : '#92400e', fontWeight: 600 }}>
-                                    GPS: {deviceCheck.gps}
-                                </span>
-                                <span style={{ padding: '4px 8px', borderRadius: 999, backgroundColor: deviceCheck.camera ? '#ecfdf5' : '#fef3c7', color: deviceCheck.camera ? '#047857' : '#92400e', fontWeight: 600 }}>
-                                    Camera: {deviceCheck.camera ? 'Ready' : 'Check Browser'}
-                                </span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Partner Agreement & E-Sign */}
-                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <ShieldCheck size={16} color="#10b981" /> Partner Code of Conduct & Tier Agreement
-                        </div>
-                        {(obSettings.agreementClauses || []).map(cl => (
-                            <label key={cl.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: 10, borderRadius: 10, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
-                                <input
-                                    type="checkbox"
-                                    checked={Boolean(form.agreedClauses[cl.id])}
-                                    onChange={(e) => setForm(p => ({ ...p, agreedClauses: { ...p.agreedClauses, [cl.id]: e.target.checked } }))}
-                                    style={{ marginTop: 3 }}
-                                />
-                                <div>
-                                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                                        {cl.title} {cl.required !== false && <span style={{ color: '#ef4444' }}>*</span>}
-                                    </div>
-                                    <div style={{ fontSize: 11.5, color: '#475569', lineHeight: 1.45, marginTop: 2 }}>{cl.text}</div>
-                                </div>
-                            </label>
-                        ))}
-                        <div>
-                            <label style={labelStyle}>Digital Signature (Type your full name) *</label>
-                            <input style={inputStyle} value={form.signatureName} onChange={e => setForm(p => ({ ...p, signatureName: e.target.value }))} placeholder="Your full legal name" />
+                    <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                        <PhoneCall size={17} color="#1d4ed8" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <div style={{ fontSize: 12, color: '#1e3a8a', lineHeight: 1.45 }}>
+                            <strong>What happens after you submit?</strong><br />
+                            Our onboarding team will review your application and <strong>call you for an interview</strong> and further process. Onboarding agreement signing happens after interview approval.
                         </div>
                     </div>
                 </div>
@@ -1194,7 +869,7 @@ export default function PartnerOnboardingWizard({
                         }}
                     >
                         {saving ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={17} />}
-                        <span>Submit Onboarding Application</span>
+                        <span>Submit Application for Interview</span>
                     </button>
                 )}
             </div>

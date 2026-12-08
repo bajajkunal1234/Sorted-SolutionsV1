@@ -1011,15 +1011,11 @@ export default function PartnerApp() {
                                         settings={settings}
                                         appliancesCatalog={appliancesCatalog}
                                         onSaved={(updated) => setPartner(updated)}
-                                        onCompleted={(updated, autoApproved) => {
+                                        onCompleted={(updated) => {
                                             setPartner(updated);
                                             setShowWizard(false);
                                             fetchDashboard();
-                                            showToast(
-                                                autoApproved
-                                                    ? 'Congratulations! Your Partner account is now LIVE!'
-                                                    : 'Application submitted! Admin review in progress.'
-                                            );
+                                            showToast('Application submitted! We will call you shortly for your interview and further process.');
                                         }}
                                         onClose={() => setShowWizard(false)}
                                     />
@@ -1042,33 +1038,28 @@ export default function PartnerApp() {
                                             <div>
                                                 <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.4, color: obStatus === 'submitted' ? '#1d4ed8' : obStatus === 'rejected' ? '#b91c1c' : '#b45309' }}>
                                                     {obStatus === 'submitted'
-                                                        ? 'Verification Under Review'
+                                                        ? 'Application Submitted · Interview Stage'
                                                         : obStatus === 'revision_requested'
                                                         ? 'Revision Requested by Admin'
                                                         : obStatus === 'rejected'
                                                         ? 'Application Declined'
-                                                        : `Self-Onboarding · Step ${partner.onboarding_step || 1} of 5`}
+                                                        : `Self-Onboarding · Step ${Math.min(Number(partner.onboarding_step || 1), 3)} of 3`}
                                                 </div>
                                                 <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginTop: 3 }}>
                                                     {obStatus === 'submitted'
-                                                        ? 'Profile Submitted — Awaiting L1 Activation'
+                                                        ? 'We Will Call You for Interview & Further Process'
                                                         : obStatus === 'rejected'
                                                         ? 'Contact Sorted Partner Support'
                                                         : 'Finish Your Partner Onboarding'}
                                                 </div>
                                             </div>
-                                            <span style={{
-                                                padding: '3px 8px',
-                                                borderRadius: 999,
-                                                backgroundColor: '#ffffff',
-                                                fontSize: 11,
-                                                fontWeight: 700,
-                                                color: '#0f172a',
-                                                border: '1px solid #e2e8f0',
-                                            }}>
-                                                {tierCfg.shortLabel || 'L1 Freelance'}
-                                            </span>
                                         </div>
+
+                                        {obStatus === 'submitted' && (
+                                            <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, backgroundColor: '#ffffff', border: '1px solid #bfdbfe', fontSize: 12.5, color: '#1e3a8a', lineHeight: 1.5 }}>
+                                                Thank you for submitting your profile, appliance experience, and work pincodes! Our team will review your details and <strong>call you for an interview</strong>. Your onboarding agreement signing will be completed after interview approval.
+                                            </div>
+                                        )}
 
                                         {partner.onboarding_review_notes && (
                                             <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, backgroundColor: '#ffffff', fontSize: 12, color: '#991b1b' }}>
@@ -1076,16 +1067,18 @@ export default function PartnerApp() {
                                             </div>
                                         )}
 
-                                        <div style={{ display: 'flex', gap: 10, marginTop: 10, fontSize: 11.5, color: '#475569' }}>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10, fontSize: 11.5, color: '#475569' }}>
+                                            <span>Appliances: <strong>{(partner.skills || []).length}</strong></span>
+                                            <span>•</span>
                                             <span>Pincodes: <strong>{(partner.service_pincodes || []).length}</strong></span>
                                             <span>•</span>
-                                            <span>Skills: <strong>{(partner.skills || []).length}</strong></span>
-                                            {partner.quiz_score != null && (
-                                                <>
-                                                    <span>•</span>
-                                                    <span>Quiz: <strong>{partner.quiz_score}%</strong></span>
-                                                </>
-                                            )}
+                                            <span>
+                                                Exp: <strong>
+                                                    {partner.onboarding_data?.experienceType === 'fresher'
+                                                        ? 'Fresher'
+                                                        : `${partner.years_experience ?? 0} yrs`}
+                                                </strong>
+                                            </span>
                                         </div>
 
                                         <button
@@ -1109,7 +1102,7 @@ export default function PartnerApp() {
                                             }}
                                         >
                                             <span>
-                                                {obStatus === 'submitted' ? 'Review / Edit Onboarding Details' : 'Continue Onboarding →'}
+                                                {obStatus === 'submitted' ? 'Review / Edit Submitted Details' : 'Continue Onboarding →'}
                                             </span>
                                         </button>
                                     </div>
@@ -1752,7 +1745,7 @@ export default function PartnerApp() {
                             <div style={{ padding: '10px 10px', flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
                                 {[
                                     { icon: Home, label: 'Home Dashboard', onClick: () => { setActiveTab('home'); setShowWizard(false); setDrawerOpen(false); }, show: true },
-                                    { icon: ShieldCheck, label: 'Partner Onboarding & KYC', onClick: () => { setActiveTab('home'); setShowWizard(true); setDrawerOpen(false); }, show: access.canEditOnboarding },
+                                    { icon: ShieldCheck, label: 'Partner Application Details', onClick: () => { setActiveTab('home'); setShowWizard(true); setDrawerOpen(false); }, show: access.canEditOnboarding },
                                     { icon: MapPin, label: `Work Pincodes Map (${(partner.service_pincodes || []).length})`, onClick: () => { setShowCoverageModal(true); setDrawerOpen(false); }, show: access.canEditCoverage },
                                     { icon: Calendar, label: 'Availability & Weekly Off', onClick: () => { setShowAvailabilityModal(true); setDrawerOpen(false); }, show: isApproved },
                                     { icon: Target, label: 'Targets & Promotion Path', onClick: () => { setActiveTab('target'); setDrawerOpen(false); }, show: isApproved },
