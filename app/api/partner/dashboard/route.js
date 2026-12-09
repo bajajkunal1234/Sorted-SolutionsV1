@@ -49,6 +49,7 @@ export async function GET(request) {
         const [
             settingsRes,
             jobsRes,
+            closedJobsRes,
             availRes,
             walletTxRes,
             notifRes,
@@ -67,10 +68,21 @@ export async function GET(request) {
                         sales_invoices(id, invoice_number, total_amount, paid_amount, status)
                     `)
                     .eq('technician_id', partner.id)
+                    .not('status', 'in', '("closed","completed","cancelled","new_job_request","booking_request","enquiry")')
                     .order('scheduled_date', { ascending: true })
                     .order('created_at', { ascending: false })
-                    .limit(200)
+                    .limit(500)
                 : Promise.resolve({ data: [] }),
+            isEligibleForJobs
+                ? supabase
+                    .from('jobs')
+                    .select('id, job_number, customer_name, category, appliance, issue, status, priority, scheduled_date, scheduled_time, property, description, created_at, completed_at, warranty, customer_rating', { count: 'exact' })
+                    .eq('technician_id', partner.id)
+                    .in('status', ['closed', 'completed'])
+                    .order('completed_at', { ascending: false, nullsFirst: false })
+                    .order('scheduled_date', { ascending: false })
+                    .limit(500)
+                : Promise.resolve({ data: [], count: 0 }),
             isEligibleForJobs
                 ? supabase
                     .from('partner_availability')
@@ -167,12 +179,20 @@ export async function GET(request) {
             ? allAssignedJobs.filter(j => !['closed', 'cancelled', 'new_job_request', 'scheduled'].includes(j.canonical_status))
             : [];
 
+        const todayClosedJobs = isEligibleForJobs
+            ? (closedJobsRes.data || [])
+                .filter(j => String(j.completed_at || '').slice(0, 10) === todayYMD)
+                .map(j => ({ ...j, canonical_status: 'closed' }))
+            : [];
+
         const todayJobs = isEligibleForJobs
-            ? allAssignedJobs.filter(j => {
-                const sched = j.scheduled_date ? String(j.scheduled_date).slice(0, 10) : '';
-                const comp = j.completed_at ? String(j.completed_at).slice(0, 10) : '';
-                return sched === todayYMD || comp === todayYMD || (!['closed', 'cancelled'].includes(j.canonical_status) && (!sched || sched <= todayYMD));
-            })
+            ? [
+                ...allAssignedJobs.filter(j => {
+                    const sched = j.scheduled_date ? String(j.scheduled_date).slice(0, 10) : '';
+                    return sched === todayYMD || (!['closed', 'cancelled'].includes(j.canonical_status) && (!sched || sched <= todayYMD));
+                }),
+                ...todayClosedJobs,
+            ]
             : [];
 
         // Build 2-day + 14-day availability map (only for eligible partners)
@@ -198,7 +218,8 @@ export async function GET(request) {
             : [];
 
         // Compute Target KPIs
-        const closedJobs = allAssignedJobs.filter(j => j.canonical_status === 'closed');
+        const closedJobs = isEligibleForJobs ? (closedJobsRes.data || []) : [];
+        const closedJobsTotalCount = Number(closedJobsRes?.count ?? closedJobs.length);
         const repeatClosed = closedJobs.filter(j => Boolean(j.warranty)).length;
         const ftfrPercent = closedJobs.length > 0
             ? Math.round(((closedJobs.length - repeatClosed) / closedJobs.length) * 100)
@@ -234,7 +255,7 @@ export async function GET(request) {
             notifications: notifRes.data || [],
             unreadNotifications,
             targetStats: {
-                jobsCompletedTotal: closedJobs.length,
+                jobsCompletedTotal: closedJobsTotalCount,
                 jobsCompletedMonth: closedJobs.filter(j => String(j.completed_at || j.scheduled_date || '').startsWith(monthPrefix)).length,
                 hybridGoalJobs: Number(settings.tiers.hybrid?.salaryEligibilityJobs || 50),
                 ftfrPercent,
