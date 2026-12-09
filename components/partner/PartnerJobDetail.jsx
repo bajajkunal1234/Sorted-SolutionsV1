@@ -71,9 +71,9 @@ export default function PartnerJobDetail({
                     --text-inverse: #ffffff;
                     --border-primary: #e2e8f0;
                     --border-secondary: #cbd5e1;
-                    --color-primary: #2563eb;
-                    --color-primary-dark: #1d4ed8;
-                    --color-primary-light: #60a5fa;
+                    --color-primary: #0f172a;
+                    --color-primary-dark: #1e293b;
+                    --color-primary-light: #475569;
                     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
                     --shadow-md: 0 4px 10px rgba(15, 23, 42, 0.08);
                     --shadow-lg: 0 10px 20px rgba(15, 23, 42, 0.1);

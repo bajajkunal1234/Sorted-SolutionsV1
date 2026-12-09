@@ -9,7 +9,7 @@ import QuotationForm from '../accounts/QuotationForm';
 import ReceiptVoucherForm from '../accounts/ReceiptVoucherForm';
 import PaymentVoucherForm from '../accounts/PaymentVoucherForm';
 
-const renderDescription = (desc, type = '') => {
+const renderDescription = (desc, type = '', mutedTheme = false) => {
     if (!desc) return null;
     
     // Check if it is status changed transition
@@ -48,9 +48,9 @@ const renderDescription = (desc, type = '') => {
                         borderRadius: '4px', 
                         fontSize: '11px', 
                         fontWeight: 600, 
-                        backgroundColor: 'rgba(16,185,129,0.15)', 
-                        color: '#10b981',
-                        border: '1px solid rgba(16,185,129,0.3)'
+                        backgroundColor: mutedTheme ? '#f1f5f9' : 'rgba(16,185,129,0.15)', 
+                        color: mutedTheme ? '#0f172a' : '#10b981',
+                        border: mutedTheme ? '1px solid #cbd5e1' : '1px solid rgba(16,185,129,0.3)'
                     }}>
                         {formatStatusLabel(toStatus)}
                     </span>
@@ -76,9 +76,9 @@ const renderDescription = (desc, type = '') => {
                     borderRadius: '4px', 
                     fontSize: '10px', 
                     fontWeight: 700, 
-                    backgroundColor: 'rgba(59, 130, 246, 0.15)', 
-                    color: '#60a5fa',
-                    border: '1px solid rgba(59, 130, 246, 0.3)',
+                    backgroundColor: mutedTheme ? '#f1f5f9' : 'rgba(59, 130, 246, 0.15)', 
+                    color: mutedTheme ? '#1e3a5f' : '#60a5fa',
+                    border: mutedTheme ? '1px solid #cbd5e1' : '1px solid rgba(59, 130, 246, 0.3)',
                     marginRight: '6px',
                     display: 'inline-block'
                 }}>
@@ -92,9 +92,9 @@ const renderDescription = (desc, type = '') => {
                     borderRadius: '4px', 
                     fontSize: '10px', 
                     fontWeight: 700, 
-                    backgroundColor: 'rgba(245, 158, 11, 0.15)', 
-                    color: '#fbbf24',
-                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    backgroundColor: mutedTheme ? '#fefce8' : 'rgba(245, 158, 11, 0.15)', 
+                    color: mutedTheme ? '#854d0e' : '#fbbf24',
+                    border: mutedTheme ? '1px solid #fde68a' : '1px solid rgba(245, 158, 11, 0.3)',
                     marginRight: '6px',
                     display: 'inline-block'
                 }}>
@@ -108,9 +108,9 @@ const renderDescription = (desc, type = '') => {
                     borderRadius: '4px', 
                     fontSize: '10px', 
                     fontWeight: 700, 
-                    backgroundColor: 'rgba(16, 185, 129, 0.15)', 
-                    color: '#34d399',
-                    border: '1px solid rgba(16, 185, 129, 0.3)',
+                    backgroundColor: mutedTheme ? '#f0fdf4' : 'rgba(16, 185, 129, 0.15)', 
+                    color: mutedTheme ? '#166534' : '#34d399',
+                    border: mutedTheme ? '1px solid #bbf7d0' : '1px solid rgba(16, 185, 129, 0.3)',
                     marginRight: '6px',
                     display: 'inline-block'
                 }}>
@@ -132,7 +132,7 @@ const renderDescription = (desc, type = '') => {
             <div style={{ 
                 padding: '10px 14px', 
                 backgroundColor: 'var(--bg-secondary)', 
-                borderLeft: '3px solid var(--color-primary, #3b82f6)', 
+                borderLeft: mutedTheme ? '3px solid #334155' : '3px solid var(--color-primary, #3b82f6)', 
                 borderRadius: '4px 8px 8px 4px',
                 fontStyle: 'italic',
                 color: 'var(--text-primary)',
@@ -148,24 +148,24 @@ const renderDescription = (desc, type = '') => {
     return <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{desc}</p>;
 };
 
-const renderActorBadge = (name = '') => {
+const renderActorBadge = (name = '', mutedTheme = false) => {
     const lower = name.toLowerCase();
     let bg = 'var(--bg-secondary)';
     let color = 'var(--text-secondary)';
     let border = '1px solid var(--border-primary)';
     
     if (lower === 'admin' || lower.includes('admin')) {
-        bg = 'rgba(239,68,68,0.1)';
-        color = '#f87171';
-        border = '1px solid rgba(239,68,68,0.2)';
+        bg = mutedTheme ? '#fef2f2' : 'rgba(239,68,68,0.1)';
+        color = mutedTheme ? '#991b1b' : '#f87171';
+        border = mutedTheme ? '1px solid #fecaca' : '1px solid rgba(239,68,68,0.2)';
     } else if (lower.includes('customer') || lower.includes('client')) {
-        bg = 'rgba(16,185,129,0.1)';
-        color = '#34d399';
-        border = '1px solid rgba(16,185,129,0.2)';
+        bg = mutedTheme ? '#f0fdf4' : 'rgba(16,185,129,0.1)';
+        color = mutedTheme ? '#166534' : '#34d399';
+        border = mutedTheme ? '1px solid #bbf7d0' : '1px solid rgba(16,185,129,0.2)';
     } else if (name && name !== 'System' && name !== 'Unknown') {
-        bg = 'rgba(59,130,246,0.1)';
-        color = '#60a5fa';
-        border = '1px solid rgba(59,130,246,0.2)';
+        bg = mutedTheme ? '#f1f5f9' : 'rgba(59,130,246,0.1)';
+        color = mutedTheme ? '#1e3a5f' : '#60a5fa';
+        border = mutedTheme ? '1px solid #cbd5e1' : '1px solid rgba(59,130,246,0.2)';
     }
     
     return (
@@ -184,7 +184,7 @@ const renderActorBadge = (name = '') => {
     );
 };
 
-function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote, onEditNote, onUpdate, onDeleteInteraction, isSubmitting = false, currentUserName = '', onTabChange }) {
+function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote, onEditNote, onUpdate, onDeleteInteraction, isSubmitting = false, currentUserName = '', onTabChange, mutedTheme = false }) {
     const [showNoteForm, setShowNoteForm] = useState(false);
     const [noteText, setNoteText] = useState('');
     const [attachments, setAttachments] = useState([]);
@@ -215,13 +215,21 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
 
     // Get category color
     const getCategoryColor = (category) => {
-        const colors = {
-            'service': '#10b981',
-            'sales': '#3b82f6',
-            'communication': '#8b5cf6',
-            'payment': '#f59e0b',
-            'system': '#6b7280'
-        };
+        const colors = mutedTheme
+            ? {
+                  'service': '#166534',
+                  'sales': '#1e3a5f',
+                  'communication': '#334155',
+                  'payment': '#854d0e',
+                  'system': '#64748b'
+              }
+            : {
+                  'service': '#10b981',
+                  'sales': '#3b82f6',
+                  'communication': '#8b5cf6',
+                  'payment': '#f59e0b',
+                  'system': '#6b7280'
+              };
         return colors[category] || '#6b7280';
     };
 
@@ -610,9 +618,9 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                                         borderRadius: '12px',
                                                         fontSize: '10px',
                                                         fontWeight: 700,
-                                                        backgroundColor: 'rgba(139,92,246,0.15)',
-                                                        color: '#c084fc',
-                                                        border: '1px solid rgba(139,92,246,0.3)',
+                                                        backgroundColor: mutedTheme ? '#f1f5f9' : 'rgba(139,92,246,0.15)',
+                                                        color: mutedTheme ? '#334155' : '#c084fc',
+                                                        border: mutedTheme ? '1px solid #cbd5e1' : '1px solid rgba(139,92,246,0.3)',
                                                         cursor: 'pointer',
                                                         display: 'inline-flex',
                                                         alignItems: 'center',
@@ -621,12 +629,12 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                                     }}
                                                     title="View in Visits Log"
                                                     onMouseEnter={(e) => {
-                                                        e.currentTarget.style.backgroundColor = 'rgba(139,92,246,0.25)';
-                                                        e.currentTarget.style.borderColor = 'rgba(139,92,246,0.5)';
+                                                        e.currentTarget.style.backgroundColor = mutedTheme ? '#e2e8f0' : 'rgba(139,92,246,0.25)';
+                                                        e.currentTarget.style.borderColor = mutedTheme ? '#94a3b8' : 'rgba(139,92,246,0.5)';
                                                     }}
                                                     onMouseLeave={(e) => {
-                                                        e.currentTarget.style.backgroundColor = 'rgba(139,92,246,0.15)';
-                                                        e.currentTarget.style.borderColor = 'rgba(139,92,246,0.3)';
+                                                        e.currentTarget.style.backgroundColor = mutedTheme ? '#f1f5f9' : 'rgba(139,92,246,0.15)';
+                                                        e.currentTarget.style.borderColor = mutedTheme ? '#cbd5e1' : 'rgba(139,92,246,0.3)';
                                                     }}
                                                 >
                                                     <Camera size={10} /> Visit #{visitNum}
@@ -640,7 +648,7 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                 </div>
 
                                 <div style={{ marginBottom: 'var(--spacing-sm)' }}>
-                                    {renderDescription(interaction.description, interaction.type)}
+                                    {renderDescription(interaction.description, interaction.type, mutedTheme)}
                                 </div>
 
                                 {/* Attachments */}
@@ -675,7 +683,7 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--font-size-xs)', color: 'var(--text-tertiary)', borderTop: '1px solid var(--border-primary)', paddingTop: '8px', marginTop: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span>Performed by:</span>
-                                        {renderActorBadge(interaction.performed_by_name || interaction.user_name || interaction.performedByName || 'System')}
+                                        {renderActorBadge(interaction.performed_by_name || interaction.user_name || interaction.performedByName || 'System', mutedTheme)}
                                     </div>
                                     <div style={{ display: 'flex', gap: 'var(--spacing-xs)' }}>
                                         {/* Edit Note Button */}
@@ -727,11 +735,11 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                             style={{
                                                 padding: '4px 8px',
                                                 fontSize: 'var(--font-size-xs)',
-                                                border: '1px solid rgba(239, 68, 68, 0.2)',
+                                                border: mutedTheme ? '1px solid #fecaca' : '1px solid rgba(239, 68, 68, 0.2)',
                                                 borderRadius: 'var(--radius-sm)',
-                                                backgroundColor: 'rgba(239, 68, 68, 0.05)',
+                                                backgroundColor: mutedTheme ? '#fef2f2' : 'rgba(239, 68, 68, 0.05)',
                                                 cursor: 'pointer',
-                                                color: '#ef4444',
+                                                color: mutedTheme ? '#991b1b' : '#ef4444',
                                                 display: 'flex',
                                                 alignItems: 'center',
                                                 gap: '4px'

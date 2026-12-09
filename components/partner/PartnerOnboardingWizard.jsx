@@ -342,7 +342,7 @@ export default function PartnerOnboardingWizard({
             <div style={{ ...cardStyle, background: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)', borderColor: '#fde68a', minWidth: 0, overflow: 'hidden' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                     <div>
-                        <span style={{ fontSize: 11, fontWeight: 800, color: '#b45309', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: 0.4 }}>
                             Step {stepIdx + 1} of {enabledSteps.length}
                         </span>
                         <h3 style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
@@ -359,8 +359,8 @@ export default function PartnerOnboardingWizard({
                         </button>
                     )}
                 </div>
-                <div style={{ height: 6, borderRadius: 999, backgroundColor: '#fef3c7', overflow: 'hidden' }}>
-                    <div style={{ width: `${progressPct}%`, height: '100%', backgroundColor: '#f59e0b', transition: 'width 0.25s ease' }} />
+                <div style={{ height: 6, borderRadius: 999, backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                    <div style={{ width: `${progressPct}%`, height: '100%', backgroundColor: '#0f172a', transition: 'width 0.25s ease' }} />
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 8, overflowX: 'auto' }}>
                     {enabledSteps.map((s, idx) => (
@@ -371,13 +371,13 @@ export default function PartnerOnboardingWizard({
                             style={{
                                 padding: '4px 8px',
                                 borderRadius: 999,
-                                border: 'none',
+                                border: idx < stepIdx ? '1px solid #bbf7d0' : 'none',
                                 fontSize: 11,
                                 fontWeight: 700,
                                 whiteSpace: 'nowrap',
                                 cursor: idx <= stepIdx ? 'pointer' : 'default',
-                                backgroundColor: idx === stepIdx ? '#111827' : idx < stepIdx ? '#d1fae5' : '#f1f5f9',
-                                color: idx === stepIdx ? '#ffffff' : idx < stepIdx ? '#047857' : '#64748b',
+                                backgroundColor: idx === stepIdx ? '#0f172a' : idx < stepIdx ? '#f0fdf4' : '#f1f5f9',
+                                color: idx === stepIdx ? '#ffffff' : idx < stepIdx ? '#166534' : '#64748b',
                             }}
                         >
                             {idx < stepIdx ? '✓ ' : `${idx + 1}. `}{s.title.split(' ')[0]}
@@ -446,9 +446,9 @@ export default function PartnerOnboardingWizard({
                                         style={{
                                             padding: '6px 11px',
                                             borderRadius: 999,
-                                            border: `1px solid ${on ? '#2563eb' : '#cbd5e1'}`,
-                                            backgroundColor: on ? '#eff6ff' : '#ffffff',
-                                            color: on ? '#1d4ed8' : '#475569',
+                                            border: `1px solid ${on ? '#0f172a' : '#cbd5e1'}`,
+                                            backgroundColor: on ? '#0f172a' : '#ffffff',
+                                            color: on ? '#ffffff' : '#475569',
                                             fontSize: 12,
                                             fontWeight: 600,
                                             cursor: 'pointer',
@@ -478,7 +478,7 @@ export default function PartnerOnboardingWizard({
                             {appliancesCatalog.map(app => {
                                 const selected = form.appliances.find(a => a.id === app.id);
                                 return (
-                                    <div key={app.id} style={{ border: `1.5px solid ${selected ? '#2563eb' : '#e2e8f0'}`, borderRadius: 12, padding: 10, backgroundColor: selected ? '#f8faff' : '#ffffff' }}>
+                                    <div key={app.id} style={{ border: `1.5px solid ${selected ? '#0f172a' : '#e2e8f0'}`, borderRadius: 12, padding: 10, backgroundColor: selected ? '#f8fafc' : '#ffffff' }}>
                                         <div
                                             onClick={() => toggleAppliance(app)}
                                             style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
@@ -486,7 +486,7 @@ export default function PartnerOnboardingWizard({
                                             <span style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>{app.name}</span>
                                             <span style={{
                                                 width: 22, height: 22, borderRadius: 6,
-                                                backgroundColor: selected ? '#2563eb' : '#f1f5f9',
+                                                backgroundColor: selected ? '#0f172a' : '#f1f5f9',
                                                 color: selected ? '#ffffff' : '#94a3b8',
                                                 display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800,
                                             }}>
@@ -495,9 +495,9 @@ export default function PartnerOnboardingWizard({
                                         </div>
 
                                         {selected && (
-                                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #dbeafe', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                                                 <div>
-                                                    <div style={{ fontSize: 11, fontWeight: 700, color: '#1e40af', marginBottom: 4 }}>What can you do?</div>
+                                                    <div style={{ fontSize: 11, fontWeight: 700, color: '#334155', marginBottom: 4 }}>What can you do?</div>
                                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                                                         {SKILL_DEPTH_OPTIONS.map(d => {
                                                             const has = (selected.depths || []).includes(d.id);
@@ -509,8 +509,8 @@ export default function PartnerOnboardingWizard({
                                                                     style={{
                                                                         padding: '4px 8px',
                                                                         borderRadius: 7,
-                                                                        border: `1px solid ${has ? '#2563eb' : '#cbd5e1'}`,
-                                                                        backgroundColor: has ? '#2563eb' : '#ffffff',
+                                                                        border: `1px solid ${has ? '#0f172a' : '#cbd5e1'}`,
+                                                                        backgroundColor: has ? '#0f172a' : '#ffffff',
                                                                         color: has ? '#ffffff' : '#475569',
                                                                         fontSize: 11,
                                                                         fontWeight: 600,
@@ -559,7 +559,7 @@ export default function PartnerOnboardingWizard({
 
                     <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Briefcase size={15} color="#2563eb" /> Work Experience *
+                            <Briefcase size={15} color="#334155" /> Work Experience *
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}>
                             {[
@@ -696,9 +696,9 @@ export default function PartnerOnboardingWizard({
                                             gap: 5,
                                             padding: '7px 12px',
                                             borderRadius: 9,
-                                            border: '1px dashed #2563eb',
-                                            backgroundColor: '#eff6ff',
-                                            color: '#1d4ed8',
+                                            border: '1px dashed #94a3b8',
+                                            backgroundColor: '#f8fafc',
+                                            color: '#0f172a',
                                             fontSize: 12,
                                             fontWeight: 700,
                                             cursor: 'pointer',
@@ -718,7 +718,7 @@ export default function PartnerOnboardingWizard({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={cardStyle}>
                         <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                            <MapPin size={16} color="#2563eb" /> Target Your Work Pincodes (Live Map)
+                            <MapPin size={16} color="#334155" /> Target Your Work Pincodes (Live Map)
                         </div>
                         <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 10 }}>
                             Search pincodes, tap zones directly on the map, or drop your Home Pin + KM radius. Removing any chip updates the map live.

@@ -88,9 +88,11 @@ const isVisitingFeeInt = (i) => {
     return desc.includes('visit') || desc.includes('diagnos');
 };
 
-const renderActivityDescription = (activity, onViewDocument) => {
+const renderActivityDescription = (activity, onViewDocument, partnerTheme = false) => {
     const desc = activity.description || activity.message || '';
     const type = activity.type || '';
+    const linkBlue = partnerTheme ? '#1e3a5f' : '#38bdf8';
+    const linkGreen = partnerTheme ? '#166534' : '#10b981';
     
     if (desc.includes('Quotation QUO-') || type.includes('quotation')) {
         const quoMatch = desc.match(/QUO-\d{4}-\d+/);
@@ -100,11 +102,11 @@ const renderActivityDescription = (activity, onViewDocument) => {
             const amount = amountMatch ? `₹${amountMatch[1]}` : '';
             return (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                    <span>📄 Quotation</span>
+                    <span>{partnerTheme ? 'Quotation' : '📄 Quotation'}</span>
                     <button
                         onClick={() => onViewDocument && onViewDocument('quotation', quoNum)}
                         style={{
-                            color: '#38bdf8',
+                            color: linkBlue,
                             background: 'none',
                             border: 'none',
                             padding: 0,
@@ -130,11 +132,11 @@ const renderActivityDescription = (activity, onViewDocument) => {
             const amount = amountMatch ? `₹${amountMatch[1]}` : '';
             return (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                    <span>🧾 Sales Invoice</span>
+                    <span>{partnerTheme ? 'Sales Invoice' : '🧾 Sales Invoice'}</span>
                     <button
                         onClick={() => onViewDocument && onViewDocument('invoice', invNum)}
                         style={{
-                            color: '#10b981',
+                            color: linkGreen,
                             background: 'none',
                             border: 'none',
                             padding: 0,
@@ -167,7 +169,7 @@ const renderActivityDescription = (activity, onViewDocument) => {
                 <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Status changed:</span>
                 <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>{formatStatusLabel(fromStatus)}</span>
                 <span style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>➔</span>
-                <span style={{ fontSize: '11px', fontWeight: 600, color: '#38bdf8' }}>{formatStatusLabel(toStatus)}</span>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: partnerTheme ? '#0f172a' : '#38bdf8' }}>{formatStatusLabel(toStatus)}</span>
             </div>
         );
     }
@@ -188,9 +190,9 @@ const renderActivityDescription = (activity, onViewDocument) => {
                     borderRadius: '4px', 
                     fontSize: '10px', 
                     fontWeight: 700, 
-                    backgroundColor: 'rgba(59, 130, 246, 0.15)', 
-                    color: '#60a5fa',
-                    border: '1px solid rgba(59, 130, 246, 0.3)',
+                    backgroundColor: partnerTheme ? '#f1f5f9' : 'rgba(59, 130, 246, 0.15)', 
+                    color: partnerTheme ? '#1e3a5f' : '#60a5fa',
+                    border: partnerTheme ? '1px solid #cbd5e1' : '1px solid rgba(59, 130, 246, 0.3)',
                     marginRight: '6px',
                     display: 'inline-block'
                 }}>
@@ -204,9 +206,9 @@ const renderActivityDescription = (activity, onViewDocument) => {
                     borderRadius: '4px', 
                     fontSize: '10px', 
                     fontWeight: 700, 
-                    backgroundColor: 'rgba(245, 158, 11, 0.15)', 
-                    color: '#fbbf24',
-                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    backgroundColor: partnerTheme ? '#fefce8' : 'rgba(245, 158, 11, 0.15)', 
+                    color: partnerTheme ? '#854d0e' : '#fbbf24',
+                    border: partnerTheme ? '1px solid #fde68a' : '1px solid rgba(245, 158, 11, 0.3)',
                     marginRight: '6px',
                     display: 'inline-block'
                 }}>
@@ -220,9 +222,9 @@ const renderActivityDescription = (activity, onViewDocument) => {
                     borderRadius: '4px', 
                     fontSize: '10px', 
                     fontWeight: 700, 
-                    backgroundColor: 'rgba(16, 185, 129, 0.15)', 
-                    color: '#34d399',
-                    border: '1px solid rgba(16, 185, 129, 0.3)',
+                    backgroundColor: partnerTheme ? '#f0fdf4' : 'rgba(16, 185, 129, 0.15)', 
+                    color: partnerTheme ? '#166534' : '#34d399',
+                    border: partnerTheme ? '1px solid #bbf7d0' : '1px solid rgba(16, 185, 129, 0.3)',
                     marginRight: '6px',
                     display: 'inline-block'
                 }}>
@@ -242,7 +244,7 @@ const renderActivityDescription = (activity, onViewDocument) => {
     return <span>{desc}</span>;
 };
 
-const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
+const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument, partnerTheme = false }) => {
 
     if (visits.length === 0) {
         return (
@@ -267,7 +269,7 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '0 4px' }}>
             <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Camera size={18} color="#10b981" /> Job Visits History ({visits.length})
+                <Camera size={18} color={partnerTheme ? '#334155' : '#10b981'} /> Job Visits History ({visits.length})
             </h3>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -289,11 +291,12 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                 <span style={{ 
                                     padding: '4px 10px', 
-                                    borderRadius: '20px', 
-                                    fontSize: '13px', 
+                                    borderRadius: partnerTheme ? '6px' : '20px', 
+                                    fontSize: '12px', 
                                     fontWeight: 700, 
-                                    backgroundColor: 'rgba(16,185,129,0.15)', 
-                                    color: '#10b981' 
+                                    backgroundColor: partnerTheme ? '#f1f5f9' : 'rgba(16,185,129,0.15)', 
+                                    color: partnerTheme ? '#0f172a' : '#10b981',
+                                    border: partnerTheme ? '1px solid #cbd5e1' : 'none',
                                 }}>
                                     Visit #{visit.visitNumber}
                                 </span>
@@ -303,7 +306,7 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                             </div>
                             
                             <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                                📅 {formatDateOnly(visit.arrivalTime)}
+                                {!partnerTheme && '📅 '}{formatDateOnly(visit.arrivalTime)}
                             </div>
                         </div>
 
@@ -311,13 +314,13 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                             <div>
                                 <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 700, marginBottom: '4px', letterSpacing: '0.5px' }}>START JOB CLICK</div>
                                 <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                    ⏱️ {formatTimeOnly(visit.startJobTime)}
+                                    {!partnerTheme && '⏱️ '}{formatTimeOnly(visit.startJobTime) || '—'}
                                 </div>
                             </div>
                             <div>
                                 <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 700, marginBottom: '4px', letterSpacing: '0.5px' }}>ARRIVED TIME</div>
                                 <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                    ⏱️ {formatTimeOnly(visit.arrivalTime)}
+                                    {!partnerTheme && '⏱️ '}{formatTimeOnly(visit.arrivalTime) || '—'}
                                 </div>
                             </div>
                             <div>
@@ -325,16 +328,18 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                                 <div style={{ 
                                     fontSize: '13px', 
                                     fontWeight: 700, 
-                                    color: visit.outStatus.includes('Parts Ordered') ? '#f59e0b' : visit.outStatus.includes('Completed') ? '#10b981' : '#38bdf8' 
+                                    color: partnerTheme
+                                        ? (visit.outStatus.includes('Parts Ordered') ? '#854d0e' : visit.outStatus.includes('Completed') ? '#166534' : '#1e3a5f')
+                                        : (visit.outStatus.includes('Parts Ordered') ? '#f59e0b' : visit.outStatus.includes('Completed') ? '#10b981' : '#38bdf8')
                                 }}>
-                                    🏁 {visit.outStatus}
+                                    {!partnerTheme && '🏁 '}{visit.outStatus}
                                 </div>
                             </div>
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderBottom: visit.activities.length > 0 ? '1px dashed var(--border-primary)' : 'none', paddingBottom: visit.activities.length > 0 ? '12px' : '0' }}>
-                            <div style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                📸 Before Note & Images
+                            <div style={{ fontSize: '12px', fontWeight: 700, color: partnerTheme ? '#334155' : '#38bdf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <Camera size={13} /> Before Note & Images
                             </div>
                             {visit.beforeNote && (
                                 <p style={{ fontSize: '13px', color: 'var(--text-primary)', margin: 0, padding: '8px 10px', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-primary)', minHeight: '34px', whiteSpace: 'pre-wrap' }}>
@@ -358,8 +363,8 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
 
                         {visit.activities.length > 0 && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                <div style={{ fontSize: '12px', fontWeight: 700, color: '#10b981', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
-                                    ⚡ Click Records & Activities during this Visit
+                                <div style={{ fontSize: '12px', fontWeight: 700, color: partnerTheme ? '#0f172a' : '#10b981', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                                    <Activity size={13} /> Click Records & Activities during this Visit
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '8px', borderLeft: '2px solid var(--border-primary)' }}>
                                     {visit.activities.map((activity, aIdx) => {
@@ -386,7 +391,7 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                                                     </span>
                                                 </div>
                                                 <div style={{ color: 'var(--text-secondary)', paddingLeft: '8px' }}>
-                                                    {renderActivityDescription(activity, onViewDocument)}
+                                                    {renderActivityDescription(activity, onViewDocument, partnerTheme)}
                                                     {activity.metadata?.attachments && activity.metadata.attachments.length > 0 && (
                                                         <div style={{ display: 'flex', gap: '6px', marginTop: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
                                                             {activity.metadata.attachments.map((url, idx) => (
@@ -593,13 +598,13 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
               chipColor: '#334155',
               closeBg: '#f1f5f9',
               closeColor: '#475569',
-              accentBlue: '#2563eb',
-              accentGreen: '#059669',
-              accentAmber: '#b45309',
-              accentRed: '#dc2626',
-              warningBg: '#fffbeb',
-              warningBorder: '1.5px dashed #f59e0b',
-              warningColor: '#b45309',
+              accentBlue: '#1e3a5f',
+              accentGreen: '#166534',
+              accentAmber: '#854d0e',
+              accentRed: '#991b1b',
+              warningBg: '#fefce8',
+              warningBorder: '1px solid #fde68a',
+              warningColor: '#854d0e',
           }
         : {
               sheetBg: 'linear-gradient(180deg,#1a2332,#0f172a)',
@@ -875,8 +880,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
         job?.property?.location_verified_by || 
         job?.property?.location_verified_at
     );
-    const buttonLabel = hasCoords ? (isVerified ? '📍 Technician Verified' : '📍 Saved Pin') : '📍 Open in Maps';
-    const buttonColor = isVerified ? '#10b981' : '#3b82f6';
+    const buttonLabel = hasCoords ? (isVerified ? (partnerTheme ? 'Technician Verified' : '📍 Technician Verified') : (partnerTheme ? 'Saved Pin' : '📍 Saved Pin')) : (partnerTheme ? 'Open in Maps' : '📍 Open in Maps');
+    const buttonColor = partnerTheme ? (isVerified ? '#166534' : '#0f172a') : (isVerified ? '#10b981' : '#3b82f6');
 
     // No-Service Close Call modal state
     const [showNoServiceModal, setShowNoServiceModal] = useState(false);
@@ -2916,11 +2921,10 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
     const partnerStatusStyle = (() => {
         const s = String(editedJob.status || '').toLowerCase();
-        if (s === 'closed' || s === 'completed') return { color: '#047857', bg: '#ecfdf5', border: '#a7f3d0' };
-        if (s === 'cancelled') return { color: '#dc2626', bg: '#fef2f2', border: '#fecaca' };
-        if (s === 'parts_ordered' || s === 'parts-ordered' || s === 'cx_reschedule') return { color: '#b45309', bg: '#fef3c7', border: '#fde68a' };
-        if (s === 'scheduled' || s === 'assigned') return { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe' };
-        return { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe' };
+        if (s === 'closed' || s === 'completed') return { color: '#166534', bg: '#f0fdf4', border: '#bbf7d0' };
+        if (s === 'cancelled') return { color: '#991b1b', bg: '#fef2f2', border: '#fecaca' };
+        if (s === 'parts_ordered' || s === 'parts-ordered' || s === 'cx_reschedule') return { color: '#854d0e', bg: '#fefce8', border: '#fde68a' };
+        return { color: '#1e3a5f', bg: '#f1f5f9', border: '#cbd5e1' };
     })();
 
     return (
@@ -2955,7 +2959,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: 10,
-                    background: 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 68%, #ffffff 100%)',
+                    background: 'linear-gradient(180deg, #f1f5f9 0%, #f8fafc 70%, #ffffff 100%)',
                     position: 'sticky',
                     top: 0,
                     zIndex: 30,
@@ -3021,8 +3025,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                         </div>
                         {/* Job name — most important, shown prominently */}
                         {(editedJob.description || editedJob.product?.type || editedJob.issueCategory) && (
-                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: partnerTheme ? '#334155' : '#38bdf8', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                <Wrench size={11} style={{ display: 'inline', marginRight: 4, color: partnerTheme ? '#2563eb' : '#38bdf8' }} />{editedJob.description || editedJob.product?.type || editedJob.issueCategory}
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: partnerTheme ? '#475569' : '#38bdf8', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                <Wrench size={11} style={{ display: 'inline', marginRight: 4, color: partnerTheme ? '#475569' : '#38bdf8' }} />{editedJob.description || editedJob.product?.type || editedJob.issueCategory}
                             </div>
                         )}
                         {(() => {
@@ -3033,7 +3037,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     {assignedTechName && (
                                         <>
                                             <span>•</span>
-                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: partnerTheme ? '#2563eb' : '#38bdf8', fontWeight: 600 }}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: partnerTheme ? '#334155' : '#38bdf8', fontWeight: 600 }}>
                                                 <User size={12} style={{ display: 'inline', flexShrink: 0 }} />
                                                 {assignedTechName}
                                             </span>
@@ -3302,6 +3306,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             visits={computedVisits}
                             onTabChange={setActiveTab}
                             onViewDocument={handleViewDocument}
+                            partnerTheme={partnerTheme}
                         />
                     )}
 
@@ -3329,6 +3334,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     isSubmitting={isAddingNote}
                                     currentUserName={techName}
                                     onTabChange={setActiveTab}
+                                    mutedTheme={partnerTheme}
                                  />
                             </div>
                         );
@@ -3343,7 +3349,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         <Phone size={16} color="var(--text-secondary)" />
                                         {isOnline ? (
-                                            <a href={`tel:${editedJob.mobile}`} onClick={handleCallCustomerClick} style={{ color: '#3b82f6', textDecoration: 'none', fontWeight: 500 }}>{editedJob.mobile}</a>
+                                            <a href={`tel:${editedJob.mobile}`} onClick={handleCallCustomerClick} style={{ color: partnerTheme ? '#1e3a5f' : '#3b82f6', textDecoration: 'none', fontWeight: partnerTheme ? 600 : 500 }}>{editedJob.mobile}</a>
                                         ) : (
                                             <span style={{ color: 'var(--text-tertiary)', fontStyle: 'italic', fontSize: '14px' }}>•••••••••• (Go online to view)</span>
                                         )}
@@ -3355,7 +3361,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                             <a 
                                                 href={`tel:${editedJob.alternate_mobile || editedJob.customer?.alternate_mobile}`} 
                                                 onClick={handleCallCustomerClick} 
-                                                style={{ color: '#3b82f6', textDecoration: 'none', fontWeight: 500 }}
+                                                style={{ color: partnerTheme ? '#1e3a5f' : '#3b82f6', textDecoration: 'none', fontWeight: partnerTheme ? 600 : 500 }}
                                             >
                                                 {formatMobileNumber(editedJob.alternate_mobile || editedJob.customer?.alternate_mobile)}
                                             </a>
@@ -3388,22 +3394,34 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                         }
                                                         onClick={handleMapsNavigateClick}
                                                         target="_blank" rel="noreferrer"
-                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#fff', fontSize: '12px', textDecoration: 'none', backgroundColor: buttonColor, padding: '5px 12px', borderRadius: 6, fontWeight: 600 }}
+                                                        style={partnerTheme ? {
+                                                            display: 'inline-flex', alignItems: 'center', gap: 5,
+                                                            fontSize: '12px', textDecoration: 'none', padding: '5px 11px', borderRadius: 8, fontWeight: 600,
+                                                            backgroundColor: isVerified ? '#f0fdf4' : '#0f172a',
+                                                            color: isVerified ? '#166534' : '#ffffff',
+                                                            border: isVerified ? '1px solid #bbf7d0' : '1px solid #0f172a',
+                                                        } : { display: 'inline-flex', alignItems: 'center', gap: 4, color: '#fff', fontSize: '12px', textDecoration: 'none', backgroundColor: buttonColor, padding: '5px 12px', borderRadius: 6, fontWeight: 600 }}
                                                     >
+                                                        {partnerTheme && <MapPin size={12} />}
                                                         {buttonLabel}
                                                     </a>
                                                     <span style={{ 
                                                         fontSize: '11px', 
                                                         color: hasCoords ? 'var(--text-secondary)' : uiTheme.accentAmber,
                                                         fontWeight: hasCoords ? 500 : 600,
-                                                        padding: '2px 6px',
-                                                        borderRadius: '4px',
-                                                        backgroundColor: hasCoords ? 'var(--bg-secondary)' : (partnerTheme ? '#fffbeb' : 'rgba(245, 158, 11, 0.08)'),
+                                                        padding: partnerTheme ? '4px 8px' : '2px 6px',
+                                                        borderRadius: partnerTheme ? '6px' : '4px',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 4,
+                                                        backgroundColor: hasCoords ? 'var(--bg-secondary)' : (partnerTheme ? '#fefce8' : 'rgba(245, 158, 11, 0.08)'),
                                                         border: hasCoords ? '1px solid var(--border-primary)' : (partnerTheme ? '1px solid #fde68a' : '1px solid rgba(245, 158, 11, 0.15)')
                                                     }}>
                                                         {hasCoords 
                                                             ? `Coords: ${latVal.toFixed(5)}, ${lngVal.toFixed(5)}`
-                                                            : '⚠️ No pin location details'
+                                                            : partnerTheme
+                                                                ? <><AlertCircle size={12} /> No pin location details</>
+                                                                : '⚠️ No pin location details'
                                                         }
                                                     </span>
                                                 </div>
@@ -3416,16 +3434,17 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             {/* 1. Current Status Row (always at the top) */}
                             <div className="card" style={{ padding: '14px 16px', border: partnerTheme ? '1px solid #e2e8f0' : '1px solid var(--border-primary)', backgroundColor: partnerTheme ? '#ffffff' : 'var(--bg-elevated)', borderRadius: partnerTheme ? '14px' : '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <Activity size={18} color={partnerTheme ? '#2563eb' : '#3b82f6'} />
+                                    <Activity size={18} color={partnerTheme ? '#475569' : '#3b82f6'} />
                                     <span style={{ fontSize: '14px', fontWeight: partnerTheme ? 600 : 400, color: partnerTheme ? '#334155' : 'var(--text-secondary)' }}>Current Status:</span>
                                 </div>
                                 <span style={{ 
                                     padding: '4px 10px', 
-                                    borderRadius: '20px', 
+                                    borderRadius: partnerTheme ? '8px' : '20px', 
                                     fontSize: '12px', 
                                     fontWeight: 700, 
-                                    backgroundColor: editedJob.status === 'parts_ordered' ? (partnerTheme ? '#fef3c7' : 'rgba(245,158,11,0.15)') : (partnerTheme ? '#eff6ff' : 'rgba(59,130,246,0.15)'), 
-                                    color: editedJob.status === 'parts_ordered' ? (partnerTheme ? '#b45309' : '#f59e0b') : (partnerTheme ? '#1d4ed8' : '#3b82f6'),
+                                    backgroundColor: editedJob.status === 'parts_ordered' ? (partnerTheme ? '#fefce8' : 'rgba(245,158,11,0.15)') : (partnerTheme ? '#f1f5f9' : 'rgba(59,130,246,0.15)'), 
+                                    color: editedJob.status === 'parts_ordered' ? (partnerTheme ? '#854d0e' : '#f59e0b') : (partnerTheme ? '#1e293b' : '#3b82f6'),
+                                    border: partnerTheme ? `1px solid ${editedJob.status === 'parts_ordered' ? '#fde68a' : '#cbd5e1'}` : 'none',
                                     textTransform: 'uppercase'
                                 }}>
                                     {editedJob.status?.replace(/_/g, ' ').replace(/-/g, ' ')}
@@ -3449,14 +3468,14 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     <>
                                         {/* On Way Banner */}
                                         {editedJob.status !== 'closed' && editedJob.status !== 'cancelled' && isCurrentlyOnWay && (
-                                            <div style={{ padding: '10px 14px', borderRadius: 10, background: partnerTheme ? '#eff6ff' : 'rgba(56,189,248,0.1)', border: partnerTheme ? '1px solid #bfdbfe' : '1px solid rgba(56,189,248,0.3)', fontSize: 13, color: partnerTheme ? '#1d4ed8' : '#38bdf8', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, marginBottom: '12px' }}>
+                                            <div style={{ padding: '10px 14px', borderRadius: 10, background: partnerTheme ? '#f1f5f9' : 'rgba(56,189,248,0.1)', border: partnerTheme ? '1px solid #cbd5e1' : '1px solid rgba(56,189,248,0.3)', fontSize: 13, color: partnerTheme ? '#1e3a5f' : '#38bdf8', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, marginBottom: '12px' }}>
                                                  On the way — customer notified. Location sharing active.
                                             </div>
                                         )}
 
                                         {/* Start Job Button */}
                                         {showHeadOutSection && !isCurrentlyOnWay && (
-                                            <div className="card" style={{ padding: partnerTheme ? '16px' : 'var(--spacing-md)', border: partnerTheme ? '1.5px solid #2563eb' : '2px solid #38bdf8', backgroundColor: partnerTheme ? '#ffffff' : 'rgba(56,189,248,0.04)', borderRadius: partnerTheme ? 14 : undefined, boxShadow: partnerTheme ? '0 4px 14px rgba(37,99,235,0.08)' : undefined }}>
+                                            <div className="card" style={{ padding: partnerTheme ? '16px' : 'var(--spacing-md)', border: partnerTheme ? '1px solid #cbd5e1' : '2px solid #38bdf8', backgroundColor: partnerTheme ? '#ffffff' : 'rgba(56,189,248,0.04)', borderRadius: partnerTheme ? 14 : undefined, boxShadow: partnerTheme ? '0 1px 3px rgba(15,23,42,0.05)' : undefined }}>
                                                 <h3 style={{ fontSize: '16px', fontWeight: partnerTheme ? 800 : 600, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)' }}>
                                                      Ready to Head Out? (Visit {currentVisitNum})
                                                 </h3>
@@ -3465,7 +3484,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                 </p>
                                                 <button
                                                     className="btn btn-primary"
-                                                    style={{ width: '100%', padding: '14px', fontSize: '15px', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#111827' : 'linear-gradient(135deg,#38bdf8,#3b82f6)', color: '#ffffff', borderRadius: partnerTheme ? 12 : undefined, border: 'none', whiteSpace: 'normal', cursor: 'pointer' }}
+                                                    style={{ width: '100%', padding: '14px', fontSize: '15px', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg,#38bdf8,#3b82f6)', color: '#ffffff', borderRadius: partnerTheme ? 10 : undefined, border: 'none', whiteSpace: 'normal', cursor: 'pointer' }}
                                                     onClick={() => {
                                                           const techName = editedJob.assigned_technician?.name || editedJob.technician_name || 'Technician';
                                                           const nowStr = new Date().toISOString();
@@ -3515,7 +3534,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                 <button
                                                     type="button"
                                                     className="btn"
-                                                    style={{ width: '100%', marginTop: '8px', padding: '11px 12px', fontSize: '13px', fontWeight: 700, color: partnerTheme ? '#6d28d9' : '#c084fc', background: partnerTheme ? '#f5f3ff' : 'rgba(139,92,246,0.12)', border: partnerTheme ? '1px solid #ddd6fe' : '1px solid rgba(139,92,246,0.3)', borderRadius: partnerTheme ? 10 : '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
+                                                    style={{ width: '100%', marginTop: '8px', padding: '11px 12px', fontSize: '13px', fontWeight: 700, color: partnerTheme ? '#334155' : '#c084fc', background: partnerTheme ? '#ffffff' : 'rgba(139,92,246,0.12)', border: partnerTheme ? '1px solid #cbd5e1' : '1px solid rgba(139,92,246,0.3)', borderRadius: partnerTheme ? 10 : '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
                                                     onClick={handleMarkArrived}
                                                     disabled={markingArrival}
                                                 >
@@ -3526,9 +3545,9 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
                                         {/* Mark as Arrived Button */}
                                         {editedJob.status !== 'closed' && editedJob.status !== 'cancelled' && isCurrentlyOnWay && (
-                                            <div className="card" style={{ padding: 'var(--spacing-md)', border: '2px solid #8b5cf6' }}>
+                                            <div className="card" style={{ padding: partnerTheme ? '16px' : 'var(--spacing-md)', border: partnerTheme ? '1px solid #cbd5e1' : '2px solid #8b5cf6' }}>
                                                 <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    <MapPin size={18} color="#8b5cf6" />
+                                                    <MapPin size={18} color={partnerTheme ? '#334155' : '#8b5cf6'} />
                                                     At Customer Location? (Visit {currentVisitNum})
                                                 </h3>
                                                 <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
@@ -3538,7 +3557,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     className="btn btn-primary"
                                                     onClick={handleMarkArrived}
                                                     disabled={markingArrival}
-                                                    style={{ width: '100%', padding: '14px', fontSize: '15px', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg,#8b5cf6,#6d28d9)', whiteSpace: 'normal' }}
+                                                    style={{ width: '100%', padding: '14px', fontSize: '15px', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg,#8b5cf6,#6d28d9)', whiteSpace: 'normal' }}
                                                 >
                                                     {markingArrival ? ' Recording...' : `Mark as Arrived (Visit ${currentVisitNum})`}
                                                 </button>
@@ -3704,35 +3723,41 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                             {/* 1. Calculate Repair Estimate */}
                                             <button
                                                 className="btn"
-                                                style={{ padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(139,92,246,0.12)', color: '#c084fc', border: '1px solid rgba(139,92,246,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
+                                                style={partnerTheme
+                                                    ? { padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: '#0f172a', color: '#ffffff', border: '1px solid #0f172a', fontWeight: 700, fontSize: '13px', borderRadius: '10px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }
+                                                    : { padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(139,92,246,0.12)', color: '#c084fc', border: '1px solid rgba(139,92,246,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
                                                 onClick={() => {
                                                     setIsCloseWithServiceCharge(false);
                                                     setActiveForm('calculator');
                                                 }}
                                             >
-                                                ⚡ Repair Estimate
+                                                {partnerTheme ? 'Repair Estimate' : '⚡ Repair Estimate'}
                                             </button>
  
                                             {/* 2. Close with Service Charge */}
                                             <button
                                                 className="btn"
-                                                style={{ padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(16,185,129,0.12)', color: '#34d399', border: '1px solid rgba(16,185,129,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
+                                                style={partnerTheme
+                                                    ? { padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', fontWeight: 700, fontSize: '13px', borderRadius: '10px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }
+                                                    : { padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(16,185,129,0.12)', color: '#34d399', border: '1px solid rgba(16,185,129,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
                                                 onClick={() => {
                                                     setIsCloseWithServiceCharge(true);
                                                     setActiveForm('calculator');
                                                 }}
                                             >
-                                                🛠️ Close with Service
+                                                {partnerTheme ? 'Close with Service' : '🛠️ Close with Service'}
                                             </button>
  
                                             {/* 3. Close Call Without Service */}
                                             {!hasAdvancePaymentLocal && !advancePaymentInt && (
                                                 <button
                                                     className="btn"
-                                                    style={{ gridColumn: 'span 2', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(239,68,68,0.08)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)', fontWeight: 600, fontSize: '13px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
+                                                    style={partnerTheme
+                                                        ? { gridColumn: 'span 2', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca', fontWeight: 700, fontSize: '13px', borderRadius: '10px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }
+                                                        : { gridColumn: 'span 2', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(239,68,68,0.08)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)', fontWeight: 600, fontSize: '13px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
                                                     onClick={() => { setNoServicePOC(''); setNoServiceReason(''); setNoChargeChecked(false); setShowNoServiceModal(true); }}
                                                 >
-                                                    ❌ Close Without Service
+                                                    {partnerTheme ? 'Close Without Service' : '❌ Close Without Service'}
                                                 </button>
                                             )}
                                         </div>
@@ -3745,26 +3770,32 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                                                     <button
                                                         className="btn"
-                                                        style={{ width: '100%', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(245,158,11,0.12)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.3)', fontWeight: 600, fontSize: '12px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
+                                                        style={partnerTheme
+                                                            ? { width: '100%', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: '#ffffff', color: '#854d0e', border: '1px solid #fde68a', fontWeight: 700, fontSize: '12px', borderRadius: '10px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }
+                                                            : { width: '100%', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(245,158,11,0.12)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.3)', fontWeight: 600, fontSize: '12px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
                                                         onClick={() => setPartsOption('select')}
                                                     >
-                                                        📦 Order/Collect Parts
+                                                        {partnerTheme ? 'Order / Collect Parts' : '📦 Order/Collect Parts'}
                                                     </button>
                                                     <button
                                                         className="btn"
-                                                        style={{ width: '100%', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(139,92,246,0.12)', color: '#c084fc', border: '1px solid rgba(139,92,246,0.3)', fontWeight: 600, fontSize: '12px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
+                                                        style={partnerTheme
+                                                            ? { width: '100%', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: '#ffffff', color: '#1e3a5f', border: '1px solid #cbd5e1', fontWeight: 700, fontSize: '12px', borderRadius: '10px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }
+                                                            : { width: '100%', padding: '12px 10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(139,92,246,0.12)', color: '#c084fc', border: '1px solid rgba(139,92,246,0.3)', fontWeight: 600, fontSize: '12px', borderRadius: '8px', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'center' }}
                                                         onClick={() => setShowAdvanceCollectPayment(true)}
                                                     >
-                                                        💳 Collect Advance
+                                                        {partnerTheme ? 'Collect Advance' : '💳 Collect Advance'}
                                                     </button>
                                                 </div>
                                             ) : (
                                                 <button
                                                     className="btn"
-                                                    style={{ width: '100%', padding: '12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(245,158,11,0.12)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: '8px' }}
+                                                    style={partnerTheme
+                                                        ? { width: '100%', padding: '12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', backgroundColor: '#ffffff', color: '#854d0e', border: '1px solid #fde68a', fontWeight: 700, fontSize: '13px', borderRadius: '10px' }
+                                                        : { width: '100%', padding: '12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(245,158,11,0.12)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: '8px' }}
                                                     onClick={() => setPartsOption('select')}
                                                 >
-                                                    📦 Order/Collect Parts for Repair
+                                                    {partnerTheme ? 'Order / Collect Parts for Repair' : '📦 Order/Collect Parts for Repair'}
                                                 </button>
                                             )}
                                         </div>
@@ -3776,18 +3807,20 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                             {!hasAdvancePaymentLocal && !advancePaymentInt && (
                                                 <button
                                                     className="btn"
-                                                    style={{ width: '100%', padding: '12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(139,92,246,0.15)', color: '#a78bfa', border: '1px solid rgba(139,92,246,0.3)', fontWeight: 700, fontSize: '13px', borderRadius: '8px', boxShadow: '0 2px 8px rgba(139,92,246,0.15)' }}
+                                                    style={partnerTheme
+                                                        ? { width: '100%', padding: '12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', backgroundColor: '#0f172a', color: '#ffffff', border: 'none', fontWeight: 700, fontSize: '13px', borderRadius: '10px' }
+                                                        : { width: '100%', padding: '12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(139,92,246,0.15)', color: '#a78bfa', border: '1px solid rgba(139,92,246,0.3)', fontWeight: 700, fontSize: '13px', borderRadius: '8px', boxShadow: '0 2px 8px rgba(139,92,246,0.15)' }}
                                                     onClick={() => setShowAdvanceCollectPayment(true)}
                                                 >
-                                                    💳 Collect Advance Payment
+                                                    {partnerTheme ? 'Collect Advance Payment' : '💳 Collect Advance Payment'}
                                                 </button>
                                             )}
                                         </div>
                                     )}
                                 </div>
                             ) ) : (
-                                <div style={{ padding: '24px 16px', borderRadius: '14px', backgroundColor: uiTheme.warningBg, border: uiTheme.warningBorder, color: uiTheme.warningColor, fontSize: '14px', fontWeight: 600, lineHeight: 1.6, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', marginTop: '4px' }}>
-                                    <span style={{ fontSize: '24px' }}>⚠️</span>
+                                <div style={{ padding: '20px 16px', borderRadius: '14px', backgroundColor: uiTheme.warningBg, border: uiTheme.warningBorder, color: uiTheme.warningColor, fontSize: '13.5px', fontWeight: 600, lineHeight: 1.55, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                                    {partnerTheme ? <AlertCircle size={22} color="#854d0e" /> : <span style={{ fontSize: '24px' }}>⚠️</span>}
                                     <div>You are not currently checked-in on-site for this visit.</div>
                                     <div style={{ fontSize: '12px', fontWeight: 500, opacity: 0.9 }}>Please click "Start Job & Share Location" and mark arrival at the top of the actions tab to enable job actions.</div>
                                 </div>
@@ -3835,34 +3868,38 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             {isCurrentlyOnVisit && (savedQuotation || savedInvoice) && (
                                 <div className="card" style={{ padding: 'var(--spacing-md)' }}>
                                     <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <FilePlus size={18} color="#10b981" /> Quotation Approval & Billing
+                                        <FilePlus size={18} color={partnerTheme ? '#334155' : '#10b981'} /> Quotation Approval & Billing
                                     </h3>
                                     <div style={{ display: 'grid', gap: '12px' }}>
                                     {savedInvoice ? (
                                         <>
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: 'rgba(16,185,129,0.05)', borderRadius: 'var(--radius-md)', border: '1px solid rgba(16,185,129,0.3)' }}>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: partnerTheme ? '#f0fdf4' : 'rgba(16,185,129,0.05)', borderRadius: 'var(--radius-md)', border: partnerTheme ? '1px solid #bbf7d0' : '1px solid rgba(16,185,129,0.3)' }}>
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                    <div style={{ fontSize: '14px', fontWeight: 600, color: '#10b981' }}>Invoice {savedInvoice.invoice_number || ''}</div>
+                                                    <div style={{ fontSize: '14px', fontWeight: 600, color: partnerTheme ? '#166534' : '#10b981' }}>Invoice {savedInvoice.invoice_number || ''}</div>
                                                     <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 600 }}>Total: ₹{(savedInvoice.total_amount || 0).toLocaleString('en-IN')}</div>
                                                 </div>
                                                 <div style={{ display: 'flex', gap: 8 }}>
                                                     <button
                                                         className="btn"
-                                                        style={{ flex: 1, padding: '8px 12px', backgroundColor: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-md)', whiteSpace: 'normal' }}
+                                                        style={partnerTheme
+                                                            ? { flex: 1, padding: '8px 12px', backgroundColor: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-md)', whiteSpace: 'normal' }
+                                                            : { flex: 1, padding: '8px 12px', backgroundColor: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-md)', whiteSpace: 'normal' }}
                                                         onClick={() => setShowWhatsappPopup({ type: 'invoice', doc: savedInvoice })}
                                                     >
                                                         View / Send
                                                     </button>
                                                     {editedJob.status === 'closed' ? (
                                                         <div
-                                                            style={{ flex: 1, padding: '8px 12px', backgroundColor: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                                                            style={partnerTheme
+                                                                ? { flex: 1, padding: '8px 12px', backgroundColor: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
+                                                                : { flex: 1, padding: '8px 12px', backgroundColor: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                                                         >
                                                             <CheckCircle size={14} /> Closed & Paid
                                                         </div>
                                                     ) : (hasPaymentLocal || hasFinalPaymentInDB) ? (
                                                         <button
                                                             className="btn"
-                                                            style={{ flex: 1, padding: '8px 12px', backgroundColor: 'rgba(99,102,241,0.9)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'normal' }}
+                                                            style={{ flex: 1, padding: '8px 12px', backgroundColor: partnerTheme ? '#0f172a' : 'rgba(99,102,241,0.9)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'normal' }}
                                                             onClick={() => setShowFeedbackCloseFlow(true)}
                                                         >
                                                             <CheckCircle size={14} /> Close Call
@@ -3870,7 +3907,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     ) : (
                                                         <button
                                                             className="btn"
-                                                            style={{ flex: 1, padding: '8px 12px', backgroundColor: 'rgba(16,185,129,0.9)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'normal' }}
+                                                            style={{ flex: 1, padding: '8px 12px', backgroundColor: partnerTheme ? '#166534' : 'rgba(16,185,129,0.9)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '13px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'normal' }}
                                                             onClick={() => setShowCollectPayment(true)}
                                                         >
                                                             <CheckCircle size={14} /> Collect Payment
@@ -3885,9 +3922,9 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     style={{
                                                         width: '100%',
                                                         padding: '10px 14px',
-                                                        backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                                                        color: '#f87171',
-                                                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                                                        backgroundColor: partnerTheme ? '#fef2f2' : 'rgba(239, 68, 68, 0.08)',
+                                                        color: partnerTheme ? '#991b1b' : '#f87171',
+                                                        border: partnerTheme ? '1px solid #fecaca' : '1px solid rgba(239, 68, 68, 0.25)',
                                                         fontWeight: 700,
                                                         fontSize: '13px',
                                                         borderRadius: 'var(--radius-md)',
@@ -3901,7 +3938,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     }}
                                                     onClick={handleRestartProcess}
                                                 >
-                                                    🔄 Restart Quotation & Invoice
+                                                    {partnerTheme ? 'Restart Quotation & Invoice' : '🔄 Restart Quotation & Invoice'}
                                                 </button>
                                             )}
                                         </>
@@ -3994,7 +4031,9 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     return (
                                                         <button
                                                             className="btn"
-                                                            style={{ width: '100%', padding: '8px 12px', backgroundColor: '#8b5cf620', color: '#8b5cf6', border: '1px solid #8b5cf640', fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-md)', whiteSpace: 'normal' }}
+                                                            style={partnerTheme
+                                                                ? { width: '100%', padding: '8px 12px', backgroundColor: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-md)', whiteSpace: 'normal' }
+                                                                : { width: '100%', padding: '8px 12px', backgroundColor: '#8b5cf620', color: '#8b5cf6', border: '1px solid #8b5cf640', fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-md)', whiteSpace: 'normal' }}
                                                             onClick={() => {
                                                                 setIsNewQuotationOption(false);
                                                                 setActiveForm('calculator');
@@ -4018,7 +4057,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                             <button
                                                                 className="btn"
                                                                 disabled={loading}
-                                                                style={{ width: '100%', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', border: 'none', fontWeight: 700, fontSize: 14, borderRadius: 'var(--radius-md)', cursor: 'pointer', whiteSpace: 'normal', boxShadow: '0 4px 12px rgba(245,158,11,0.2)' }}
+                                                                style={{ width: '100%', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', border: 'none', fontWeight: 700, fontSize: 14, borderRadius: 'var(--radius-md)', cursor: 'pointer', whiteSpace: 'normal', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(245,158,11,0.2)' }}
                                                                 onClick={async () => {
                                                                     setLoading(true);
                                                                     try {
@@ -4135,7 +4174,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                         return (
                                                             <>
                                                                 {((editedJob.status !== 'parts_ordered') || (editedJob.status === 'parts_ordered' && !needsConfirmation)) && (
-                                                                    <div style={{ padding: '10px 14px', borderRadius: 8, background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)', fontSize: 13, color: '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: editedJob.status === 'parts_ordered' ? 0 : '10px' }}>
+                                                                    <div style={{ padding: '10px 14px', borderRadius: 8, background: partnerTheme ? '#f0fdf4' : 'rgba(16,185,129,0.1)', border: partnerTheme ? '1px solid #bbf7d0' : '1px solid rgba(16,185,129,0.2)', fontSize: 13, color: partnerTheme ? '#166534' : '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: editedJob.status === 'parts_ordered' ? 0 : '10px' }}>
                                                                         <CheckCircle size={16} /> 
                                                                         {editedJob.interactions?.some(i => i.type === 'approve_quotation' && i.performed_by_name?.toLowerCase()?.includes('customer')) 
                                                                             ? 'Cx Approved from App' 
@@ -4145,7 +4184,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                 {editedJob.status === 'parts_ordered' && needsConfirmation ? (
                                                                     <button
                                                                         className="btn"
-                                                                        style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: '0 4px 12px rgba(16,185,129,0.2)', whiteSpace: 'normal', marginTop: '10px' }}
+                                                                        style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(16,185,129,0.2)', whiteSpace: 'normal', marginTop: '10px' }}
                                                                         disabled={loading}
                                                                         onClick={async () => {
                                                                             setLoading(true);
@@ -4190,7 +4229,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                 ) : editedJob.status === 'parts_ordered' ? (
                                                                     <button
                                                                         className="btn"
-                                                                        style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #3b82f6, #2563eb)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: '0 4px 12px rgba(59,130,246,0.2)', whiteSpace: 'normal', marginTop: '10px' }}
+                                                                        style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg, #3b82f6, #2563eb)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(59,130,246,0.2)', whiteSpace: 'normal', marginTop: '10px' }}
                                                                         disabled={loading}
                                                                         onClick={async () => {
                                                                             await handleSaveStatus('work_in_progress');
@@ -4212,7 +4251,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                           return (
                                                                               <button
                                                                                   className="btn"
-                                                                                  style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: '0 4px 12px rgba(16,185,129,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
+                                                                                  style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(16,185,129,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
                                                                                   disabled={loading}
                                                                                   onClick={() => {
                                                                                       setShowAfterPhotosModal(true);
@@ -4227,7 +4266,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                           return (
                                                                               <button
                                                                                   className="btn"
-                                                                                  style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: '0 4px 12px rgba(16,185,129,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
+                                                                                  style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#166534' : 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(16,185,129,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
                                                                                   disabled={loading}
                                                                                   onClick={() => {
                                                                                       setShowCollectPayment(true);
@@ -4241,12 +4280,12 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                       if (isPaymentMatchingQuote) {
                                                                           return (
                                                                               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
-                                                                                  <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.2)', fontSize: '13px', color: '#10b981', fontWeight: 600, textAlign: 'center' }}>
+                                                                                  <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: partnerTheme ? '#f0fdf4' : 'rgba(16,185,129,0.08)', border: partnerTheme ? '1px solid #bbf7d0' : '1px solid rgba(16,185,129,0.2)', fontSize: '13px', color: partnerTheme ? '#166534' : '#10b981', fontWeight: 600, textAlign: 'center' }}>
                                                                                       ✓ Payment of ₹{collectedAmount.toLocaleString('en-IN')} received.
                                                                                   </div>
                                                                                   <button
                                                                                       className="btn"
-                                                                                      style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: '0 4px 12px rgba(139,92,246,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
+                                                                                      style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg, #8b5cf6, #7c3aed)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(139,92,246,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
                                                                                       disabled={loading}
                                                                                       onClick={handleGenerateInvoice}
                                                                                   >
@@ -4258,19 +4297,19 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
  
                                                                       return (
                                                                           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
-                                                                              <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', fontSize: '13px', color: '#f87171', fontWeight: 600, lineHeight: 1.4 }}>
-                                                                                  ⚠️ Collected payment (₹{collectedAmount.toLocaleString('en-IN')}) does not match quotation amount (₹{quotationAmount.toLocaleString('en-IN')}). Please edit the quotation to match the collected payment amount.
+                                                                              <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: partnerTheme ? '#fef2f2' : 'rgba(239,68,68,0.08)', border: partnerTheme ? '1px solid #fecaca' : '1px solid rgba(239,68,68,0.25)', fontSize: '13px', color: partnerTheme ? '#991b1b' : '#f87171', fontWeight: 600, lineHeight: 1.4 }}>
+                                                                                  {partnerTheme ? '' : '⚠️ '}Collected payment (₹{collectedAmount.toLocaleString('en-IN')}) does not match quotation amount (₹{quotationAmount.toLocaleString('en-IN')}). Please edit the quotation to match the collected payment amount.
                                                                               </div>
                                                                               <button
                                                                                   className="btn"
-                                                                                  style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: '0 4px 12px rgba(245,158,11,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
+                                                                                  style={{ width: '100%', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#0f172a' : 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '15px', borderRadius: 'var(--radius-md)', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(245,158,11,0.2)', whiteSpace: 'normal', cursor: 'pointer' }}
                                                                                   disabled={loading}
                                                                                   onClick={() => {
                                                                                       setIsNewQuotationOption(false);
                                                                                       setActiveForm('calculator');
                                                                                   }}
                                                                               >
-                                                                                  {loading ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : '✏️ Edit Quotation to Match'}
+                                                                                  {loading ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : (partnerTheme ? 'Edit Quotation to Match' : '✏️ Edit Quotation to Match')}
                                                                               </button>
                                                                           </div>
                                                                       );
@@ -4287,7 +4326,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                 <button
                                                                     className="btn"
                                                                     disabled={cxAppApproved || loading}
-                                                                    style={{ width: '100%', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: 14, borderRadius: 'var(--radius-md)', cursor: (cxAppApproved || loading) ? 'default' : 'pointer', whiteSpace: 'normal', boxShadow: '0 4px 12px rgba(16,185,129,0.2)' }}
+                                                                    style={{ width: '100%', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: partnerTheme ? '#166534' : 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', border: 'none', fontWeight: 700, fontSize: 14, borderRadius: 'var(--radius-md)', cursor: (cxAppApproved || loading) ? 'default' : 'pointer', whiteSpace: 'normal', boxShadow: partnerTheme ? 'none' : '0 4px 12px rgba(16,185,129,0.2)' }}
                                                                     onClick={async () => {
                                                                         if (cxAppApproved || loading) return;
                                                                         const techName = editedJob.assigned_technician?.name || editedJob.technician_name || 'Technician';
@@ -4299,7 +4338,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                         setEditedJob(prev => ({ ...prev, interactions: [{ type: 'approve_quotation', performed_by_name: techName, timestamp: new Date().toISOString() }, ...(prev.interactions || [])] }));
                                                                     }}
                                                                 >
-                                                                    <span style={{ fontSize: 20 }}>✅</span>
+                                                                    {partnerTheme ? <CheckCircle size={18} /> : <span style={{ fontSize: 20 }}>✅</span>}
                                                                     <div style={{ textAlign: 'left' }}>
                                                                         <div style={{ fontWeight: 700 }}>{loading ? 'Processing approval...' : 'Proceed with Quotation'}</div>
                                                                         {cxAppApproved && <div style={{ fontSize: 11, fontWeight: 400, opacity: 0.85 }}>Approved via Customer App</div>}
@@ -4318,9 +4357,9 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     style={{
                                                         width: '100%',
                                                         padding: '10px 14px',
-                                                        backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                                                        color: '#f87171',
-                                                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                                                        backgroundColor: partnerTheme ? '#fef2f2' : 'rgba(239, 68, 68, 0.08)',
+                                                        color: partnerTheme ? '#991b1b' : '#f87171',
+                                                        border: partnerTheme ? '1px solid #fecaca' : '1px solid rgba(239, 68, 68, 0.25)',
                                                         fontWeight: 700,
                                                         fontSize: '13px',
                                                         borderRadius: 'var(--radius-md)',
@@ -4334,7 +4373,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     }}
                                                     onClick={handleRestartQuotationOnly}
                                                 >
-                                                    🔄 Restart Quotation Process
+                                                    {partnerTheme ? 'Restart Quotation Process' : '🔄 Restart Quotation Process'}
                                                 </button>
                                             )}
                                         </>

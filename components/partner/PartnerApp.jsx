@@ -47,17 +47,17 @@ async function getFirebaseAuthClient() {
 function getStatusBadgeMeta(canonicalStatus) {
     switch (canonicalStatus) {
         case 'cancelled':
-            return { label: 'Cancelled by customer', bg: '#fef2f2', color: '#dc2626', dot: '#ef4444' };
+            return { label: 'Cancelled by customer', bg: '#fef2f2', color: '#991b1b', dot: '#b91c1c' };
         case 'parts_ordered':
         case 'cx_reschedule':
-            return { label: 'Job paused', bg: '#fef3c7', color: '#b45309', dot: '#f59e0b' };
+            return { label: 'Job paused', bg: '#fefce8', color: '#854d0e', dot: '#a16207' };
         case 'diagnosing_quoting':
         case 'quotation_sent':
-            return { label: 'Job not closed', bg: '#fff7ed', color: '#c2410c', dot: '#ea580c' };
+            return { label: 'Job not closed', bg: '#f1f5f9', color: '#1e3a5f', dot: '#334155' };
         case 'work_in_progress':
-            return { label: 'In progress', bg: '#eff6ff', color: '#1d4ed8', dot: '#2563eb' };
+            return { label: 'In progress', bg: '#f1f5f9', color: '#1e3a5f', dot: '#1e40af' };
         case 'closed':
-            return { label: 'Completed', bg: '#ecfdf5', color: '#047857', dot: '#10b981' };
+            return { label: 'Completed', bg: '#f0fdf4', color: '#166534', dot: '#15803d' };
         default:
             return { label: JOB_STATUSES[canonicalStatus]?.label || 'Scheduled', bg: '#f1f5f9', color: '#334155', dot: '#64748b' };
     }
@@ -548,11 +548,11 @@ export default function PartnerApp() {
                     {/* Warm Header Hero */}
                     <div style={{
                         padding: '28px 20px 22px',
-                        background: 'linear-gradient(180deg, #faebd7 0%, #fef9f2 100%)',
-                        borderBottom: '1px solid #f3e5d0',
+                        background: 'linear-gradient(180deg, #f1f5f9 0%, #ffffff 100%)',
+                        borderBottom: '1px solid #e2e8f0',
                     }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff', fontSize: 11, fontWeight: 800, marginBottom: 12 }}>
-                            <Sparkles size={12} color="#fbbf24" /> SORTED PARTNER APP
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, backgroundColor: '#0f172a', color: '#ffffff', fontSize: 11, fontWeight: 700, letterSpacing: 0.4, marginBottom: 12 }}>
+                            SORTED PARTNER PORTAL
                         </div>
                         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.25 }}>
                             {settings?.onboarding?.welcomeHeadline || 'Join Sorted Solutions as a Service Partner'}
@@ -633,14 +633,14 @@ export default function PartnerApp() {
 
                         {authOtpSent && (
                             <div>
-                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#047857', marginBottom: 4 }}>Enter 6-Digit SMS OTP *</label>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#166534', marginBottom: 4 }}>Enter 6-Digit SMS OTP *</label>
                                 <input
                                     type="tel"
                                     maxLength={6}
                                     value={authOtpCode}
                                     onChange={e => setAuthOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                     placeholder="••••••"
-                                    style={{ width: '100%', padding: '12px', borderRadius: 10, border: '1.5px solid #10b981', fontSize: 18, fontWeight: 800, letterSpacing: 6, textAlign: 'center', boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
+                                    style={{ width: '100%', padding: '12px', borderRadius: 10, border: '1.5px solid #0f172a', fontSize: 18, fontWeight: 800, letterSpacing: 6, textAlign: 'center', boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
                                 />
                             </div>
                         )}
@@ -693,7 +693,7 @@ export default function PartnerApp() {
                                         type="button"
                                         disabled={authBusy}
                                         onClick={handleSendOtp}
-                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#2563eb', cursor: 'pointer' }}
+                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#1e3a5f', cursor: 'pointer' }}
                                     >
                                         Resend OTP
                                     </button>
@@ -750,7 +750,7 @@ export default function PartnerApp() {
                     <span>
                         {job.property?.locality || 'Mumbai'} · {job.scheduled_date || 'Today'} {job.scheduled_time ? `· ${job.scheduled_time}` : ''}
                     </span>
-                    <span style={{ color: '#2563eb', fontWeight: 700 }}>Open Job →</span>
+                    <span style={{ color: '#1e3a5f', fontWeight: 700 }}>Open Job →</span>
                 </div>
             </div>
         );
@@ -758,8 +758,8 @@ export default function PartnerApp() {
 
     const visibleTabs = [
         { id: 'home', label: 'Home', icon: Home, locked: false },
-        { id: 'new', label: 'New', icon: FileText, badge: isApproved ? (totalNewJobsCount || 0) : 0, badgeBg: '#2563eb', locked: !isApproved },
-        { id: 'ongoing', label: 'Ongoing', icon: Clock, badge: isApproved ? (ongoingJobs.length || 0) : 0, badgeBg: '#ef4444', locked: !isApproved },
+        { id: 'new', label: 'New', icon: FileText, badge: isApproved ? (totalNewJobsCount || 0) : 0, badgeBg: '#0f172a', locked: !isApproved },
+        { id: 'ongoing', label: 'Ongoing', icon: Clock, badge: isApproved ? (ongoingJobs.length || 0) : 0, badgeBg: '#991b1b', locked: !isApproved },
         { id: 'target', label: 'Target', icon: Target, locked: !isApproved },
         { id: 'money', label: 'Money', icon: Wallet, locked: !isApproved },
     ].filter(t => appCfg.enabledTabs?.[t.id] !== false);
@@ -823,9 +823,10 @@ export default function PartnerApp() {
                 {/* ═══════════════ HOMEPAGE TOP BAR & CONTENT (UC PARTNER LAYOUT) ═══════════════ */}
                 {activeTab === 'home' && (
                     <>
-                        {/* Warm Top Strip matching Screenshot */}
+                        {/* Clean Slate Top Header */}
                         <div style={{
-                            background: 'linear-gradient(180deg, #f9ebd6 0%, #fef6ea 72%, #ffffff 100%)',
+                            background: 'linear-gradient(180deg, #f1f5f9 0%, #f8fafc 70%, #ffffff 100%)',
+                            borderBottom: '1px solid #e2e8f0',
                             paddingTop: 'calc(12px + env(safe-area-inset-top))',
                         }}>
                             {/* Header Bar: Left Hamburger (opens Left Nav Drawer) + Right Credits/Bell/Emergency */}
@@ -907,7 +908,7 @@ export default function PartnerApp() {
                                                 minWidth: 16,
                                                 height: 16,
                                                 borderRadius: 999,
-                                                backgroundColor: '#4f46e5',
+                                                backgroundColor: '#0f172a',
                                                 color: '#ffffff',
                                                 fontSize: 10,
                                                 fontWeight: 800,
@@ -940,13 +941,13 @@ export default function PartnerApp() {
                                             }}
                                         >
                                             <span>Emergency</span>
-                                            <AlertTriangle size={13} color="#dc2626" />
+                                            <AlertTriangle size={13} color="#991b1b" />
                                         </button>
                                     )}
                                 </div>
                             </div>
 
-                            {/* Warm Greeting Strip */}
+                            {/* Greeting Strip */}
                             <div style={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -961,17 +962,26 @@ export default function PartnerApp() {
                                         {access.subtitle || "Let's help you finish your workday"}
                                     </p>
                                 </div>
-                                <div style={{
-                                    width: 44, height: 26, borderTopLeftRadius: 44, borderTopRightRadius: 44,
-                                    background: 'linear-gradient(180deg, #f59e0b 0%, #fde68a 100%)',
-                                    flexShrink: 0,
-                                }} />
+                                {isApproved && (
+                                    <span style={{
+                                        padding: '4px 10px',
+                                        borderRadius: 8,
+                                        backgroundColor: '#ffffff',
+                                        border: '1px solid #cbd5e1',
+                                        color: '#0f172a',
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        flexShrink: 0,
+                                    }}>
+                                        L{tierCfg.level || 1} · {tierCfg.label}
+                                    </span>
+                                )}
                             </div>
                         </div>
 
                         {/* Admin Announcement Banner (active eligible partners only) */}
                         {isApproved && appCfg.bannerActive && appCfg.homeAnnouncement && (
-                            <div style={{ margin: '0 16px 12px', padding: '9px 12px', borderRadius: 10, backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: 12, fontWeight: 600 }}>
+                            <div style={{ margin: '12px 16px', padding: '10px 12px', borderRadius: 10, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', fontSize: 12, fontWeight: 600 }}>
                                 {appCfg.homeAnnouncement}
                             </div>
                         )}
@@ -1039,11 +1049,11 @@ export default function PartnerApp() {
                                     backgroundColor: '#f8fafc',
                                 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                                        <div style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#f59e0b', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                        <div style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#334155', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                                             <PauseCircle size={20} />
                                         </div>
                                         <div>
-                                            <div style={{ fontSize: 11, fontWeight: 800, color: '#b45309', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                                            <div style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: 0.4 }}>
                                                 Onboarding Approved · Standby
                                             </div>
                                             <div style={{ fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
@@ -1214,8 +1224,8 @@ export default function PartnerApp() {
                                         <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
                                             {formatShortDayLabel(day.date)}
                                         </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, fontSize: 11, fontWeight: 700, color: avail ? '#047857' : '#dc2626' }}>
-                                            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: avail ? '#10b981' : '#ef4444' }} />
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, fontSize: 11, fontWeight: 700, color: avail ? '#166534' : '#991b1b' }}>
+                                            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: avail ? '#15803d' : '#991b1b' }} />
                                             <span>{avail ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
                                         </div>
                                     </button>
@@ -1391,11 +1401,11 @@ export default function PartnerApp() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                                 {newScheduledJobs.length > 0 && (
                                     <div>
-                                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+                                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a5f', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
                                             New (Scheduled) · {newScheduledJobs.length}
                                         </div>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                            {newScheduledJobs.map(job => renderAssignedJobCard(job, { label: 'New (Scheduled)', bg: '#eff6ff', color: '#1d4ed8' }))}
+                                            {newScheduledJobs.map(job => renderAssignedJobCard(job, { label: 'New (Scheduled)', bg: '#f1f5f9', color: '#1e3a5f' }))}
                                         </div>
                                     </div>
                                 )}
@@ -1411,12 +1421,12 @@ export default function PartnerApp() {
                                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                                                         <span style={{
                                                             padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
-                                                            backgroundColor: offer.matchesZone ? '#eff6ff' : '#f1f5f9',
-                                                            color: offer.matchesZone ? '#1d4ed8' : '#475569',
+                                                            backgroundColor: '#f1f5f9',
+                                                            color: offer.matchesZone ? '#1e3a5f' : '#475569',
                                                         }}>
                                                             {offer.matchesZone ? 'In Your Pincode Zone' : 'Nearby Zone'} {offer.pincode ? `· ${offer.pincode}` : ''}
                                                         </span>
-                                                        <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead || offer.leadFee === 0 ? '#047857' : '#b45309' }}>
+                                                        <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead || offer.leadFee === 0 ? '#166534' : '#854d0e' }}>
                                                             {offer.usesFreeLead ? 'FREE (1 Free Lead)' : offer.leadFee > 0 ? `Lead Fee: ₹${offer.leadFee}` : 'Company Paid Lead'}
                                                         </span>
                                                     </div>
@@ -1499,8 +1509,8 @@ export default function PartnerApp() {
                         </div>
 
                         {/* Current Tier Card */}
-                        <div style={{ padding: 16, borderRadius: 16, backgroundColor: '#111827', color: '#ffffff' }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase' }}>
+                        <div style={{ padding: 16, borderRadius: 16, backgroundColor: '#0f172a', color: '#ffffff' }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                                 Current Partner Level {tierCfg.level || 1}
                             </div>
                             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{tierCfg.label}</div>
@@ -1513,7 +1523,7 @@ export default function PartnerApp() {
                                         <strong>{targetStats.jobsCompletedTotal || 0} / {tierCfg.minJobsToPromote || 25} jobs</strong>
                                     </div>
                                     <div style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
-                                        <div style={{ width: `${Math.min(100, Math.round(((targetStats.jobsCompletedTotal || 0) / (tierCfg.minJobsToPromote || 25)) * 100))}%`, height: '100%', backgroundColor: '#fbbf24' }} />
+                                        <div style={{ width: `${Math.min(100, Math.round(((targetStats.jobsCompletedTotal || 0) / (tierCfg.minJobsToPromote || 25)) * 100))}%`, height: '100%', backgroundColor: '#ffffff' }} />
                                     </div>
                                 </div>
                             )}
@@ -1524,7 +1534,7 @@ export default function PartnerApp() {
                                         <strong>{targetStats.jobsCompletedMonth || 0} / {targetStats.hybridGoalJobs || 50} jobs</strong>
                                     </div>
                                     <div style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
-                                        <div style={{ width: `${Math.min(100, Math.round(((targetStats.jobsCompletedMonth || 0) / (targetStats.hybridGoalJobs || 50)) * 100))}%`, height: '100%', backgroundColor: '#10b981' }} />
+                                        <div style={{ width: `${Math.min(100, Math.round(((targetStats.jobsCompletedMonth || 0) / (targetStats.hybridGoalJobs || 50)) * 100))}%`, height: '100%', backgroundColor: '#ffffff' }} />
                                     </div>
                                 </div>
                             )}
@@ -1534,15 +1544,15 @@ export default function PartnerApp() {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                             <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>First-Time Fix (FTFR)</div>
-                                <div style={{ fontSize: 22, fontWeight: 800, color: '#047857', marginTop: 4 }}>{targetStats.ftfrPercent ?? 100}%</div>
+                                <div style={{ fontSize: 22, fontWeight: 800, color: '#166534', marginTop: 4 }}>{targetStats.ftfrPercent ?? 100}%</div>
                             </div>
                             <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Avg Rating</div>
-                                <div style={{ fontSize: 22, fontWeight: 800, color: '#d97706', marginTop: 4 }}>{targetStats.avgRating ?? 5.0} ★</div>
+                                <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>{targetStats.avgRating ?? 5.0} ★</div>
                             </div>
                             <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Job Earnings Share</div>
-                                <div style={{ fontSize: 20, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>
+                                <div style={{ fontSize: 20, fontWeight: 800, color: '#1e3a5f', marginTop: 4 }}>
                                     Up to {targetStats.jobSharePercent ?? tierCfg.jobSharePercent ?? 70}%
                                 </div>
                             </div>
@@ -1558,7 +1568,7 @@ export default function PartnerApp() {
                             </div>
                             <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Incentive Cap</div>
-                                <div style={{ fontSize: 18, fontWeight: 800, color: '#4f46e5', marginTop: 5 }}>
+                                <div style={{ fontSize: 18, fontWeight: 800, color: '#334155', marginTop: 5 }}>
                                     {Number(tierCfg.incentiveCap || 0) > 0 ? `₹${Number(tierCfg.incentiveCap).toLocaleString('en-IN')}/mo` : 'Growth / Core'}
                                 </div>
                             </div>
@@ -1632,22 +1642,22 @@ export default function PartnerApp() {
                             </button>
                         </div>
 
-                        <div style={{ padding: 16, borderRadius: 16, background: 'linear-gradient(135deg, #064e3b 0%, #047857 100%)', color: '#ffffff' }}>
+                        <div style={{ padding: 16, borderRadius: 16, background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', color: '#ffffff' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
-                                    <div style={{ fontSize: 11.5, opacity: 0.85 }}>Wallet Balance</div>
+                                    <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 600 }}>Wallet Balance</div>
                                     <div style={{ fontSize: 28, fontWeight: 800, marginTop: 2 }}>
                                         ₹{Number(moneySummary.walletBalance ?? partner.wallet_balance ?? 0).toLocaleString('en-IN')}
                                     </div>
                                 </div>
                                 <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontSize: 11.5, opacity: 0.85 }}>Free Leads Left</div>
-                                    <div style={{ fontSize: 22, fontWeight: 800, color: '#fde68a' }}>
+                                    <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 600 }}>Free Leads Left</div>
+                                    <div style={{ fontSize: 22, fontWeight: 800, color: '#f8fafc' }}>
                                         {moneySummary.freeLeadsRemaining ?? partner.free_leads_remaining ?? 0}
                                     </div>
                                 </div>
                             </div>
-                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11.5 }}>
+                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.16)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11.5, color: '#cbd5e1' }}>
                                 <span>{Number(tierCfg.minWalletBalance || 0) > 0 ? `Min Wallet: ₹${tierCfg.minWalletBalance}` : 'No Wallet Required'}</span>
                                 <span>{Number(tierCfg.leadFee || 0) > 0 ? `Lead: ₹${tierCfg.leadFee}` : 'Company Paid Leads'}</span>
                                 <span>Monthly Billed: ₹{Number(targetStats.monthRevenue || 0).toLocaleString('en-IN')}</span>
@@ -1989,8 +1999,8 @@ export default function PartnerApp() {
                                         style={{
                                             display: 'flex', alignItems: 'center', gap: 12,
                                             padding: '12px 12px', borderRadius: 10, textDecoration: 'none',
-                                            color: '#2563eb', fontSize: 13, fontWeight: 700, marginTop: 6,
-                                            backgroundColor: '#eff6ff',
+                                            color: '#1e3a5f', fontSize: 13, fontWeight: 700, marginTop: 6,
+                                            backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1',
                                         }}
                                     >
                                         <Wrench size={17} />
@@ -2134,7 +2144,7 @@ export default function PartnerApp() {
                                     <button
                                         type="button"
                                         onClick={() => callDashboardAction({ action: 'mark_notifications_read' }).then(() => fetchDashboard())}
-                                        style={{ fontSize: 11.5, fontWeight: 700, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer' }}
+                                        style={{ fontSize: 11.5, fontWeight: 700, color: '#1e3a5f', background: 'none', border: 'none', cursor: 'pointer' }}
                                     >
                                         Mark all read
                                     </button>
@@ -2146,7 +2156,7 @@ export default function PartnerApp() {
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                     {dashboard.notifications.map(n => (
-                                        <div key={n.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: n.is_read ? '#ffffff' : '#eff6ff' }}>
+                                        <div key={n.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: n.is_read ? '#ffffff' : '#f8fafc' }}>
                                             <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{n.title}</div>
                                             <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{n.message}</div>
                                         </div>
