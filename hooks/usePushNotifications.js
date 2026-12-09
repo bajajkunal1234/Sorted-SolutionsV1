@@ -2,40 +2,39 @@
  * hooks/usePushNotifications.js
  *
  * Requests notification permission and registers FCM token.
- * Handles both Native (Android/iOS Capacitor) and Web (Browser/PWA) platforms.
+ * Handles both Native (Android/iOS Capacitor) and Web (Browser/PWA) platforms,
+ * including foreground message delivery (web onMessage + native pushNotificationReceived).
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import { requestNotificationPermission, saveFCMTokenToServer } from '@/lib/firebase-client';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { requestNotificationPermission, saveFCMTokenToServer, onForegroundMessage } from '@/lib/firebase-client';
 
 function playNotificationChime() {
     try {
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        
-        // Osc 1 (Higher chime)
+
         const osc1 = audioCtx.createOscillator();
         const gain1 = audioCtx.createGain();
         osc1.connect(gain1);
         gain1.connect(audioCtx.destination);
         osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+        osc1.frequency.setValueAtTime(880, audioCtx.currentTime);
         gain1.gain.setValueAtTime(0.08, audioCtx.currentTime);
         gain1.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.4);
-        
-        // Osc 2 (Lower bell tone, delayed)
+
         const osc2 = audioCtx.createOscillator();
         const gain2 = audioCtx.createGain();
         osc2.connect(gain2);
         gain2.connect(audioCtx.destination);
         osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(1320, audioCtx.currentTime + 0.08); // E6
+        osc2.frequency.setValueAtTime(1320, audioCtx.currentTime + 0.08);
         gain2.gain.setValueAtTime(0, audioCtx.currentTime);
         gain2.gain.setValueAtTime(0.08, audioCtx.currentTime + 0.08);
         gain2.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
-        
+
         osc1.start(audioCtx.currentTime);
         osc1.stop(audioCtx.currentTime + 0.4);
-        
+
         osc2.start(audioCtx.currentTime + 0.08);
         osc2.stop(audioCtx.currentTime + 0.5);
     } catch (e) {
@@ -43,18 +42,27 @@ function playNotificationChime() {
     }
 }
 
+function broadcastPushStatus(status) {
+    if (typeof window === 'undefined') return;
+    window.__sortedPushStatus = status;
+    window.dispatchEvent(new CustomEvent('push-status-changed', { detail: status }));
+}
+
 export function usePushNotifications({ userType, userId }) {
     const [needsPrompt, setNeedsPrompt] = useState(false);
     const [prompted, setPrompted] = useState(false);
+    const [permissionState, setPermissionState] = useState('unknown');
+    const [pushToken, setPushToken] = useState(null);
+    const [pushError, setPushError] = useState(null);
+    const fgUnsubRef = useRef(null);
 
-    // Detect if we're in standalone (PWA home-screen) mode on iOS
     let isIOSStandalone = false;
     try {
         isIOSStandalone =
             typeof window !== 'undefined' &&
             (window.navigator?.standalone === true ||
                 (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches));
-    } catch (e) {}
+    } catch {}
 
     const isIOS =
         typeof navigator !== 'undefined' &&
@@ -62,69 +70,129 @@ export function usePushNotifications({ userType, userId }) {
 
     const isNative =
         typeof window !== 'undefined' &&
-        !!window.Capacitor;
+        Boolean(window.Capacitor?.isNativePlatform ? window.Capacitor.isNativePlatform() : window.Capacitor);
+
+    useEffect(() => {
+        broadcastPushStatus({
+            userType,
+            userId,
+            isNative,
+            permission: permissionState,
+            tokenPreview: pushToken ? `${pushToken.slice(0, 16)}...` : null,
+            hasToken: Boolean(pushToken),
+            error: pushError,
+        });
+    }, [userType, userId, isNative, permissionState, pushToken, pushError]);
+
+    const attachWebForegroundListener = useCallback(() => {
+        if (fgUnsubRef.current) {
+            try { fgUnsubRef.current(); } catch {}
+            fgUnsubRef.current = null;
+        }
+        fgUnsubRef.current = onForegroundMessage((payload) => {
+            playNotificationChime();
+            const n = payload?.notification || {};
+            const d = payload?.data || {};
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('app-push-received', {
+                    detail: {
+                        title: n.title || d.title || 'Sorted Solutions',
+                        body: n.body || d.body || 'New notification',
+                        data: d,
+                        source: 'web',
+                    }
+                }));
+            }
+        });
+    }, []);
 
     const registerWebPush = useCallback(async () => {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined') return null;
         if (typeof window.Notification === 'undefined') {
-            console.warn('[Push] Notification API not supported on this browser/platform');
-            return;
+            setPermissionState('unsupported');
+            setPushError('Browser Notification API is unavailable on this device/context.');
+            return null;
         }
-        if (!userType || !userId) return;
+        if (!userType || !userId) return null;
 
         try {
             setPrompted(true);
+            setPushError(null);
             const token = await requestNotificationPermission();
+            const perm = window.Notification.permission;
+            setPermissionState(perm);
+
             if (token) {
                 await saveFCMTokenToServer(token, userType, userId);
-                console.log(`[Push] Web Token registered for ${userType}:${userId}`);
+                setPushToken(token);
                 setNeedsPrompt(false);
+                attachWebForegroundListener();
+                console.log(`[Push] Web Token registered for ${userType}:${userId}`);
+                return token;
+            } else if (perm === 'denied') {
+                setPushError('Browser notification permission is blocked. Allow notifications in browser site settings.');
+            } else {
+                setPushError('Could not obtain a Web Push FCM token (check service worker / VAPID key).');
             }
         } catch (err) {
+            setPushError(err?.message || 'Web push registration failed');
             console.warn('[Push] Web Token registration failed:', err?.message || err);
         }
-    }, [userType, userId]);
+        return null;
+    }, [userType, userId, attachWebForegroundListener]);
 
     const registerNativePush = useCallback(async () => {
-        if (!userType || !userId) return;
+        if (!userType || !userId) return null;
         try {
+            setPushError(null);
             const { PushNotifications } = await import('@capacitor/push-notifications');
-            
-            // Check current native permissions
+
             let permStatus = await PushNotifications.checkPermissions();
-            
-            if (permStatus.receive === 'prompt') {
+
+            if (permStatus.receive === 'prompt' || permStatus.receive === 'prompt-with-rationale') {
                 permStatus = await PushNotifications.requestPermissions();
             }
-            
+
+            setPermissionState(permStatus.receive || 'unknown');
+
             if (permStatus.receive !== 'granted') {
-                console.warn('[Native Push] Permission denied by user');
-                return;
+                setPushError('Native notification permission is not granted. Enable notifications in Android App Settings.');
+                console.warn('[Native Push] Permission not granted:', permStatus.receive);
+                return null;
             }
-            
-            // Notification channels (default & custom sounds) are now fully managed in Android native Java (MainActivity.java)
-            // on app launch to ensure proper raw resource linking and prevent channel-muting bugs.
-            
-            // Listen for native registration success
+
+            // Clear previously attached listeners to avoid duplicate callbacks across re-renders
+            await PushNotifications.removeAllListeners();
+
             await PushNotifications.addListener('registration', async (token) => {
                 console.log('[Native Push] Registration token obtained:', token.value.substring(0, 20) + '...');
                 if (token.value) {
+                    setPushToken(token.value);
                     await saveFCMTokenToServer(token.value, userType, userId);
                 }
             });
-            
-            // Listen for native registration error
+
             await PushNotifications.addListener('registrationError', (error) => {
+                const msg = error?.error || error?.message || 'Native registration error';
+                setPushError(msg);
                 console.error('[Native Push] Registration error:', error);
             });
-            
-            // Listen for received notification (foreground)
+
             await PushNotifications.addListener('pushNotificationReceived', (notification) => {
                 console.log('[Native Push] Notification received in foreground:', notification);
                 playNotificationChime();
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('app-push-received', {
+                        detail: {
+                            title: notification?.title || notification?.data?.title || 'Sorted Solutions',
+                            body: notification?.body || notification?.data?.body || 'New notification',
+                            data: notification?.data || {},
+                            source: 'native',
+                        }
+                    }));
+                }
             });
 
-            // Listen for user tapping / clicking on notification from system notification panel
             await PushNotifications.addListener('actionPerformed', (action) => {
                 console.log('[Native Push] Action performed (notification clicked):', action);
                 const notification = action?.notification || {};
@@ -159,28 +227,27 @@ export function usePushNotifications({ userType, userId }) {
                     }
                 }
             });
-            
-            // Register app with FCM natively
+
             await PushNotifications.register();
-            
+            return true;
         } catch (err) {
+            setPushError(err?.message || 'Native push setup failed');
             console.error('[Native Push] Setup failed:', err);
+            return null;
         }
     }, [userType, userId]);
 
     const handlePrompt = useCallback(() => {
         if (isNative) {
-            registerNativePush();
-        } else {
-            registerWebPush();
+            return registerNativePush();
         }
+        return registerWebPush();
     }, [isNative, registerNativePush, registerWebPush]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
         if (!userType || !userId) return;
 
-        // Listen for notification click message posted from service worker on web
         const swMsgHandler = (event) => {
             if (event.data?.type === 'NOTIFICATION_CLICK') {
                 console.log('[Web Push] Notification click message from SW:', event.data);
@@ -198,26 +265,33 @@ export function usePushNotifications({ userType, userId }) {
             }
         };
 
+        const manualReqHandler = () => {
+            handlePrompt();
+        };
+
         if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
             navigator.serviceWorker.addEventListener('message', swMsgHandler);
         }
+        window.addEventListener('request-push-registration', manualReqHandler);
 
         if (isNative) {
-            // Native platform (Android/iOS APK) - always safe to initialize native push flow
             registerNativePush();
         } else {
-            // Web platform (Desktop/Mobile Web browser)
             try {
-                if (typeof window === 'undefined' || typeof window.Notification === 'undefined') return;
-                const permission = window.Notification.permission;
-
-                if (permission === 'granted') {
-                    registerWebPush();
-                } else if (permission === 'denied') {
-                    console.warn('[Push] Web permission previously denied by user');
+                if (typeof window === 'undefined' || typeof window.Notification === 'undefined') {
+                    setPermissionState('unsupported');
                 } else {
-                    // On both iOS and desktop Safari/browsers, always request permission via user gesture
-                    setNeedsPrompt(true);
+                    const permission = window.Notification.permission;
+                    setPermissionState(permission);
+
+                    if (permission === 'granted') {
+                        registerWebPush();
+                    } else if (permission === 'denied') {
+                        setPushError('Browser notification permission was denied. Enable notifications in browser site settings.');
+                        console.warn('[Push] Web permission previously denied by user');
+                    } else {
+                        setNeedsPrompt(true);
+                    }
                 }
             } catch (err) {
                 console.warn('[Push] Web permission check error:', err);
@@ -228,13 +302,22 @@ export function usePushNotifications({ userType, userId }) {
             if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
                 navigator.serviceWorker.removeEventListener('message', swMsgHandler);
             }
+            window.removeEventListener('request-push-registration', manualReqHandler);
+            if (fgUnsubRef.current) {
+                try { fgUnsubRef.current(); } catch {}
+                fgUnsubRef.current = null;
+            }
         };
-    }, [userType, userId, isNative, registerNativePush, registerWebPush, isIOS]);
+    }, [userType, userId, isNative, registerNativePush, registerWebPush, handlePrompt, isIOS]);
 
     return {
         needsPrompt: needsPrompt && !prompted,
         promptNow: handlePrompt,
         isIOSStandalone,
         isIOS,
+        isNative,
+        permissionState,
+        pushToken,
+        pushError,
     };
 }

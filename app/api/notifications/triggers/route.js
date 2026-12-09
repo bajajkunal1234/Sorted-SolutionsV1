@@ -1,4 +1,5 @@
 import { createServerSupabase } from '@/lib/supabase-server';
+import { ensureAdminRentalTriggers } from '@/lib/rental-reminders';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,16 @@ export async function GET() {
 export async function POST(request) {
     const supabase = createServerSupabase();
     const body = await request.json();
+
+    if (body.action === 'seed_rental_admin_defaults') {
+        try {
+            const res = await ensureAdminRentalTriggers(supabase);
+            return NextResponse.json({ success: true, ...res });
+        } catch (err) {
+            return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        }
+    }
+
     const { event_type, channel, template_id, audience, delay_minutes, is_active, sound } = body;
 
     if (!event_type || !channel || !template_id) {

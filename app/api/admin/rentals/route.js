@@ -41,6 +41,9 @@ export async function GET(request) {
             const includeArchived = searchParams.get('include_archived') === '1' || searchParams.get('include_archived') === 'true';
             if (!includeArchived) query = query.neq('status', 'archived');
 
+            const excludeTerminated = searchParams.get('exclude_terminated') === '1' || searchParams.get('exclude_terminated') === 'true';
+            if (excludeTerminated) query = query.neq('status', 'terminated').neq('status', 'cancelled');
+
             const { data, error } = await query
             if (error) throw error
 
@@ -204,14 +207,26 @@ export async function POST(request) {
 
         // Fire notification trigger events so the Notification Center handles delivery
         if (type === 'rental' && data) {
-            const customerName = data.customer_name || `Customer #${data.customer_id}`
-            const productName = data.product_name || `Rental #${data.id}`
             const customerId = data.customer_id ? String(data.customer_id) : undefined
+            let customerName = data.customer_name
+            if (!customerName && customerId) {
+                const { data: acc } = await supabase.from('accounts').select('name').eq('id', customerId).maybeSingle()
+                customerName = acc?.name
+            }
+            customerName = customerName || `Customer #${data.customer_id}`
+            const productName = data.product_name || `Rental #${data.id}`
 
-            // 1. Immediately: rental contract created — notifies customer + logs
+            // 1. Immediately: rental contract created — notifies customer + admins + logs
             await fireNotification('rental_contract_created', {
                 customer_id: customerId,
                 customer_name: customerName,
+                rental_id: String(data.id),
+                product_name: productName,
+                serial_number: data.serial_number || undefined,
+                monthly_rent: data.monthly_rent,
+                amount: data.monthly_rent,
+                due_date: data.next_rent_due_date || undefined,
+                end_date: data.end_date || undefined,
             }).catch(err => console.error('[rentals/fireNotification] rental_contract_created:', err.message))
 
             // Also log to interactions for the activity feed
@@ -242,6 +257,16 @@ export async function PUT(request) {
 
         const tableName = type === 'plan' ? 'rental_plans' : 'active_rentals'
 
+        let existingRental = null
+        if (type === 'rental' && id) {
+            const { data: prev } = await supabase
+                .from('active_rentals')
+                .select('id, status, customer_id, customer_name, product_name, serial_number, monthly_rent')
+                .eq('id', id)
+                .maybeSingle()
+            existingRental = prev
+        }
+
         if (type === 'rental' && updates.delivery_address_id !== undefined) {
             updates.delivery_address_id = await resolveDeliveryAddressId(updates.delivery_address_id, updates.customer_id, updates.property);
             delete updates.property;
@@ -255,6 +280,39 @@ export async function PUT(request) {
             .single()
 
         if (error) throw error
+
+        // Fire rental_terminated notification if status transitioned to terminated
+        if (type === 'rental' && data && updates.status === 'terminated' && existingRental?.status !== 'terminated') {
+            const customerId = data.customer_id ? String(data.customer_id) : undefined
+            let customerName = data.customer_name
+            if (!customerName && customerId) {
+                const { data: acc } = await supabase.from('accounts').select('name').eq('id', customerId).maybeSingle()
+                customerName = acc?.name
+            }
+            customerName = customerName || `Customer #${data.customer_id || ''}`
+            const productName = data.product_name || `Rental #${data.id}`
+
+            await fireNotification('rental_terminated', {
+                customer_id: customerId,
+                customer_name: customerName,
+                rental_id: String(data.id),
+                product_name: productName,
+                serial_number: data.serial_number || undefined,
+                monthly_rent: data.monthly_rent,
+                amount: updates.early_termination_amount ?? data.monthly_rent,
+                notes: updates.termination_reason || '',
+            }).catch(err => console.error('[rentals/fireNotification] rental_terminated:', err.message))
+
+            logInteractionServer({
+                type: 'rental_terminated',
+                category: 'rental',
+                jobId: String(data.id),
+                customerName,
+                description: `Rental contract terminated for ${productName} — ${customerName}${updates.termination_reason ? ` (${updates.termination_reason})` : ''}`,
+                metadata: { rentalId: data.id, terminationType: updates.termination_type, reason: updates.termination_reason },
+                source: 'Admin',
+            })
+        }
 
         return NextResponse.json({ success: true, data })
     } catch (error) {

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
+import { isRentalActive, getRentalDerivedState } from '@/lib/utils/rentalHelpers';
 import { 
     TrendingUp, 
     TrendingDown, 
@@ -138,11 +139,13 @@ export default function DashboardQuickInsights() {
                     .in('status', ['pending_verification', 'draft'])
                     .ilike('payment_mode', 'cash'),
  
-                // 5. Active Rentals
+                // 5. Active Rentals (exclude archived/terminated/cancelled)
                 supabase
                     .from('active_rentals')
-                    .select('next_rent_due_date, status')
-                    .neq('status', 'archived'),
+                    .select('next_rent_due_date, status, rents_paid, rents_remaining, tenure')
+                    .neq('status', 'archived')
+                    .neq('status', 'terminated')
+                    .neq('status', 'cancelled'),
  
                 // 6. Open & Scheduled Jobs
                 supabase
@@ -179,8 +182,9 @@ export default function DashboardQuickInsights() {
                 cashByTech[name] = (cashByTech[name] || 0) + (parseFloat(r.amount) || 0);
             });
 
-            const activeRentalsCount = (rentalsRes.data || []).length;
-            const overdueRentalsCount = (rentalsRes.data || []).filter(r => r.next_rent_due_date && new Date(r.next_rent_due_date) < new Date()).length;
+            const activeRentalsList = (rentalsRes.data || []).filter(isRentalActive);
+            const activeRentalsCount = activeRentalsList.length;
+            const overdueRentalsCount = activeRentalsList.filter(r => getRentalDerivedState(r).isOverdue).length;
 
             const jobs = jobsRes.data || [];
             const scheduledTodayCount = jobs.filter(j => j.scheduled_date === todayStr).length;

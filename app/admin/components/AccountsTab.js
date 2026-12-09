@@ -21,6 +21,7 @@ import TransactionsKanbanView from './accounts/TransactionsKanbanView';
 import TransactionsListView from './accounts/TransactionsListView';
 import JournalEntryForm from './accounts/JournalEntryForm';
 import { formatCurrency, getGroupPath } from '@/lib/utils/accountingHelpers';
+import { isRentalActive, getRentalDerivedState } from '@/lib/utils/rentalHelpers';
 import NewAMCForm from './reports/NewAMCForm';
 import NewRentalForm from './reports/NewRentalForm';
 import RentalDetailsModal from './reports/RentalDetailsModal';
@@ -2174,8 +2175,10 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
             const st = searchTerm.toLowerCase();
             const sDig = st.replace(/\D/g, '');
             const wantsArchived = txActiveTags.some(t => t.type === 'preset' && t.filter?.status === 'archived');
+            const wantsTerminated = txActiveTags.some(t => t.type === 'preset' && t.filter?.status === 'terminated');
             let rentFiltered = rentalAgreements.filter(r => {
                 if (!wantsArchived && r.status === 'archived') return false;
+                if (!wantsTerminated && r.status === 'terminated') return false;
                 const pStr = (r.accounts?.phone || r.accounts?.mobile || '').toLowerCase();
                 const pDig = pStr.replace(/\D/g, '');
                 const pMatch = pStr.includes(st) || (sDig && pDig.includes(sDig));
@@ -2220,9 +2223,10 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
                 }
                 return (b.created_at ? new Date(b.created_at).getTime() : 0) - (a.created_at ? new Date(a.created_at).getTime() : 0);
             });
-            const totalRentals = rentalAgreements.length;
-            const monthlyIncome = rentalAgreements.reduce((s, r) => s + (Number(r.monthly_rent || 0)), 0);
-            const overdue = rentalAgreements.filter(r => r.next_rent_due_date && new Date(r.next_rent_due_date) < new Date()).length;
+            const activeRentalsOnly = rentalAgreements.filter(isRentalActive);
+            const totalRentals = activeRentalsOnly.length;
+            const monthlyIncome = activeRentalsOnly.reduce((s, r) => s + (Number(r.monthly_rent || 0)), 0);
+            const overdue = activeRentalsOnly.filter(r => getRentalDerivedState(r).isOverdue).length;
             const activeCols = (tabColumns.rentals || []).filter(c => (visibleColumns.rentals || new Set()).has(c.id));
             const totalRentalsTableWidth = activeCols.reduce((sum, col) => sum + getColWidth('rentals', col.id, col.width || 120), 0);
             return (

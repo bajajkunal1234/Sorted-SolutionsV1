@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Package, Plus, Edit2, Trash2, TrendingUp, DollarSign, Calendar, AlertCircle, RefreshCcw, Printer, XCircle, CalendarPlus } from 'lucide-react';
+import { Package, Plus, Edit2, Trash2, TrendingUp, DollarSign, Calendar, AlertCircle, RefreshCcw, Printer, XCircle, CalendarPlus, Search } from 'lucide-react';
 import { rentalsAPI, transactionsAPI } from '@/lib/adminAPI';
+import { isRentalActive, isRentalTerminated, getRentalDerivedState } from '@/lib/utils/rentalHelpers';
 import RentalPlanForm from './RentalPlanForm';
 import NewRentalForm from './NewRentalForm';
 import RentReceiptsModal from './RentReceiptsModal';
@@ -29,6 +30,8 @@ function RentalsTab() {
     const [selectedRentalForPrint, setSelectedRentalForPrint] = useState(null);
     const [terminateTarget, setTerminateTarget] = useState(null);
     const [extendTarget, setExtendTarget] = useState(null);
+    const [statusFilter, setStatusFilter] = useState('active'); // 'active' hides terminated by default
+    const [searchQuery, setSearchQuery] = useState('');
 
     const fetchData = async () => {
         try {
@@ -50,17 +53,54 @@ function RentalsTab() {
 
     useEffect(() => {
         fetchData();
+        const onRefresh = () => fetchData();
+        window.addEventListener('refresh-active-tab', onRefresh);
+        return () => window.removeEventListener('refresh-active-tab', onRefresh);
     }, []);
 
-    // Calculate analytics
+    // Calculate analytics strictly over active (non-terminated) contracts
     const stats = useMemo(() => {
-        const totalActive = activeRentals.length;
-        const monthlyIncome = activeRentals.reduce((sum, rental) => sum + (Number(rental.monthly_rent) || 0), 0);
-        const depositHeld = activeRentals.reduce((sum, rental) => sum + (Number(rental.security_deposit) || 0), 0);
-        const overdue = activeRentals.filter(r => r.next_rent_due_date && new Date(r.next_rent_due_date) < new Date()).length;
+        const activeOnly = activeRentals.filter(isRentalActive);
+        const totalActive = activeOnly.length;
+        const monthlyIncome = activeOnly.reduce((sum, rental) => sum + (Number(rental.monthly_rent) || 0), 0);
+        const depositHeld = activeOnly.reduce((sum, rental) => sum + (Number(rental.security_deposit) || 0), 0);
+        const overdue = activeOnly.filter(r => getRentalDerivedState(r).isOverdue).length;
 
         return { totalActive, monthlyIncome, depositHeld, overdue };
     }, [activeRentals]);
+
+    const filterCounts = useMemo(() => {
+        let active = 0, overdue = 0, followup = 0, terminated = 0;
+        for (const r of activeRentals) {
+            const d = getRentalDerivedState(r);
+            if (d.active) {
+                active++;
+                if (d.isOverdue) overdue++;
+                if (d.isContractEnded || d.isLastMonth) followup++;
+            } else if (d.terminated) {
+                terminated++;
+            }
+        }
+        return { active, overdue, followup, terminated, all: activeRentals.length };
+    }, [activeRentals]);
+
+    const filteredRentals = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return activeRentals.filter(rental => {
+            const d = getRentalDerivedState(rental);
+            if (statusFilter === 'active' && !d.active) return false;
+            if (statusFilter === 'overdue' && !d.isOverdue) return false;
+            if (statusFilter === 'followup' && !(d.active && (d.isContractEnded || d.isLastMonth))) return false;
+            if (statusFilter === 'terminated' && !d.terminated) return false;
+
+            if (!q) return true;
+            const product = (rental.rental_plans?.product_name || rental.product_name || '').toLowerCase();
+            const customer = (rental.accounts?.name || rental.customer_name || '').toLowerCase();
+            const serial = (rental.serial_number || '').toLowerCase();
+            const phone = (rental.accounts?.mobile || rental.accounts?.phone || '').toLowerCase();
+            return product.includes(q) || customer.includes(q) || serial.includes(q) || phone.includes(q);
+        });
+    }, [activeRentals, statusFilter, searchQuery]);
 
     return (
         <div style={{ padding: 'var(--spacing-lg)' }}>
@@ -74,19 +114,23 @@ function RentalsTab() {
                 </p>
             </div>
 
-            {/* Analytics Cards */}
+            {/* Analytics Cards (Active, non-terminated contracts only) */}
             <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
                 gap: 'var(--spacing-md)',
                 marginBottom: 'var(--spacing-lg)'
             }}>
-                <div style={{
-                    padding: 'var(--spacing-md)',
-                    backgroundColor: 'var(--bg-elevated)',
-                    borderRadius: 'var(--radius-lg)',
-                    border: '1px solid var(--border-primary)'
-                }}>
+                <div
+                    onClick={() => { setActiveView('active'); setStatusFilter('active'); }}
+                    style={{
+                        padding: 'var(--spacing-md)',
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderRadius: 'var(--radius-lg)',
+                        border: statusFilter === 'active' && activeView === 'active' ? '1px solid #10b98160' : '1px solid var(--border-primary)',
+                        cursor: 'pointer'
+                    }}
+                >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--spacing-sm)' }}>
                         <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>Active Rentals</span>
                         <Package size={20} color="#10b981" />
@@ -126,12 +170,16 @@ function RentalsTab() {
                     </div>
                 </div>
 
-                <div style={{
-                    padding: 'var(--spacing-md)',
-                    backgroundColor: 'var(--bg-elevated)',
-                    borderRadius: 'var(--radius-lg)',
-                    border: '1px solid var(--border-primary)'
-                }}>
+                <div
+                    onClick={() => { setActiveView('active'); setStatusFilter('overdue'); }}
+                    style={{
+                        padding: 'var(--spacing-md)',
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderRadius: 'var(--radius-lg)',
+                        border: statusFilter === 'overdue' && activeView === 'active' ? '1px solid #ef444460' : '1px solid var(--border-primary)',
+                        cursor: 'pointer'
+                    }}
+                >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--spacing-sm)' }}>
                         <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>Overdue</span>
                         <AlertCircle size={20} color="#ef4444" />
@@ -173,8 +221,10 @@ function RentalsTab() {
             {/* Content Area */}
             {activeView === 'active' && (
                 <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--spacing-md)' }}>
-                        <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600 }}>Active Rentals</h3>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--spacing-sm)', marginBottom: 'var(--spacing-md)' }}>
+                        <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, margin: 0 }}>
+                            {statusFilter === 'terminated' ? 'Terminated Rentals' : statusFilter === 'all' ? 'All Rentals' : 'Active Rentals'}
+                        </h3>
                         <div style={{ display: 'flex', gap: 'var(--spacing-sm)' }}>
                             <button
                                 className={`btn ${loading ? 'btn-secondary' : 'btn-primary'}`}
@@ -196,6 +246,84 @@ function RentalsTab() {
                         </div>
                     </div>
 
+                    {/* Filter Bar (defaults to Active / excluding Terminated) */}
+                    <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        marginBottom: 'var(--spacing-md)',
+                        padding: '10px 12px',
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border-primary)'
+                    }}>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            {[
+                                { id: 'active', label: 'Active Only', count: filterCounts.active, color: '#10b981' },
+                                { id: 'overdue', label: 'Overdue', count: filterCounts.overdue, color: '#ef4444' },
+                                { id: 'followup', label: 'Ending / Follow-up', count: filterCounts.followup, color: '#f59e0b' },
+                                { id: 'terminated', label: 'Terminated', count: filterCounts.terminated, color: '#6b7280' },
+                                { id: 'all', label: 'All', count: filterCounts.all, color: '#6366f1' },
+                            ].map(pill => {
+                                const isSelected = statusFilter === pill.id;
+                                return (
+                                    <button
+                                        key={pill.id}
+                                        type="button"
+                                        onClick={() => setStatusFilter(pill.id)}
+                                        style={{
+                                            padding: '5px 12px',
+                                            borderRadius: '99px',
+                                            fontSize: '12px',
+                                            fontWeight: 600,
+                                            cursor: 'pointer',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '6px',
+                                            border: `1px solid ${isSelected ? pill.color : 'var(--border-primary)'}`,
+                                            backgroundColor: isSelected ? `${pill.color}20` : 'var(--bg-secondary)',
+                                            color: isSelected ? pill.color : 'var(--text-secondary)',
+                                            transition: 'all 0.15s ease'
+                                        }}
+                                    >
+                                        <span>{pill.label}</span>
+                                        <span style={{
+                                            fontSize: '11px',
+                                            padding: '1px 6px',
+                                            borderRadius: '99px',
+                                            backgroundColor: isSelected ? `${pill.color}30` : 'var(--bg-primary)',
+                                            color: isSelected ? pill.color : 'var(--text-tertiary)'
+                                        }}>
+                                            {pill.count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div style={{ position: 'relative', minWidth: '210px', flex: '0 1 260px' }}>
+                            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={e => setSearchQuery(e.target.value)}
+                                placeholder="Search customer, product, SN..."
+                                style={{
+                                    width: '100%',
+                                    padding: '6px 10px 6px 30px',
+                                    borderRadius: 'var(--radius-sm)',
+                                    border: '1px solid var(--border-primary)',
+                                    backgroundColor: 'var(--bg-secondary)',
+                                    color: 'var(--text-primary)',
+                                    fontSize: '12px',
+                                    boxSizing: 'border-box'
+                                }}
+                            />
+                        </div>
+                    </div>
+
                     {/* Rentals List */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)', position: 'relative' }}>
                         {loading && activeRentals.length === 0 ? (
@@ -209,57 +337,38 @@ function RentalsTab() {
                                 <p>{error}</p>
                                 <button className="btn btn-primary" onClick={fetchData} style={{ marginTop: 'var(--spacing-md)' }}>Retry</button>
                             </div>
-                        ) : activeRentals.length === 0 ? (
+                        ) : filteredRentals.length === 0 ? (
                             <div style={{ padding: 'var(--spacing-2xl)', textAlign: 'center', color: 'var(--text-tertiary)', backgroundColor: 'var(--bg-elevated)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-primary)' }}>
                                 <Package size={48} style={{ margin: '0 auto var(--spacing-md)', opacity: 0.5 }} />
-                                <p>No active rentals found.</p>
+                                <p>
+                                    {activeRentals.length === 0
+                                        ? 'No rentals found.'
+                                        : `No rentals match the "${statusFilter}" filter${searchQuery ? ` for "${searchQuery}"` : ''}.`}
+                                </p>
                             </div>
                         ) : (
-                            activeRentals.map(rental => {
-                                const productName = rental.rental_plans?.product_name || 'Unknown Product';
-                                const customerName = rental.accounts?.name || 'Unknown Customer';
+                            filteredRentals.map(rental => {
+                                const productName = rental.rental_plans?.product_name || rental.product_name || 'Unknown Product';
+                                const customerName = rental.accounts?.name || rental.customer_name || 'Unknown Customer';
                                 const monthlyRent = Number(rental.monthly_rent) || 0;
                                 const securityDeposit = Number(rental.security_deposit) || 0;
 
-                                const duration = Number(rental.tenure?.duration || 1);
-                                const unit = rental.tenure?.unit || 'month';
-                                const totalMonths = unit.includes('year') ? duration * 12 : duration;
-                                const rentsPaid = Number(rental.rents_paid || 0);
-                                const rentsRemaining = Number(rental.rents_remaining != null ? rental.rents_remaining : Math.max(0, totalMonths - rentsPaid));
-
-                                let endDateObj = null;
-                                if (rental.end_date) {
-                                    endDateObj = new Date(rental.end_date + 'T23:59:59');
-                                } else if (rental.start_date) {
-                                    const [origY, origM, origD] = rental.start_date.split('-').map(Number);
-                                    const targetEndM = origM + totalMonths;
-                                    const endY = origY + Math.floor((targetEndM - 1) / 12);
-                                    const endMonth = ((targetEndM - 1) % 12) + 1;
-                                    const maxDays = new Date(endY, endMonth, 0).getDate();
-                                    const endD = Math.min(origD, maxDays);
-                                    endDateObj = new Date(endY, endMonth - 1, endD, 23, 59, 59);
-                                }
-
-                                const now = new Date();
-                                // A contract has ONLY ended when the calendar tenure end date has elapsed in time!
-                                const isContractEnded = rental.status === 'active' && Boolean(endDateObj && endDateObj < now);
-
-                                // Whether all rents for the tenure have been paid (e.g. upfront advance or fully collected)
-                                const isAllPaid = rentsRemaining === 0 && rentsPaid >= totalMonths;
-
-                                // Is the contract in its final month?
-                                // Only if it has NOT yet ended, but the end date is within 35 days from now
-                                let isLastMonth = false;
-                                if (rental.status === 'active' && !isContractEnded && endDateObj) {
-                                    const diffDays = Math.ceil((endDateObj - now) / (1000 * 60 * 60 * 24));
-                                    isLastMonth = diffDays <= 35 && diffDays >= 0;
-                                }
+                                const {
+                                    totalMonths,
+                                    rentsPaid,
+                                    isContractEnded,
+                                    isAllPaid,
+                                    isLastMonth,
+                                    isOverdue,
+                                    terminated: isTerminated,
+                                } = getRentalDerivedState(rental);
 
                                 return (
                                     <div key={rental.id} style={{
                                         padding: 'var(--spacing-md)',
                                         backgroundColor: 'var(--bg-elevated)',
                                         borderRadius: 'var(--radius-lg)',
+                                        opacity: isTerminated ? 0.78 : 1,
                                         border: isContractEnded 
                                             ? '2px solid #ef4444' 
                                             : (isLastMonth ? '2px solid #f59e0b' : '1px solid var(--border-primary)'),
@@ -267,6 +376,29 @@ function RentalsTab() {
                                             ? '0 0 14px rgba(239, 68, 68, 0.18)' 
                                             : (isLastMonth ? '0 0 14px rgba(245, 158, 11, 0.18)' : 'none')
                                     }}>
+                                        {/* Terminated Contract Summary Banner */}
+                                        {isTerminated && (
+                                            <div style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                flexWrap: 'wrap',
+                                                gap: '8px',
+                                                backgroundColor: 'rgba(107, 114, 128, 0.12)',
+                                                border: '1px solid rgba(107, 114, 128, 0.3)',
+                                                color: 'var(--text-secondary)',
+                                                padding: '6px 10px',
+                                                borderRadius: 'var(--radius-sm)',
+                                                marginBottom: 'var(--spacing-sm)',
+                                                fontSize: 'var(--font-size-xs)'
+                                            }}>
+                                                <span>
+                                                    🚫 Terminated{rental.terminated_at ? ` on ${new Date(rental.terminated_at).toLocaleDateString('en-GB')}` : ''}
+                                                    {rental.termination_type ? ` (${rental.termination_type === 'company' ? 'Company initiated' : 'Customer initiated'})` : ''}
+                                                    {rental.termination_reason ? ` — ${rental.termination_reason}` : ''}
+                                                </span>
+                                            </div>
+                                        )}
                                         {/* Contract Ending / Ended Action Banner */}
                                         {isContractEnded ? (
                                             <div style={{
@@ -395,9 +527,9 @@ function RentalsTab() {
                                                         <div style={{ 
                                                             fontSize: 'var(--font-size-sm)', 
                                                             fontWeight: 600, 
-                                                            color: isAllPaid ? '#10b981' : ((rental.next_rent_due_date && new Date(rental.next_rent_due_date) < new Date()) ? '#ef4444' : 'inherit') 
+                                                            color: isTerminated ? 'var(--text-tertiary)' : (isAllPaid ? '#10b981' : (isOverdue ? '#ef4444' : 'inherit')) 
                                                         }}>
-                                                            {isAllPaid ? 'All Paid' : (rental.next_rent_due_date ? new Date(rental.next_rent_due_date).toLocaleDateString('en-GB') : 'N/A')}
+                                                            {isTerminated ? 'Terminated' : (isAllPaid ? 'All Paid' : (rental.next_rent_due_date ? new Date(rental.next_rent_due_date).toLocaleDateString('en-GB') : 'N/A'))}
                                                         </div>
                                                     </div>
                                                     <div>

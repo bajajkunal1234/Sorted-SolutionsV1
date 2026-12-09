@@ -5,7 +5,7 @@ import {
     Bell, MessageSquare, Smartphone, Users, Zap, Clock,
     Plus, Trash2, Edit2, Check, X, Loader2, Save,
     CheckCircle, XCircle, AlertCircle, ChevronDown, ChevronUp,
-    Send, Star, Eye, EyeOff, RefreshCw, Toggle, PenLine, Inbox
+    Send, Star, Eye, EyeOff, RefreshCw, Toggle, PenLine, Inbox, CalendarClock, Play
 } from 'lucide-react';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -37,8 +37,9 @@ const JOB_EVENTS = [
     { id: 'quotation_sent', label: 'Quotation Sent', icon: '📄' },
     // Rental events
     { id: 'rental_contract_created', label: 'Rental Contract Created', icon: '📋' },
-    { id: 'rent_due_reminder', label: 'Rent Due Reminder', icon: '💰' },
-    { id: 'rental_contract_expiring', label: 'Rental Contract Expiring (30 days)', icon: '⏰' },
+    { id: 'rent_due_reminder', label: 'Rent Due / Overdue Reminder', icon: '💰' },
+    { id: 'rental_contract_expiring', label: 'Rental Final Month Follow-up (Call CX)', icon: '⏰' },
+    { id: 'rental_contract_ended', label: 'Rental Contract Ended (Extend/Terminate)', icon: '⚠️' },
     // Payment events
     { id: 'payment_received_online', label: 'Payment Received (Online/Razorpay)', icon: '💳' },
     { id: 'payment_received_cash', label: 'Payment Received (Cash by Tech)', icon: '💵' },
@@ -51,6 +52,7 @@ const JOB_EVENTS = [
 const TEMPLATE_TYPES = [
     { id: 'job_notification', label: 'Job Notification', channel: 'both' },
     { id: 'booking_confirmation', label: 'Booking Confirmation', channel: 'both' },
+    { id: 'rental_followup', label: 'Rental Reminder / Follow-up', channel: 'both' },
     { id: 'invoice_whatsapp', label: 'Invoice Whatsapp Message', channel: 'whatsapp' },
     { id: 'quotation_whatsapp', label: 'Quotation Whatsapp Message', channel: 'whatsapp' },
     { id: 'quotation', label: 'Quotation Message', channel: 'whatsapp' },
@@ -117,16 +119,58 @@ function SectionCard({ children, title, subtitle, action }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Channels Tab
 // ─────────────────────────────────────────────────────────────────────────────
-function ChannelsTab({ channelSettings, setChannelSettings }) {
-    const toggle = (channelId) => {
-        setChannelSettings(prev => ({ ...prev, [channelId]: !prev[channelId] }));
+function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, onRefreshDevices }) {
+    const [pushStatus, setPushStatus] = useState(() => (typeof window !== 'undefined' ? window.__sortedPushStatus : null));
+    const [syncing, setSyncing] = useState(false);
+    const [testing, setTesting] = useState(false);
+    const [testResult, setTestResult] = useState(null);
+
+    useEffect(() => {
+        const handler = (e) => setPushStatus(e.detail);
+        window.addEventListener('push-status-changed', handler);
+        if (window.__sortedPushStatus) setPushStatus(window.__sortedPushStatus);
+        return () => window.removeEventListener('push-status-changed', handler);
+    }, []);
+
+    const handleEnablePush = () => {
+        setSyncing(true);
+        window.dispatchEvent(new Event('request-push-registration'));
+        setTimeout(() => {
+            setSyncing(false);
+            if (onRefreshDevices) onRefreshDevices();
+        }, 1500);
     };
+
+    const handleSendTestPush = async () => {
+        setTesting(true);
+        setTestResult(null);
+        try {
+            const res = await fetch('/api/notifications/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: 'Sorted Admin Test Alert',
+                    message: 'Web & Android APK push notifications are active!',
+                }),
+            });
+            const data = await res.json();
+            setTestResult(data);
+            if (onRefreshDevices) onRefreshDevices();
+        } catch (err) {
+            setTestResult({ success: false, error: err.message });
+        } finally {
+            setTesting(false);
+        }
+    };
+
+    const isNative = Boolean(pushStatus?.isNative || (typeof window !== 'undefined' && window.Capacitor));
+    const perm = pushStatus?.permission || (typeof window !== 'undefined' && typeof window.Notification !== 'undefined' ? window.Notification.permission : 'unknown');
 
     return (
         <div style={{ display: 'grid', gap: '16px' }}>
             <div style={{ padding: '12px 16px', backgroundColor: '#6366f110', borderRadius: 'var(--radius-md)', border: '1px solid #6366f130' }}>
                 <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-                    Enable or disable notification channels. Disabled channels won't send even if triggers are active.
+                    Enable or disable notification channels globally. Settings are saved automatically; disabled channels won&apos;t send even if triggers are active.
                 </p>
             </div>
 
@@ -155,7 +199,7 @@ function ChannelsTab({ channelSettings, setChannelSettings }) {
                                 </div>
                             </div>
                             <button
-                                onClick={() => toggle(ch.id)}
+                                onClick={() => onToggleChannel(ch.id)}
                                 style={{
                                     width: '52px', height: '28px', borderRadius: '99px',
                                     border: 'none', cursor: 'pointer', transition: 'all 0.3s ease',
@@ -176,6 +220,80 @@ function ChannelsTab({ channelSettings, setChannelSettings }) {
                     </SectionCard>
                 );
             })}
+
+            {/* Admin Device Push Setup & Diagnostics (Web + APK) */}
+            <SectionCard
+                title="Admin Push Setup & Diagnostics (Web & Android APK)"
+                subtitle="Verify push permission and send a test alert to all registered Admin Web & APK devices."
+            >
+                <div style={{ display: 'grid', gap: '14px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+                        <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+                            <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 600 }}>THIS PLATFORM</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+                                {isNative ? '📱 Admin Android APK' : '🌐 Web Browser / PWA'}
+                            </div>
+                        </div>
+                        <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+                            <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 600 }}>PERMISSION STATUS</div>
+                            <div style={{
+                                fontSize: '13px', fontWeight: 700, marginTop: '2px',
+                                color: perm === 'granted' ? '#10b981' : perm === 'denied' ? '#ef4444' : '#f59e0b'
+                            }}>
+                                {perm === 'granted' ? '✓ Granted' : perm === 'denied' ? '✕ Blocked / Denied' : perm}
+                            </div>
+                        </div>
+                        <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+                            <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 600 }}>REGISTERED ADMIN DEVICES</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px', color: '#6366f1' }}>
+                                {adminDeviceCount} token{adminDeviceCount === 1 ? '' : 's'}
+                            </div>
+                        </div>
+                    </div>
+
+                    {pushStatus?.error && (
+                        <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#ef444412', border: '1px solid #ef444435', color: '#ef4444', fontSize: '12px' }}>
+                            ⚠️ {pushStatus.error}
+                        </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            onClick={handleEnablePush}
+                            disabled={syncing}
+                            className="btn btn-secondary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}
+                        >
+                            {syncing ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
+                            {syncing ? 'Syncing Token...' : 'Enable / Refresh Push on This Device'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleSendTestPush}
+                            disabled={testing}
+                            className="btn btn-primary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}
+                        >
+                            {testing ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                            {testing ? 'Sending Test...' : 'Send Test Push to Admin Devices'}
+                        </button>
+                    </div>
+
+                    {testResult && (
+                        <div style={{
+                            padding: '10px 14px', borderRadius: '8px', fontSize: '12px',
+                            backgroundColor: testResult.success ? '#10b98112' : '#ef444412',
+                            border: `1px solid ${testResult.success ? '#10b98135' : '#ef444435'}`,
+                            color: testResult.success ? '#10b981' : '#ef4444',
+                        }}>
+                            {testResult.success
+                                ? `✓ Sent to ${testResult.sent}/${testResult.totalTargets} admin device(s)${testResult.failed ? `, ${testResult.failed} failed` : ''}${testResult.prunedStale ? ` (pruned ${testResult.prunedStale} stale token(s))` : ''}.`
+                                : `❌ ${testResult.error}`}
+                        </div>
+                    )}
+                </div>
+            </SectionCard>
         </div>
     );
 }
@@ -268,7 +386,9 @@ function TemplatesTab() {
                         <div>
                             <label style={{ display: 'block', fontWeight: 600, marginBottom: '6px', fontSize: '13px' }}>Message Content *</label>
                             <textarea className="form-control" rows={5} value={form.content} onChange={e => setForm(p => ({ ...p, content: e.target.value }))} placeholder="Hi {customer_name}, your job #{job_id} has been completed!" style={{ resize: 'vertical' }} />
-                            <p style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>Use {'{'}<code>variable_name</code>{'}'} for dynamic values.</p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                                Use {'{'}<code>variable_name</code>{'}'} for dynamic values (e.g. <code>customer_name</code>, <code>product_name</code>, <code>amount</code>, <code>due_date</code>, <code>end_date</code>, <code>days_remaining</code>, <code>notes</code>, <code>job_id</code>).
+                            </p>
                         </div>
                         <div>
                             <label style={{ display: 'block', fontWeight: 600, marginBottom: '6px', fontSize: '13px' }}>Variables (comma-separated)</label>
@@ -358,6 +478,7 @@ function TriggersTab() {
     const [showForm, setShowForm] = useState(false);
     const [saving, setSaving] = useState(false);
     const [toggling, setToggling] = useState(null);
+    const [seedingRental, setSeedingRental] = useState(false);
 
     const emptyForm = { event_type: 'job_completed', channel: 'push', template_id: '', audience: ['customers'], delay_minutes: 0, is_active: true, sound: 'default' };
     const [form, setForm] = useState(emptyForm);
@@ -373,6 +494,27 @@ function TriggersTab() {
     }, []);
 
     const reload = () => fetch('/api/notifications/triggers').then(r => r.json()).then(d => { if (d.success) setTriggers(d.data); });
+
+    const missingAdminRentalEvents = ['rent_due_reminder', 'rental_contract_expiring', 'rental_contract_ended', 'rental_terminated', 'rental_contract_created']
+        .filter(ev => !triggers.some(t => t.event_type === ev && t.channel === 'push' && (t.audience || []).includes('admins')));
+
+    const seedAdminRentalTriggers = async () => {
+        setSeedingRental(true);
+        try {
+            const res = await fetch('/api/notifications/triggers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'seed_rental_admin_defaults' }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                await reload();
+                fetch('/api/notifications/templates').then(r => r.json()).then(d => { if (d.success) setTemplates(d.data); });
+            }
+        } finally {
+            setSeedingRental(false);
+        }
+    };
 
     const toggleActive = async (trigger) => {
         setToggling(trigger.id);
@@ -403,6 +545,29 @@ function TriggersTab() {
 
     return (
         <div>
+            {!loading && missingAdminRentalEvents.length > 0 && (
+                <div style={{
+                    padding: '12px 16px', marginBottom: '16px', borderRadius: 'var(--radius-md)',
+                    backgroundColor: '#f59e0b12', border: '1px solid #f59e0b40',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px'
+                }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                        <strong style={{ color: '#f59e0b' }}>Admin Rental Follow-up Push Triggers Missing ({missingAdminRentalEvents.length}):</strong>{' '}
+                        Auto-create Admin push rules for Rent Due, Final Month Call CX, Contract Ended &amp; Terminated alerts.
+                    </div>
+                    <button
+                        type="button"
+                        onClick={seedAdminRentalTriggers}
+                        disabled={seedingRental}
+                        className="btn btn-primary"
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 12px' }}
+                    >
+                        {seedingRental ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+                        {seedingRental ? 'Creating...' : 'Setup Admin Rental Triggers'}
+                    </button>
+                </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
                     Triggers define when and how notifications fire automatically.
@@ -1089,14 +1254,290 @@ function InboxTab() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Rental Follow-ups Tab — automated & manual rental reminder push notifications
+// ─────────────────────────────────────────────────────────────────────────────
+function RentalFollowupsTab() {
+    const [loading, setLoading] = useState(true);
+    const [preview, setPreview] = useState(null);
+    const [triggers, setTriggers] = useState([]);
+    const [running, setRunning] = useState(false);
+    const [seeding, setSeeding] = useState(false);
+    const [runResult, setRunResult] = useState(null);
+    const [error, setError] = useState(null);
+
+    const load = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const [prevRes, trigRes] = await Promise.all([
+                fetch('/api/cron/rental-reminders?preview=1').then(r => r.json()),
+                fetch('/api/notifications/triggers').then(r => r.json()),
+            ]);
+            if (prevRes.success) setPreview(prevRes);
+            else setError(prevRes.error || 'Failed to load rental follow-ups');
+            if (trigRes.success) setTriggers(trigRes.data || []);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => { load(); }, []);
+
+    const RENTAL_EVENTS = [
+        { id: 'rent_due_reminder', label: 'Rent Due / Overdue Reminder' },
+        { id: 'rental_contract_expiring', label: 'Final Month Follow-up (Call CX)' },
+        { id: 'rental_contract_ended', label: 'Contract Ended Follow-up' },
+        { id: 'rental_terminated', label: 'Contract Terminated Alert' },
+        { id: 'rental_contract_created', label: 'New Rental Created Alert' },
+    ];
+
+    const missingAdminCount = RENTAL_EVENTS.filter(ev =>
+        !triggers.some(t => t.event_type === ev.id && t.channel === 'push' && t.is_active && (t.audience || []).includes('admins'))
+    ).length;
+
+    const handleSetupTriggers = async () => {
+        setSeeding(true);
+        try {
+            const res = await fetch('/api/notifications/triggers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'seed_rental_admin_defaults' }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Setup failed');
+            await load();
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setSeeding(false);
+        }
+    };
+
+    const handleRunNow = async (ignoreDailyDedup = false) => {
+        setRunning(true);
+        setRunResult(null);
+        setError(null);
+        try {
+            const res = await fetch('/api/cron/rental-reminders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ includeAllDue: true, ignoreDailyDedup }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Dispatch failed');
+            setRunResult(data);
+            await load();
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setRunning(false);
+        }
+    };
+
+    return (
+        <div style={{ display: 'grid', gap: '16px' }}>
+            <div style={{ padding: '12px 16px', backgroundColor: '#6366f110', borderRadius: 'var(--radius-md)', border: '1px solid #6366f130' }}>
+                <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
+                    Automated rental follow-ups run daily at <strong>10:00 AM IST</strong> (excluding terminated contracts) and send push + in-app notifications to Admin Web, Admin Android APK, and configured customer triggers.
+                </p>
+            </div>
+
+            {error && (
+                <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-md)', backgroundColor: '#ef444415', border: '1px solid #ef444440', color: '#ef4444', fontSize: '13px' }}>
+                    ❌ {error}
+                </div>
+            )}
+
+            {/* Admin Push Trigger Status Card */}
+            <SectionCard
+                title="Admin Push Trigger Readiness"
+                subtitle="Active push notification rules targeting Admins (Web & Android APK)"
+                action={
+                    missingAdminCount > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleSetupTriggers}
+                            disabled={seeding}
+                            className="btn btn-primary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 12px' }}
+                        >
+                            {seeding ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+                            {seeding ? 'Setting up...' : `Enable ${missingAdminCount} Missing Admin Trigger${missingAdminCount === 1 ? '' : 's'}`}
+                        </button>
+                    )
+                }
+            >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    {RENTAL_EVENTS.map(ev => {
+                        const adminTrig = triggers.find(t => t.event_type === ev.id && t.channel === 'push' && (t.audience || []).includes('admins'));
+                        const custTrig = triggers.find(t => t.event_type === ev.id && t.channel === 'push' && (t.audience || []).includes('customers'));
+                        const isReady = Boolean(adminTrig?.is_active);
+                        return (
+                            <div key={ev.id} style={{
+                                padding: '10px 12px', borderRadius: '8px',
+                                backgroundColor: 'var(--bg-secondary)',
+                                border: `1px solid ${isReady ? '#10b98140' : '#f59e0b40'}`
+                            }}>
+                                <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>{ev.label}</div>
+                                <div style={{ fontSize: '11px', color: isReady ? '#10b981' : '#f59e0b', fontWeight: 600 }}>
+                                    Admin Push: {isReady ? '● Active' : (adminTrig ? '○ Paused' : '○ Not Configured')}
+                                </div>
+                                <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                                    Customer Push: {custTrig?.is_active ? '● Active' : '○ Not active'}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </SectionCard>
+
+            {/* Pending Rental Follow-ups Preview & Dispatch */}
+            <SectionCard
+                title={`Active Rental Follow-ups Queue (${preview?.items?.length || 0})`}
+                subtitle={preview ? `Evaluated ${preview.evaluated} active (non-terminated) rentals for ${preview.todayStr}` : 'Checking active rentals...'}
+                action={
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            onClick={load}
+                            disabled={loading || running}
+                            className="btn btn-secondary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 12px' }}
+                        >
+                            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                            Refresh
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleRunNow(false)}
+                            disabled={running || loading}
+                            className="btn btn-primary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 12px' }}
+                        >
+                            {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                            {running ? 'Dispatching...' : 'Send Pending Follow-ups Now'}
+                        </button>
+                    </div>
+                }
+            >
+                {runResult && (
+                    <div style={{
+                        padding: '12px 14px', marginBottom: '14px', borderRadius: '8px',
+                        backgroundColor: '#10b98112', border: '1px solid #10b98135', fontSize: '13px',
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px'
+                    }}>
+                        <div>
+                            <strong style={{ color: '#10b981' }}>✓ Dispatch complete:</strong>{' '}
+                            {runResult.dispatchedCount} item(s) triggered ({runResult.totalSent} push sent{runResult.totalFailed ? `, ${runResult.totalFailed} failed` : ''})
+                            {runResult.skippedDuplicateCount > 0 ? ` · ${runResult.skippedDuplicateCount} already sent today` : ''}.
+                        </div>
+                        {runResult.skippedDuplicateCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => handleRunNow(true)}
+                                disabled={running}
+                                style={{
+                                    padding: '4px 10px', borderRadius: '6px', border: '1px solid #6366f150',
+                                    backgroundColor: '#6366f115', color: '#818cf8', fontSize: '11px', fontWeight: 700, cursor: 'pointer'
+                                }}
+                            >
+                                Force Re-send All
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {loading ? (
+                    <div style={{ textAlign: 'center', padding: '32px' }}><Loader2 size={24} className="animate-spin" /></div>
+                ) : !preview?.items?.length ? (
+                    <div style={{ textAlign: 'center', padding: '32px', color: 'var(--text-secondary)', border: '2px dashed var(--border-primary)', borderRadius: 'var(--radius-md)' }}>
+                        <CheckCircle size={32} style={{ color: '#10b981', marginBottom: '8px' }} />
+                        <p style={{ margin: 0, fontWeight: 600 }}>All active rentals are up to date — no due/expiring follow-ups pending today.</p>
+                    </div>
+                ) : (
+                    <div style={{ display: 'grid', gap: '10px' }}>
+                        {preview.items.map((item, idx) => {
+                            const badgeColor =
+                                item.event_type === 'rental_contract_ended' ? '#ef4444'
+                                : item.event_type === 'rental_contract_expiring' ? '#f59e0b'
+                                : '#6366f1';
+                            return (
+                                <div key={`${item.dedup_key}-${idx}`} style={{
+                                    padding: '12px 14px', borderRadius: '8px',
+                                    backgroundColor: 'var(--bg-secondary)', border: `1px solid ${badgeColor}40`,
+                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px'
+                                }}>
+                                    <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <span style={{
+                                                fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '99px',
+                                                backgroundColor: `${badgeColor}18`, color: badgeColor
+                                            }}>
+                                                {item.category}
+                                            </span>
+                                            <strong style={{ fontSize: '14px' }}>{item.customer_name}</strong>
+                                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>• {item.product_name}</span>
+                                        </div>
+                                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                                            {item.status_label} · Rent: ₹{Number(item.amount || 0).toLocaleString('en-IN')}/mo
+                                            {item.due_date ? ` · Due: ${item.due_date}` : ''}
+                                            {item.end_date ? ` · Ends: ${item.end_date}` : ''}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </SectionCard>
+        </div>
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main NotificationCenter
 // ─────────────────────────────────────────────────────────────────────────────
 export default function NotificationCenter() {
     const [activeTab, setActiveTab] = useState('channels');
     const [channelSettings, setChannelSettings] = useState({ push: true, whatsapp: true });
+    const [adminDeviceCount, setAdminDeviceCount] = useState(0);
+
+    const loadChannelSettings = async () => {
+        try {
+            const res = await fetch('/api/notifications/channels');
+            const data = await res.json();
+            if (data.success) {
+                if (data.channels) setChannelSettings(data.channels);
+                if (typeof data.adminDeviceCount === 'number') setAdminDeviceCount(data.adminDeviceCount);
+            }
+        } catch (err) {
+            console.warn('Failed to load channel settings:', err);
+        }
+    };
+
+    useEffect(() => {
+        loadChannelSettings();
+    }, []);
+
+    const handleToggleChannel = async (channelId) => {
+        const next = { ...channelSettings, [channelId]: !(channelSettings[channelId] !== false) };
+        setChannelSettings(next);
+        try {
+            await fetch('/api/notifications/channels', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(next),
+            });
+        } catch (err) {
+            console.error('Failed to save channel settings:', err);
+        }
+    };
 
     const tabs = [
         { id: 'channels', label: 'Channels', icon: Smartphone },
+        { id: 'rentals', label: 'Rental Follow-ups', icon: CalendarClock },
         { id: 'templates', label: 'Templates', icon: MessageSquare },
         { id: 'audience', label: 'Audience', icon: Users },
         { id: 'triggers', label: 'Triggers', icon: Zap },
@@ -1122,7 +1563,15 @@ export default function NotificationCenter() {
             </div>
 
             {/* Tab Content */}
-            {activeTab === 'channels' && <ChannelsTab channelSettings={channelSettings} setChannelSettings={setChannelSettings} />}
+            {activeTab === 'channels' && (
+                <ChannelsTab
+                    channelSettings={channelSettings}
+                    onToggleChannel={handleToggleChannel}
+                    adminDeviceCount={adminDeviceCount}
+                    onRefreshDevices={loadChannelSettings}
+                />
+            )}
+            {activeTab === 'rentals' && <RentalFollowupsTab />}
             {activeTab === 'templates' && <TemplatesTab />}
             {activeTab === 'audience' && <AudienceTab />}
             {activeTab === 'triggers' && <TriggersTab />}

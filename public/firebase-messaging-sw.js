@@ -119,11 +119,11 @@ messaging.onBackgroundMessage((payload) => {
         body,
         icon:             '/icons/icon-192x192.png',
         badge:            '/icons/badge-72x72.png',
-        data:             { link },
+        data:             { ...d, link },
         requireInteraction: true,           // stays until user dismisses
         vibrate:          [200, 100, 200],
-        tag:              d.job_id || 'sorted-notification',  // collapses duplicates
-        renotify:         false,
+        tag:              d.tag || d.notification_id || d.rental_id || d.job_id || `sorted-${Date.now()}`,
+        renotify:         true,
         actions: [
             { action: 'open', title: 'Open App' },
             { action: 'dismiss', title: 'Dismiss' },
@@ -189,8 +189,9 @@ self.addEventListener('push', (event) => {
             body,
             icon:   '/icons/icon-192x192.png',
             badge:  '/icons/badge-72x72.png',
-            data:   { link },
-            tag:    d.job_id || 'sorted-push',
+            data:   { ...d, link },
+            tag:    d.tag || d.notification_id || d.rental_id || d.job_id || `sorted-push-${Date.now()}`,
+            renotify: true,
             requireInteraction: true,
             vibrate: [200, 100, 200],
         })

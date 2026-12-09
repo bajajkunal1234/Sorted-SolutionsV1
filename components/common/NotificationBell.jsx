@@ -81,7 +81,12 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
     useEffect(() => {
         fetchInbox();
         const interval = setInterval(fetchInbox, 30000);
-        return () => clearInterval(interval);
+        const onPush = () => fetchInbox();
+        window.addEventListener('app-push-received', onPush);
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener('app-push-received', onPush);
+        };
     }, [recipientId, recipientType]);
 
     // Refresh on open

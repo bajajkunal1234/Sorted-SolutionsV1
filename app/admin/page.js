@@ -49,6 +49,8 @@ export default function AdminApp() {
     const [authChecked, setAuthChecked] = useState(false)
     const [adminId, setAdminId] = useState(null)
     const [mounted, setMounted] = useState(false)
+    const [foregroundToast, setForegroundToast] = useState(null)
+    const [dismissedNotifBanner, setDismissedNotifBanner] = useState(false)
 
     useEffect(() => {
         setMounted(true)
@@ -313,10 +315,26 @@ export default function AdminApp() {
         };
         window.addEventListener('app-notification-opened', handleNotificationOpened);
 
+        let toastTimer = null;
+        const handlePushReceived = (e) => {
+            const detail = e.detail || {};
+            setForegroundToast({
+                id: Date.now(),
+                title: detail.title || 'New Notification',
+                body: detail.body || '',
+                link: detail.data?.link || '',
+            });
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => setForegroundToast(null), 8000);
+        };
+        window.addEventListener('app-push-received', handlePushReceived);
+
         return () => {
             delete window.processAdminTargetParams;
             window.removeEventListener('popstate', handlePopState);
             window.removeEventListener('app-notification-opened', handleNotificationOpened);
+            window.removeEventListener('app-push-received', handlePushReceived);
+            if (toastTimer) clearTimeout(toastTimer);
         };
     }, []);
 
@@ -467,24 +485,98 @@ export default function AdminApp() {
 
     return (
         <div className="admin-app">
-            {/* ── iOS notification prompt banner ── */}
-            {needsNotifPrompt && (
+            {/* ── Web push permission prompt banner ── */}
+            {needsNotifPrompt && !dismissedNotifBanner && (
                 <div style={{
                     position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
                     backgroundColor: '#f59e0b', color: '#0f172a',
                     padding: '10px 16px', display: 'flex', alignItems: 'center',
                     justifyContent: 'space-between', gap: 12, fontSize: 13, fontWeight: 600,
                 }}>
-                    <span>🔔 Tap to enable push notifications</span>
-                    <button
-                        onClick={enableNotifications}
-                        style={{
-                            padding: '6px 14px', backgroundColor: '#0f172a', color: '#f59e0b',
-                            border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer', fontSize: 13,
-                        }}
-                    >
-                        Enable
-                    </button>
+                    <span>🔔 Enable push notifications for real-time rental &amp; job alerts</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button
+                            onClick={enableNotifications}
+                            style={{
+                                padding: '6px 14px', backgroundColor: '#0f172a', color: '#f59e0b',
+                                border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer', fontSize: 13,
+                            }}
+                        >
+                            Enable
+                        </button>
+                        <button
+                            onClick={() => setDismissedNotifBanner(true)}
+                            title="Dismiss"
+                            style={{
+                                padding: '4px 8px', backgroundColor: 'transparent', color: '#0f172a',
+                                border: 'none', fontWeight: 700, cursor: 'pointer', fontSize: 16, lineHeight: 1,
+                            }}
+                        >
+                            ×
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Foreground push toast (Web + Android APK) ── */}
+            {foregroundToast && (
+                <div style={{
+                    position: 'fixed',
+                    top: needsNotifPrompt && !dismissedNotifBanner ? 54 : 16,
+                    right: 16,
+                    left: 16,
+                    maxWidth: 420,
+                    margin: '0 auto',
+                    zIndex: 10000,
+                    backgroundColor: '#13192b',
+                    border: '1px solid #6366f1',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                    boxShadow: '0 14px 36px rgba(0,0,0,0.45)',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    color: '#f8fafc',
+                }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#a5b4fc', marginBottom: 2 }}>
+                            🔔 {foregroundToast.title}
+                        </div>
+                        {foregroundToast.body && (
+                            <div style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.4 }}>
+                                {foregroundToast.body}
+                            </div>
+                        )}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {foregroundToast.link && (
+                            <button
+                                onClick={() => {
+                                    const link = foregroundToast.link;
+                                    setForegroundToast(null);
+                                    if (typeof window.processAdminTargetParams === 'function') {
+                                        window.processAdminTargetParams(link);
+                                    }
+                                }}
+                                style={{
+                                    padding: '5px 10px', borderRadius: 7, border: 'none',
+                                    backgroundColor: '#6366f1', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                                }}
+                            >
+                                View
+                            </button>
+                        )}
+                        <button
+                            onClick={() => setForegroundToast(null)}
+                            style={{
+                                padding: '4px 6px', borderRadius: 6, border: 'none',
+                                backgroundColor: 'rgba(255,255,255,0.08)', color: '#94a3b8', fontSize: 14, cursor: 'pointer', lineHeight: 1,
+                            }}
+                        >
+                            ×
+                        </button>
+                    </div>
                 </div>
             )}
 
