@@ -9,6 +9,7 @@ import {
     sanitizePartner,
 } from '@/lib/partnerAuth';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
+import { fireNotification } from '@/lib/fire-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -175,6 +176,18 @@ export async function POST(request) {
                 metadata: { technician_id: created.id, tier: startTier },
                 source: 'Partner App',
             }).catch(() => {});
+
+            await fireNotification('partner_onboarding_started', {
+                technician_id: String(created.id),
+                partner_name: fullName,
+                technician_name: fullName,
+                partner_phone: `+91${phone10}`,
+                customer_phone: `+91${phone10}`,
+                tier: startTier,
+                link: '/admin?tab=reports&section=partner-app&subTab=applications',
+                tag: `partner-start-${created.id}`,
+                fallback_message: `${fullName} (+91${phone10}) started Partner Onboarding (Tier: ${startTier}).`,
+            }).catch(err => console.error('[partner/auth] fireNotification error:', err.message));
 
             return NextResponse.json({
                 success: true,

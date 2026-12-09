@@ -1,5 +1,6 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { ensureAdminRentalTriggers } from '@/lib/rental-reminders';
+import { ensureAdminPartnerTriggers } from '@/lib/partner-notifications';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,15 @@ export async function POST(request) {
     if (body.action === 'seed_rental_admin_defaults') {
         try {
             const res = await ensureAdminRentalTriggers(supabase);
+            return NextResponse.json({ success: true, ...res });
+        } catch (err) {
+            return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        }
+    }
+
+    if (body.action === 'seed_partner_admin_defaults') {
+        try {
+            const res = await ensureAdminPartnerTriggers(supabase);
             return NextResponse.json({ success: true, ...res });
         } catch (err) {
             return NextResponse.json({ success: false, error: err.message }, { status: 500 });

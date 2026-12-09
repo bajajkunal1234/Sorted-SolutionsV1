@@ -621,7 +621,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
                         searchTerm={searchTerm}
                         setSearchTerm={setSearchTerm}
                         initialSubTab={
-                            customSubTab || (activeSection === 'technicians' || activeSection === 'incentives'
+                            customSubTab || (activeSection === 'technicians' || activeSection === 'incentives' || activeSection === 'partner-app'
                                 ? (currentTechSubTab || initialTechSubTab)
                                 : null)
                         }

@@ -3,6 +3,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { authenticatePartnerRequest, sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
 import { logInteractionServer } from '@/lib/log-interaction-server';
+import { fireNotification } from '@/lib/fire-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,15 +131,20 @@ export async function PUT(request) {
             updatePayload.onboarding_status = 'submitted';
             updatePayload.status = 'pending_approval';
 
-            // Notify Admin inside app_notifications
-            await safeSupabaseCall(supabase.from('app_notifications').insert({
-                recipient_type: 'admin',
-                recipient_id: 'admin',
-                title: 'New Partner Application — Interview Call Needed',
-                message: `${updatePayload.name} submitted onboarding details (${derivedSkills.length} appliances, ${includedPins.length} pincodes). Call for interview & further process.`,
-                link: '/admin?tab=reports',
-                is_read: false,
-            }));
+            await fireNotification('partner_application_submitted', {
+                technician_id: String(partner.id),
+                partner_name: updatePayload.name,
+                technician_name: updatePayload.name,
+                partner_phone: partner.phone || mergedOnboardingData.phone || '',
+                customer_phone: partner.phone || mergedOnboardingData.phone || '',
+                skills: derivedSkills.length > 0 ? derivedSkills.join(', ') : 'General Appliances',
+                pincodes: `${includedPins.length} pincode${includedPins.length === 1 ? '' : 's'}`,
+                tier: partner.partner_tier || 'freelance',
+                experience: `${derivedYearsExperience ?? 0} yrs`,
+                link: '/admin?tab=reports&section=partner-app&subTab=applications',
+                tag: `partner-submit-${partner.id}`,
+                fallback_message: `${updatePayload.name} submitted onboarding details (${derivedSkills.length} appliances, ${includedPins.length} pincodes). Call for interview & further process.`,
+            }).catch(err => console.error('[partner/onboarding] fireNotification error:', err.message));
 
             logInteractionServer({
                 type: 'partner-onboarding-submitted',

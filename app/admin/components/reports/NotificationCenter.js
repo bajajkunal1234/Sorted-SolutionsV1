@@ -47,11 +47,15 @@ const JOB_EVENTS = [
     { id: 'payment_partial', label: 'Partial Payment Recorded', icon: '⚡' },
     { id: 'invoice_generated', label: 'Invoice Generated', icon: '🧾' },
     { id: 'rental_terminated', label: 'Rental / AMC Contract Terminated', icon: '🚫' },
+    // Partner onboarding events
+    { id: 'partner_onboarding_started', label: 'Partner Started Onboarding', icon: '🤝' },
+    { id: 'partner_application_submitted', label: 'Partner Application Submitted (Interview Stage)', icon: '📋' },
 ];
 
 const TEMPLATE_TYPES = [
     { id: 'job_notification', label: 'Job Notification', channel: 'both' },
     { id: 'booking_confirmation', label: 'Booking Confirmation', channel: 'both' },
+    { id: 'partner_onboarding', label: 'Partner Onboarding / Application', channel: 'both' },
     { id: 'rental_followup', label: 'Rental Reminder / Follow-up', channel: 'both' },
     { id: 'invoice_whatsapp', label: 'Invoice Whatsapp Message', channel: 'whatsapp' },
     { id: 'quotation_whatsapp', label: 'Quotation Whatsapp Message', channel: 'whatsapp' },
@@ -387,7 +391,7 @@ function TemplatesTab() {
                             <label style={{ display: 'block', fontWeight: 600, marginBottom: '6px', fontSize: '13px' }}>Message Content *</label>
                             <textarea className="form-control" rows={5} value={form.content} onChange={e => setForm(p => ({ ...p, content: e.target.value }))} placeholder="Hi {customer_name}, your job #{job_id} has been completed!" style={{ resize: 'vertical' }} />
                             <p style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                                Use {'{'}<code>variable_name</code>{'}'} for dynamic values (e.g. <code>customer_name</code>, <code>product_name</code>, <code>amount</code>, <code>due_date</code>, <code>end_date</code>, <code>days_remaining</code>, <code>notes</code>, <code>job_id</code>).
+                                Use {'{'}<code>variable_name</code>{'}'} for dynamic values (e.g. <code>customer_name</code>, <code>partner_name</code>, <code>partner_phone</code>, <code>skills</code>, <code>pincodes</code>, <code>product_name</code>, <code>amount</code>, <code>due_date</code>, <code>end_date</code>, <code>notes</code>, <code>job_id</code>).
                             </p>
                         </div>
                         <div>
@@ -479,6 +483,7 @@ function TriggersTab() {
     const [saving, setSaving] = useState(false);
     const [toggling, setToggling] = useState(null);
     const [seedingRental, setSeedingRental] = useState(false);
+    const [seedingPartner, setSeedingPartner] = useState(false);
 
     const emptyForm = { event_type: 'job_completed', channel: 'push', template_id: '', audience: ['customers'], delay_minutes: 0, is_active: true, sound: 'default' };
     const [form, setForm] = useState(emptyForm);
@@ -498,6 +503,9 @@ function TriggersTab() {
     const missingAdminRentalEvents = ['rent_due_reminder', 'rental_contract_expiring', 'rental_contract_ended', 'rental_terminated', 'rental_contract_created']
         .filter(ev => !triggers.some(t => t.event_type === ev && t.channel === 'push' && (t.audience || []).includes('admins')));
 
+    const missingAdminPartnerEvents = ['partner_onboarding_started', 'partner_application_submitted']
+        .filter(ev => !triggers.some(t => t.event_type === ev && t.channel === 'push' && (t.audience || []).includes('admins')));
+
     const seedAdminRentalTriggers = async () => {
         setSeedingRental(true);
         try {
@@ -513,6 +521,24 @@ function TriggersTab() {
             }
         } finally {
             setSeedingRental(false);
+        }
+    };
+
+    const seedAdminPartnerTriggers = async () => {
+        setSeedingPartner(true);
+        try {
+            const res = await fetch('/api/notifications/triggers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'seed_partner_admin_defaults' }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                await reload();
+                fetch('/api/notifications/templates').then(r => r.json()).then(d => { if (d.success) setTemplates(d.data); });
+            }
+        } finally {
+            setSeedingPartner(false);
         }
     };
 
@@ -564,6 +590,29 @@ function TriggersTab() {
                     >
                         {seedingRental ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
                         {seedingRental ? 'Creating...' : 'Setup Admin Rental Triggers'}
+                    </button>
+                </div>
+            )}
+
+            {!loading && missingAdminPartnerEvents.length > 0 && (
+                <div style={{
+                    padding: '12px 16px', marginBottom: '16px', borderRadius: 'var(--radius-md)',
+                    backgroundColor: '#6366f114', border: '1px solid #6366f145',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px'
+                }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                        <strong style={{ color: '#818cf8' }}>Admin Partner Onboarding Push Triggers Missing ({missingAdminPartnerEvents.length}):</strong>{' '}
+                        Auto-create Admin push rules for Partner Started Onboarding &amp; Application Submitted (Interview Stage).
+                    </div>
+                    <button
+                        type="button"
+                        onClick={seedAdminPartnerTriggers}
+                        disabled={seedingPartner}
+                        className="btn btn-primary"
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 12px' }}
+                    >
+                        {seedingPartner ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+                        {seedingPartner ? 'Creating...' : 'Setup Admin Partner Triggers'}
                     </button>
                 </div>
             )}
