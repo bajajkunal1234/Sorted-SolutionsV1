@@ -22,7 +22,7 @@ import {
 } from '@/lib/partnerConfig';
 import { JOB_STATUSES } from '@/lib/jobStatuses';
 import PartnerOnboardingWizard from './PartnerOnboardingWizard';
-import JobDetailView from '@/components/technician/JobDetailView';
+import PartnerJobDetail from './PartnerJobDetail';
 
 const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
     ssr: false,
@@ -118,6 +118,20 @@ export default function PartnerApp() {
     const confirmationResultRef = useRef(null);
     const recaptchaVerifierRef = useRef(null);
     const verifiedOtpRef = useRef({ phone10: '', firebaseUid: null, verified: false });
+
+    // Force crisp light theme variables across /partner and any document.body portals (RepairCalculator / CollectPaymentFlow)
+    useEffect(() => {
+        if (typeof document === 'undefined') return undefined;
+        const prevTheme = document.documentElement.getAttribute('data-theme');
+        document.documentElement.setAttribute('data-theme', 'light');
+        return () => {
+            if (prevTheme) {
+                document.documentElement.setAttribute('data-theme', prevTheme);
+            } else {
+                document.documentElement.removeAttribute('data-theme');
+            }
+        };
+    }, []);
 
     const showToast = (msg, type = 'success') => {
         setToast({ msg, type });
@@ -419,9 +433,9 @@ export default function PartnerApp() {
         setActionBusy(true);
         try {
             await callDashboardAction({ action: 'accept_offer', jobId });
-            showToast('Job accepted and moved to Ongoing!');
+            showToast('Job accepted! Added to New (Scheduled).');
             await fetchDashboard();
-            setActiveTab('ongoing');
+            setActiveTab('new');
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
@@ -484,8 +498,10 @@ export default function PartnerApp() {
     const firstName = partner?.name ? String(partner.name).trim().split(' ')[0] : 'partner';
 
     const todayJobs = dashboard?.todayJobs || [];
+    const newScheduledJobs = dashboard?.newScheduledJobs || [];
     const newOffers = dashboard?.newOffers || [];
     const ongoingJobs = dashboard?.ongoingJobs || [];
+    const totalNewJobsCount = newScheduledJobs.length + newOffers.length;
     const targetStats = dashboard?.targetStats || {};
     const moneySummary = dashboard?.moneySummary || {};
     const quickAvailability = dashboard?.quickAvailability || [
@@ -710,9 +726,39 @@ export default function PartnerApp() {
         },
     };
 
+    const renderAssignedJobCard = (job, badgeOverride = null) => {
+        const badge = badgeOverride || getStatusBadgeMeta(job.canonical_status);
+        return (
+            <div
+                key={job.id}
+                onClick={() => setActiveJobModal(job)}
+                style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff', cursor: 'pointer' }}
+            >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ padding: '3px 8px', borderRadius: 6, backgroundColor: badge.bg, color: badge.color, fontSize: 11, fontWeight: 700 }}>
+                        {badge.label}
+                    </span>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b' }}>#{job.job_number}</span>
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                    {job.customer_name || job.customer?.name || 'Customer'}
+                </div>
+                <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
+                    {job.appliance || job.category} {job.issue ? `· ${job.issue}` : ''}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, fontSize: 12, color: '#64748b' }}>
+                    <span>
+                        {job.property?.locality || 'Mumbai'} · {job.scheduled_date || 'Today'} {job.scheduled_time ? `· ${job.scheduled_time}` : ''}
+                    </span>
+                    <span style={{ color: '#2563eb', fontWeight: 700 }}>Open Job →</span>
+                </div>
+            </div>
+        );
+    };
+
     const visibleTabs = [
         { id: 'home', label: 'Home', icon: Home, locked: false },
-        { id: 'new', label: 'New', icon: FileText, badge: isApproved ? (newOffers.length || 0) : 0, badgeBg: '#2563eb', locked: !isApproved },
+        { id: 'new', label: 'New', icon: FileText, badge: isApproved ? (totalNewJobsCount || 0) : 0, badgeBg: '#2563eb', locked: !isApproved },
         { id: 'ongoing', label: 'Ongoing', icon: Clock, badge: isApproved ? (ongoingJobs.length || 0) : 0, badgeBg: '#ef4444', locked: !isApproved },
         { id: 'target', label: 'Target', icon: Target, locked: !isApproved },
         { id: 'money', label: 'Money', icon: Wallet, locked: !isApproved },
@@ -739,7 +785,7 @@ export default function PartnerApp() {
                 display: 'flex',
                 flexDirection: 'column',
                 boxShadow: '0 0 40px rgba(15,23,42,0.08)',
-                paddingBottom: 'calc(68px + env(safe-area-inset-bottom))',
+                paddingBottom: isApproved && activeJobModal ? 0 : 'calc(68px + env(safe-area-inset-bottom))',
             }}>
                 {/* Toast Notification */}
                 {toast && (
@@ -763,6 +809,17 @@ export default function PartnerApp() {
                     </div>
                 )}
 
+                {isApproved && activeJobModal ? (
+                    <PartnerJobDetail
+                        job={activeJobModal}
+                        onClose={() => {
+                            setActiveJobModal(null);
+                            fetchDashboard();
+                        }}
+                        onJobUpdate={() => fetchDashboard()}
+                    />
+                ) : (
+                    <>
                 {/* ═══════════════ HOMEPAGE TOP BAR & CONTENT (UC PARTNER LAYOUT) ═══════════════ */}
                 {activeTab === 'home' && (
                     <>
@@ -1201,7 +1258,7 @@ export default function PartnerApp() {
                             }}
                         >
                             <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                                {newOffers.length === 0 ? 'No new jobs' : `${newOffers.length} new job${newOffers.length > 1 ? 's' : ''}`}
+                                {totalNewJobsCount === 0 ? 'No new jobs' : `${totalNewJobsCount} new job${totalNewJobsCount > 1 ? 's' : ''}`}
                             </span>
                             <ChevronRight size={18} color="#475569" />
                         </button>
@@ -1303,12 +1360,14 @@ export default function PartnerApp() {
                     </>
                 )}
 
-                {/* ═══════════════ NEW JOBS / OFFERS TAB ═══════════════ */}
+                {/* ═══════════════ NEW JOBS (SCHEDULED & OPEN LEADS) TAB ═══════════════ */}
                 {isApproved && activeTab === 'new' && (
                     <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                             <div>
-                                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>New Job Offers</h2>
+                                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>
+                                    New Jobs ({totalNewJobsCount})
+                                </h2>
                                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
                                     {tierCfg.label} · {Number(partner.free_leads_remaining || 0) > 0
                                         ? `${partner.free_leads_remaining} free leads remaining`
@@ -1322,59 +1381,79 @@ export default function PartnerApp() {
                             </button>
                         </div>
 
-                        {newOffers.length === 0 ? (
+                        {newScheduledJobs.length === 0 && newOffers.length === 0 ? (
                             <div style={{ padding: 36, textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 14 }}>
                                 <Briefcase size={32} style={{ opacity: 0.4, marginBottom: 8 }} />
-                                <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>No new open jobs right now</div>
-                                <div style={{ fontSize: 12, marginTop: 4 }}>Make sure your availability is ON and your pincode coverage map covers busy zones.</div>
+                                <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>No new jobs right now</div>
+                                <div style={{ fontSize: 12, marginTop: 4 }}>Scheduled visits and nearby open job offers will appear here.</div>
                             </div>
                         ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                {newOffers.map(offer => (
-                                    <div key={offer.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                                            <span style={{
-                                                padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
-                                                backgroundColor: offer.matchesZone ? '#eff6ff' : '#f1f5f9',
-                                                color: offer.matchesZone ? '#1d4ed8' : '#475569',
-                                            }}>
-                                                {offer.matchesZone ? 'In Your Pincode Zone' : 'Nearby Zone'} {offer.pincode ? `· ${offer.pincode}` : ''}
-                                            </span>
-                                            <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead || offer.leadFee === 0 ? '#047857' : '#b45309' }}>
-                                                {offer.usesFreeLead ? 'FREE (1 Free Lead)' : offer.leadFee > 0 ? `Lead Fee: ₹${offer.leadFee}` : 'Company Paid Lead'}
-                                            </span>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                                {newScheduledJobs.length > 0 && (
+                                    <div>
+                                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+                                            New (Scheduled) · {newScheduledJobs.length}
                                         </div>
-                                        <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-                                            {offer.appliance || offer.category} {offer.brand ? `· ${offer.brand}` : ''}
-                                        </div>
-                                        <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
-                                            {offer.issue || offer.description || 'Diagnostic & Service Visit'}
-                                        </div>
-                                        <div style={{ fontSize: 12, color: '#64748b', marginTop: 6, display: 'flex', gap: 10 }}>
-                                            <span>{offer.property?.locality || 'Mumbai'}</span>
-                                            <span>•</span>
-                                            <span>{offer.scheduled_date || 'Today'} {offer.scheduled_time || ''}</span>
-                                        </div>
-                                        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRejectOffer(offer.id)}
-                                                disabled={actionBusy}
-                                                style={{ flex: 1, padding: '10px', borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
-                                            >
-                                                Decline
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleAcceptOffer(offer.id)}
-                                                disabled={actionBusy}
-                                                style={{ flex: 2, padding: '10px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
-                                            >
-                                                Accept Job
-                                            </button>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                            {newScheduledJobs.map(job => renderAssignedJobCard(job, { label: 'New (Scheduled)', bg: '#eff6ff', color: '#1d4ed8' }))}
                                         </div>
                                     </div>
-                                ))}
+                                )}
+
+                                {newOffers.length > 0 && (
+                                    <div>
+                                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+                                            Open Job Offers · {newOffers.length}
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                            {newOffers.map(offer => (
+                                                <div key={offer.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                                        <span style={{
+                                                            padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
+                                                            backgroundColor: offer.matchesZone ? '#eff6ff' : '#f1f5f9',
+                                                            color: offer.matchesZone ? '#1d4ed8' : '#475569',
+                                                        }}>
+                                                            {offer.matchesZone ? 'In Your Pincode Zone' : 'Nearby Zone'} {offer.pincode ? `· ${offer.pincode}` : ''}
+                                                        </span>
+                                                        <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead || offer.leadFee === 0 ? '#047857' : '#b45309' }}>
+                                                            {offer.usesFreeLead ? 'FREE (1 Free Lead)' : offer.leadFee > 0 ? `Lead Fee: ₹${offer.leadFee}` : 'Company Paid Lead'}
+                                                        </span>
+                                                    </div>
+                                                    <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                                                        {offer.appliance || offer.category} {offer.brand ? `· ${offer.brand}` : ''}
+                                                    </div>
+                                                    <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
+                                                        {offer.issue || offer.description || 'Diagnostic & Service Visit'}
+                                                    </div>
+                                                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 6, display: 'flex', gap: 10 }}>
+                                                        <span>{offer.property?.locality || 'Mumbai'}</span>
+                                                        <span>•</span>
+                                                        <span>{offer.scheduled_date || 'Today'} {offer.scheduled_time || ''}</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRejectOffer(offer.id)}
+                                                            disabled={actionBusy}
+                                                            style={{ flex: 1, padding: '10px', borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                                        >
+                                                            Decline
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAcceptOffer(offer.id)}
+                                                            disabled={actionBusy}
+                                                            style={{ flex: 2, padding: '10px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                                        >
+                                                            Accept Job
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -1389,7 +1468,7 @@ export default function PartnerApp() {
                                     Ongoing Jobs ({ongoingJobs.length})
                                 </h2>
                                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                                    Tap any job to check in, upload photos, create quote/invoice, or collect payment
+                                    Active jobs in progress, diagnosis, quoting, or awaiting parts
                                 </p>
                             </div>
                             <button type="button" onClick={() => fetchDashboard()} style={{ padding: 8, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: '#ffffff', cursor: 'pointer', color: '#334155' }}>
@@ -1401,37 +1480,11 @@ export default function PartnerApp() {
                             <div style={{ padding: 36, textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 14 }}>
                                 <Clock size={32} style={{ opacity: 0.4, marginBottom: 8 }} />
                                 <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>No ongoing jobs right now</div>
-                                <div style={{ fontSize: 12, marginTop: 4 }}>Accepted and admin-assigned jobs appear here.</div>
+                                <div style={{ fontSize: 12, marginTop: 4 }}>Scheduled visits are in the New tab until you start work.</div>
                             </div>
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                {ongoingJobs.map(job => {
-                                    const badge = getStatusBadgeMeta(job.canonical_status);
-                                    return (
-                                        <div
-                                            key={job.id}
-                                            onClick={() => setActiveJobModal(job)}
-                                            style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff', cursor: 'pointer' }}
-                                        >
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                                                <span style={{ padding: '3px 8px', borderRadius: 6, backgroundColor: badge.bg, color: badge.color, fontSize: 11, fontWeight: 700 }}>
-                                                    {badge.label}
-                                                </span>
-                                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b' }}>#{job.job_number}</span>
-                                            </div>
-                                            <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-                                                {job.customer_name || job.customer?.name || 'Customer'}
-                                            </div>
-                                            <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
-                                                {job.appliance || job.category} {job.issue ? `· ${job.issue}` : ''}
-                                            </div>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, fontSize: 12, color: '#64748b' }}>
-                                                <span>{job.property?.locality || 'Mumbai'} · {job.scheduled_time || 'Scheduled'}</span>
-                                                <span style={{ color: '#2563eb', fontWeight: 700 }}>Open Job →</span>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                {ongoingJobs.map(job => renderAssignedJobCard(job))}
                             </div>
                         )}
                     </div>
@@ -2207,22 +2260,7 @@ export default function PartnerApp() {
                         </div>
                     </div>
                 )}
-
-                {/* ═══════════════ EMBEDDED JOB WORKSPACE MODAL ═══════════════ */}
-                {activeJobModal && (
-                    <div
-                        data-theme="dark"
-                        style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: '#0f172a', color: '#f8fafc', overflowY: 'auto' }}
-                    >
-                        <JobDetailView
-                            job={activeJobModal}
-                            onClose={() => {
-                                setActiveJobModal(null);
-                                fetchDashboard();
-                            }}
-                            onJobUpdate={() => fetchDashboard()}
-                        />
-                    </div>
+                    </>
                 )}
             </div>
         </div>

@@ -159,8 +159,12 @@ export async function GET(request) {
             }))
             : [];
 
+        const newScheduledJobs = isEligibleForJobs
+            ? allAssignedJobs.filter(j => j.canonical_status === 'scheduled')
+            : [];
+
         const ongoingJobs = isEligibleForJobs
-            ? allAssignedJobs.filter(j => !['closed', 'cancelled', 'new_job_request'].includes(j.canonical_status))
+            ? allAssignedJobs.filter(j => !['closed', 'cancelled', 'new_job_request', 'scheduled'].includes(j.canonical_status))
             : [];
 
         const todayJobs = isEligibleForJobs
@@ -224,6 +228,7 @@ export async function GET(request) {
             quickAvailability,
             availabilityOverrides: availMap,
             todayJobs,
+            newScheduledJobs,
             newOffers,
             ongoingJobs,
             notifications: notifRes.data || [],

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Phone, MapPin, Clock, FileText, CheckSquare, Wrench, Menu, Activity, Send, FilePlus, ChevronDown, CheckCircle, AlertCircle, Package, Shield, Loader2, Navigation, Camera, Upload, User } from 'lucide-react';
+import { X, ArrowLeft, Phone, MapPin, Clock, FileText, CheckSquare, Wrench, Menu, Activity, Send, FilePlus, ChevronDown, CheckCircle, AlertCircle, Package, Shield, Loader2, Navigation, Camera, Upload, User } from 'lucide-react';
 import JobInteractionsTab from '@/app/admin/components/jobs/JobInteractionsTab';
 import SalesInvoiceForm from '@/app/admin/components/accounts/SalesInvoiceForm';
 import QuotationForm from '@/app/admin/components/accounts/QuotationForm';
@@ -20,7 +20,7 @@ import { formatMobileNumber } from '@/lib/utils/validation';
 const PinDropMap = dynamic(() => import('@/components/common/PinDropMap'), {
     ssr: false,
     loading: () => (
-        <div style={{ height: '220px', width: '100%', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px dashed rgba(56,189,248,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569', fontSize: 13 }}>
+        <div style={{ height: '220px', width: '100%', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px dashed var(--border-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
             🗺️ Loading map...
         </div>
     )
@@ -285,7 +285,7 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                             gap: '14px'
                         }}
                     >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '10px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-primary)', paddingBottom: '10px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                 <span style={{ 
                                     padding: '4px 10px', 
@@ -375,7 +375,7 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument }) => {
                                                         borderRadius: '4px', 
                                                         fontSize: '10px', 
                                                         fontWeight: 700, 
-                                                        backgroundColor: 'rgba(255,255,255,0.06)', 
+                                                        backgroundColor: 'var(--bg-secondary)', 
                                                         color: 'var(--text-primary)',
                                                         border: '1px solid var(--border-primary)'
                                                     }}>
@@ -574,7 +574,58 @@ export const getCurrentVisitNumber = (job) => {
     return num;
 };
 
-export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = true, shouldHideAddress = false }) {
+export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = true, shouldHideAddress = false, fullScreen = false, partnerTheme = false }) {
+    const uiTheme = partnerTheme
+        ? {
+              sheetBg: '#ffffff',
+              sheetBorder: '1px solid #e2e8f0',
+              dragHandle: '#cbd5e1',
+              headingColor: '#0f172a',
+              labelColor: '#334155',
+              subTextColor: '#64748b',
+              cardBg: '#f8fafc',
+              cardBorder: '1px solid #e2e8f0',
+              inputBg: '#f8fafc',
+              inputBorder: '1px solid #cbd5e1',
+              inputColor: '#0f172a',
+              chipBg: '#f8fafc',
+              chipBorder: '1px solid #cbd5e1',
+              chipColor: '#334155',
+              closeBg: '#f1f5f9',
+              closeColor: '#475569',
+              accentBlue: '#2563eb',
+              accentGreen: '#059669',
+              accentAmber: '#b45309',
+              accentRed: '#dc2626',
+              warningBg: '#fffbeb',
+              warningBorder: '1.5px dashed #f59e0b',
+              warningColor: '#b45309',
+          }
+        : {
+              sheetBg: 'linear-gradient(180deg,#1a2332,#0f172a)',
+              sheetBorder: '1px solid rgba(255,255,255,0.1)',
+              dragHandle: 'rgba(255,255,255,0.15)',
+              headingColor: '#f8fafc',
+              labelColor: '#cbd5e1',
+              subTextColor: '#94a3b8',
+              cardBg: 'rgba(255,255,255,0.04)',
+              cardBorder: '1px solid rgba(255,255,255,0.08)',
+              inputBg: 'rgba(255,255,255,0.06)',
+              inputBorder: '1px solid rgba(255,255,255,0.12)',
+              inputColor: '#f8fafc',
+              chipBg: 'rgba(255,255,255,0.03)',
+              chipBorder: '1px solid rgba(255,255,255,0.15)',
+              chipColor: '#cbd5e1',
+              closeBg: 'rgba(255,255,255,0.08)',
+              closeColor: '#94a3b8',
+              accentBlue: '#38bdf8',
+              accentGreen: '#34d399',
+              accentAmber: '#f59e0b',
+              accentRed: '#f87171',
+              warningBg: 'rgba(245, 158, 11, 0.07)',
+              warningBorder: '1px dashed rgba(245, 158, 11, 0.3)',
+              warningColor: '#f59e0b',
+          };
     const [activeTab, setActiveTab] = useState('actions');
     const [editedJob, _setEditedJob] = useState(job);
     const setEditedJob = useCallback((val) => {
@@ -710,7 +761,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             if (techId) {
                                 let sessionToken = null;
                                 try {
-                                    const session = localStorage.getItem('technicianSession') || sessionStorage.getItem('technicianSession');
+                                    const session = localStorage.getItem('technicianSession') || sessionStorage.getItem('technicianSession') || localStorage.getItem('partnerSession');
                                     if (session) {
                                         sessionToken = JSON.parse(session).session_token;
                                     }
@@ -812,7 +863,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
     // Read technician identity from localStorage for CollectPaymentFlow (SSR-safe)
     const { techName, techId } = (() => {
         if (typeof window === 'undefined') return { techName: 'Technician', techId: null };
-        try { const t = JSON.parse(localStorage.getItem('technicianData') || '{}'); return { techName: t.name || 'Technician', techId: t.id || null }; } catch(e) { return { techName: 'Technician', techId: null }; }
+        try { const t = JSON.parse(localStorage.getItem('technicianData') || localStorage.getItem('partnerData') || '{}'); return { techName: t.name || 'Technician', techId: t.id || null }; } catch(e) { return { techName: 'Technician', techId: null }; }
     })();
 
     const latVal = parseFloat(editedJob?.property?.latitude || editedJob?.latitude || job?.property?.latitude || job?.latitude);
@@ -2642,7 +2693,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
     const handleAddNote = async (note) => {
         setIsAddingNote(true);
         // Read name from local storage or passed technician data
-        const storedTech = localStorage.getItem('technicianData');
+        const storedTech = localStorage.getItem('technicianData') || localStorage.getItem('partnerData');
         let techName = 'Technician';
         if (storedTech) {
             try { techName = JSON.parse(storedTech).name || techName; } catch(e){}
@@ -2734,7 +2785,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
     const handleEditNote = async (editedNote, editInteractionData) => {
         setIsAddingNote(true);
         // Get author name
-        const storedTech = localStorage.getItem('technicianData');
+        const storedTech = localStorage.getItem('technicianData') || localStorage.getItem('partnerData');
         let techName = 'Technician';
         if (storedTech) {
             try { techName = JSON.parse(storedTech).name || techName; } catch(e){}
@@ -2863,55 +2914,126 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
 
 
+    const partnerStatusStyle = (() => {
+        const s = String(editedJob.status || '').toLowerCase();
+        if (s === 'closed' || s === 'completed') return { color: '#047857', bg: '#ecfdf5', border: '#a7f3d0' };
+        if (s === 'cancelled') return { color: '#dc2626', bg: '#fef2f2', border: '#fecaca' };
+        if (s === 'parts_ordered' || s === 'parts-ordered' || s === 'cx_reschedule') return { color: '#b45309', bg: '#fef3c7', border: '#fde68a' };
+        if (s === 'scheduled' || s === 'assigned') return { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe' };
+        return { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe' };
+    })();
+
     return (
         <>
-        <div style={{
+        <div style={fullScreen ? {
+            width: '100%',
+            minHeight: '100dvh',
+            backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-primary)',
+            display: 'flex',
+            flexDirection: 'column',
+        } : {
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             backgroundColor: 'rgba(0, 0, 0, 0.5)', zIndex: 1000,
             display: 'flex', alignItems: 'flex-end', animation: 'fadeIn 0.2s ease-out'
         }}>
-            <div style={{
+            <div style={fullScreen ? {
+                backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-primary)',
+                width: '100%',
+                minHeight: '100dvh',
+                display: 'flex',
+                flexDirection: 'column',
+            } : {
                 backgroundColor: 'var(--bg-primary)', width: '100%', height: '90vh',
                 borderTopLeftRadius: 'var(--radius-xl)', borderTopRightRadius: 'var(--radius-xl)',
                 display: 'flex', flexDirection: 'column', animation: 'slideUp 0.3s ease-out',
                 overflow: 'hidden'
             }}>
                 {/* Header */}
-                <div style={{
+                <div style={partnerTheme ? {
+                    padding: 'calc(12px + env(safe-area-inset-top)) 14px 12px',
+                    borderBottom: '1px solid #e2e8f0',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    background: 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 68%, #ffffff 100%)',
+                    position: 'sticky',
+                    top: 0,
+                    zIndex: 30,
+                    flexShrink: 0,
+                } : {
                     padding: '10px 14px', borderBottom: '1px solid var(--border-primary)',
                     display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
                     backgroundColor: 'var(--bg-elevated)', flexShrink: 0
                 }}>
+                    {partnerTheme && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Back to jobs"
+                            style={{
+                                width: 36,
+                                height: 36,
+                                borderRadius: 10,
+                                border: '1px solid #e2e8f0',
+                                backgroundColor: '#ffffff',
+                                color: '#0f172a',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                                boxShadow: '0 2px 6px rgba(15,23,42,0.06)',
+                            }}
+                        >
+                            <ArrowLeft size={18} />
+                        </button>
+                    )}
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: '2px' }}>
-                            <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 'calc(100% - 90px)' }}>
+                            <h2 style={{
+                                fontSize: partnerTheme ? '17px' : '15px',
+                                fontWeight: partnerTheme ? 800 : 700,
+                                margin: 0,
+                                color: partnerTheme ? '#0f172a' : 'var(--text-primary)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                maxWidth: partnerTheme ? '100%' : 'calc(100% - 90px)'
+                            }}>
                                 {editedJob.customerName || 'Customer'}
                             </h2>
                             <span style={{
-                                color: editedJob.status === 'completed' ? '#10b981' :
-                                       editedJob.status === 'cancelled' ? '#ef4444' : '#38bdf8',
-                                background: editedJob.status === 'completed' ? 'rgba(16,185,129,0.15)' :
-                                            editedJob.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : 'rgba(56,189,248,0.15)',
-                                border: `1px solid ${editedJob.status === 'completed' ? 'rgba(16,185,129,0.3)' : editedJob.status === 'cancelled' ? 'rgba(239,68,68,0.3)' : 'rgba(56,189,248,0.3)'}`,
+                                color: partnerTheme ? partnerStatusStyle.color : (
+                                    editedJob.status === 'completed' ? '#10b981' :
+                                    editedJob.status === 'cancelled' ? '#ef4444' : '#38bdf8'
+                                ),
+                                background: partnerTheme ? partnerStatusStyle.bg : (
+                                    editedJob.status === 'completed' ? 'rgba(16,185,129,0.15)' :
+                                    editedJob.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : 'rgba(56,189,248,0.15)'
+                                ),
+                                border: `1px solid ${partnerTheme ? partnerStatusStyle.border : (
+                                    editedJob.status === 'completed' ? 'rgba(16,185,129,0.3)' :
+                                    editedJob.status === 'cancelled' ? 'rgba(239,68,68,0.3)' : 'rgba(56,189,248,0.3)'
+                                )}`,
                                 fontWeight: 700, textTransform: 'uppercase', fontSize: '10px',
-                                borderRadius: 4, padding: '1px 5px', flexShrink: 0
-                            }}>{editedJob.status}</span>
+                                borderRadius: 6, padding: '2px 7px', flexShrink: 0
+                            }}>{String(editedJob.status || '').replace(/_/g, ' ')}</span>
                         </div>
                         {/* Job name — most important, shown prominently */}
                         {(editedJob.description || editedJob.product?.type || editedJob.issueCategory) && (
-                            <div style={{ fontSize: '12px', fontWeight: 600, color: '#38bdf8', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                <Wrench size={11} style={{ display: 'inline', marginRight: 4 }} />{editedJob.description || editedJob.product?.type || editedJob.issueCategory}
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: partnerTheme ? '#334155' : '#38bdf8', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                <Wrench size={11} style={{ display: 'inline', marginRight: 4, color: partnerTheme ? '#2563eb' : '#38bdf8' }} />{editedJob.description || editedJob.product?.type || editedJob.issueCategory}
                             </div>
                         )}
                         {(() => {
                             const assignedTechName = editedJob.assigned_technician?.name || editedJob.technician_name || editedJob.technician?.name;
                             return (
-                                <div style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Job #{editedJob.job_number || editedJob.id?.split('-')[0]}</span>
+                                <div style={{ fontSize: '11.5px', color: partnerTheme ? '#64748b' : 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <span style={{ fontWeight: 700, color: partnerTheme ? '#0f172a' : 'var(--text-primary)' }}>Job #{editedJob.job_number || editedJob.id?.split('-')[0]}</span>
                                     {assignedTechName && (
                                         <>
                                             <span>•</span>
-                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#38bdf8', fontWeight: 600 }}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: partnerTheme ? '#2563eb' : '#38bdf8', fontWeight: 600 }}>
                                                 <User size={12} style={{ display: 'inline', flexShrink: 0 }} />
                                                 {assignedTechName}
                                             </span>
@@ -2921,19 +3043,21 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             );
                         })()}
                     </div>
-                    <button onClick={onClose} style={{
-                        padding: '4px', backgroundColor: 'transparent',
-                        border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', flexShrink: 0, marginLeft: 8, marginTop: -2
-                    }}>
-                        <X size={20} />
-                    </button>
+                    {!partnerTheme && (
+                        <button onClick={onClose} style={{
+                            padding: '4px', backgroundColor: 'transparent',
+                            border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', flexShrink: 0, marginLeft: 8, marginTop: -2
+                        }}>
+                            <X size={20} />
+                        </button>
+                    )}
                 </div>
 
                 {/* Tabs */}
                 <div className="job-tabs-nav" style={{
-                    display: 'flex', gap: '6px', padding: '6px 12px',
-                    borderBottom: '1px solid var(--border-primary)', overflowX: 'auto', flexShrink: 0,
-                    backgroundColor: 'var(--bg-elevated)', WebkitOverflowScrolling: 'touch'
+                    display: 'flex', gap: '6px', padding: partnerTheme ? '8px 12px' : '6px 12px',
+                    borderBottom: partnerTheme ? '1px solid #e2e8f0' : '1px solid var(--border-primary)', overflowX: 'auto', flexShrink: 0,
+                    backgroundColor: partnerTheme ? '#ffffff' : 'var(--bg-elevated)', WebkitOverflowScrolling: 'touch'
                 }}>
                     {tabs.map(tab => {
                         const Icon = tab.icon;
@@ -2944,15 +3068,19 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 type="button"
                                 onClick={() => setActiveTab(tab.id)}
                                 style={{
-                                    border: isActive ? '1px solid #3b82f6' : '1px solid rgba(255, 255, 255, 0.08)',
-                                    borderRadius: '16px', cursor: 'pointer',
+                                    border: partnerTheme
+                                        ? (isActive ? '1px solid #111827' : '1px solid #e2e8f0')
+                                        : (isActive ? '1px solid #3b82f6' : '1px solid rgba(255, 255, 255, 0.08)'),
+                                    borderRadius: partnerTheme ? '10px' : '16px', cursor: 'pointer',
                                     transition: 'all 0.15s ease', flexShrink: 0,
                                     flex: 1, minWidth: 'max-content',
-                                    backgroundColor: isActive ? '#3b82f6' : 'rgba(255, 255, 255, 0.04)',
-                                    color: isActive ? '#fff' : 'var(--text-secondary)',
-                                    padding: '6px 10px',
+                                    backgroundColor: partnerTheme
+                                        ? (isActive ? '#111827' : '#f8fafc')
+                                        : (isActive ? '#3b82f6' : 'rgba(255, 255, 255, 0.04)'),
+                                    color: isActive ? '#ffffff' : (partnerTheme ? '#475569' : 'var(--text-secondary)'),
+                                    padding: partnerTheme ? '7px 10px' : '6px 10px',
                                     fontSize: '12px',
-                                    fontWeight: 600,
+                                    fontWeight: isActive ? 700 : 600,
                                     whiteSpace: 'nowrap'
                                 }}
                             >
@@ -2966,7 +3094,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                 </div>
 
                 {/* Content Area */}
-                <div style={{ flex: 1, overflowY: 'auto', padding: '12px', backgroundColor: 'var(--bg-secondary)' }}>
+                <div style={{ flex: 1, overflowY: fullScreen ? 'visible' : 'auto', padding: partnerTheme ? '14px' : '12px', backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-secondary)' }}>
                     {error && (
                         <div style={{ padding: '12px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <AlertCircle size={18} /> {error}
@@ -3178,7 +3306,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                     )}
 
                     {activeTab === 'interactions' && (() => {
-                        const storedTech = localStorage.getItem('technicianData');
+                        const storedTech = localStorage.getItem('technicianData') || localStorage.getItem('partnerData');
                         let techName = 'Technician';
                         if (storedTech) {
                             try { techName = JSON.parse(storedTech).name || techName; } catch(e){}
@@ -3266,12 +3394,12 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     </a>
                                                     <span style={{ 
                                                         fontSize: '11px', 
-                                                        color: hasCoords ? 'var(--text-secondary)' : '#f59e0b',
+                                                        color: hasCoords ? 'var(--text-secondary)' : uiTheme.accentAmber,
                                                         fontWeight: hasCoords ? 500 : 600,
                                                         padding: '2px 6px',
                                                         borderRadius: '4px',
-                                                        backgroundColor: hasCoords ? 'rgba(255,255,255,0.04)' : 'rgba(245, 158, 11, 0.08)',
-                                                        border: hasCoords ? '1px solid rgba(255,255,255,0.06)' : '1px solid rgba(245, 158, 11, 0.15)'
+                                                        backgroundColor: hasCoords ? 'var(--bg-secondary)' : (partnerTheme ? '#fffbeb' : 'rgba(245, 158, 11, 0.08)'),
+                                                        border: hasCoords ? '1px solid var(--border-primary)' : (partnerTheme ? '1px solid #fde68a' : '1px solid rgba(245, 158, 11, 0.15)')
                                                     }}>
                                                         {hasCoords 
                                                             ? `Coords: ${latVal.toFixed(5)}, ${lngVal.toFixed(5)}`
@@ -3286,18 +3414,18 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             </div>
 
                             {/* 1. Current Status Row (always at the top) */}
-                            <div className="card" style={{ padding: '14px 16px', border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div className="card" style={{ padding: '14px 16px', border: partnerTheme ? '1px solid #e2e8f0' : '1px solid var(--border-primary)', backgroundColor: partnerTheme ? '#ffffff' : 'var(--bg-elevated)', borderRadius: partnerTheme ? '14px' : '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <Activity size={18} color="#3b82f6" />
-                                    <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>Current Status:</span>
+                                    <Activity size={18} color={partnerTheme ? '#2563eb' : '#3b82f6'} />
+                                    <span style={{ fontSize: '14px', fontWeight: partnerTheme ? 600 : 400, color: partnerTheme ? '#334155' : 'var(--text-secondary)' }}>Current Status:</span>
                                 </div>
                                 <span style={{ 
                                     padding: '4px 10px', 
                                     borderRadius: '20px', 
-                                    fontSize: '13px', 
+                                    fontSize: '12px', 
                                     fontWeight: 700, 
-                                    backgroundColor: editedJob.status === 'parts_ordered' ? 'rgba(245,158,11,0.15)' : 'rgba(59,130,246,0.15)', 
-                                    color: editedJob.status === 'parts_ordered' ? '#f59e0b' : '#3b82f6',
+                                    backgroundColor: editedJob.status === 'parts_ordered' ? (partnerTheme ? '#fef3c7' : 'rgba(245,158,11,0.15)') : (partnerTheme ? '#eff6ff' : 'rgba(59,130,246,0.15)'), 
+                                    color: editedJob.status === 'parts_ordered' ? (partnerTheme ? '#b45309' : '#f59e0b') : (partnerTheme ? '#1d4ed8' : '#3b82f6'),
                                     textTransform: 'uppercase'
                                 }}>
                                     {editedJob.status?.replace(/_/g, ' ').replace(/-/g, ' ')}
@@ -3321,15 +3449,15 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     <>
                                         {/* On Way Banner */}
                                         {editedJob.status !== 'closed' && editedJob.status !== 'cancelled' && isCurrentlyOnWay && (
-                                            <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(56,189,248,0.1)', border: '1px solid rgba(56,189,248,0.3)', fontSize: 13, color: '#38bdf8', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, marginBottom: '12px' }}>
+                                            <div style={{ padding: '10px 14px', borderRadius: 10, background: partnerTheme ? '#eff6ff' : 'rgba(56,189,248,0.1)', border: partnerTheme ? '1px solid #bfdbfe' : '1px solid rgba(56,189,248,0.3)', fontSize: 13, color: partnerTheme ? '#1d4ed8' : '#38bdf8', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, marginBottom: '12px' }}>
                                                  On the way — customer notified. Location sharing active.
                                             </div>
                                         )}
 
                                         {/* Start Job Button */}
                                         {showHeadOutSection && !isCurrentlyOnWay && (
-                                            <div className="card" style={{ padding: 'var(--spacing-md)', border: '2px solid #38bdf8', backgroundColor: 'rgba(56,189,248,0.04)' }}>
-                                                <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <div className="card" style={{ padding: partnerTheme ? '16px' : 'var(--spacing-md)', border: partnerTheme ? '1.5px solid #2563eb' : '2px solid #38bdf8', backgroundColor: partnerTheme ? '#ffffff' : 'rgba(56,189,248,0.04)', borderRadius: partnerTheme ? 14 : undefined, boxShadow: partnerTheme ? '0 4px 14px rgba(37,99,235,0.08)' : undefined }}>
+                                                <h3 style={{ fontSize: '16px', fontWeight: partnerTheme ? 800 : 600, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)' }}>
                                                      Ready to Head Out? (Visit {currentVisitNum})
                                                 </h3>
                                                 <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
@@ -3337,7 +3465,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                 </p>
                                                 <button
                                                     className="btn btn-primary"
-                                                    style={{ width: '100%', padding: '14px', fontSize: '15px', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg,#38bdf8,#3b82f6)', whiteSpace: 'normal' }}
+                                                    style={{ width: '100%', padding: '14px', fontSize: '15px', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', background: partnerTheme ? '#111827' : 'linear-gradient(135deg,#38bdf8,#3b82f6)', color: '#ffffff', borderRadius: partnerTheme ? 12 : undefined, border: 'none', whiteSpace: 'normal', cursor: 'pointer' }}
                                                     onClick={() => {
                                                           const techName = editedJob.assigned_technician?.name || editedJob.technician_name || 'Technician';
                                                           const nowStr = new Date().toISOString();
@@ -3387,7 +3515,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                 <button
                                                     type="button"
                                                     className="btn"
-                                                    style={{ width: '100%', marginTop: '8px', padding: '11px 12px', fontSize: '13px', fontWeight: 700, color: '#c084fc', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
+                                                    style={{ width: '100%', marginTop: '8px', padding: '11px 12px', fontSize: '13px', fontWeight: 700, color: partnerTheme ? '#6d28d9' : '#c084fc', background: partnerTheme ? '#f5f3ff' : 'rgba(139,92,246,0.12)', border: partnerTheme ? '1px solid #ddd6fe' : '1px solid rgba(139,92,246,0.3)', borderRadius: partnerTheme ? 10 : '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
                                                     onClick={handleMarkArrived}
                                                     disabled={markingArrival}
                                                 >
@@ -3562,7 +3690,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     </div>
                                     <button
                                         className="btn"
-                                        style={{ padding: '10px', backgroundColor: 'rgba(255,255,255,0.05)', color: 'var(--text-secondary)', border: '1px solid var(--border-primary)', fontWeight: 600, fontSize: '13px', borderRadius: '8px' }}
+                                        style={{ padding: '10px', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border-primary)', fontWeight: 600, fontSize: '13px', borderRadius: '8px' }}
                                         onClick={() => setPartsOption(null)}
                                     >
                                         Back
@@ -3658,10 +3786,10 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     )}
                                 </div>
                             ) ) : (
-                                <div style={{ padding: '24px 16px', borderRadius: '12px', backgroundColor: 'rgba(245, 158, 11, 0.07)', border: '1px dashed rgba(245, 158, 11, 0.3)', color: '#f59e0b', fontSize: '14px', fontWeight: 600, lineHeight: 1.6, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', marginTop: '12px' }}>
+                                <div style={{ padding: '24px 16px', borderRadius: '14px', backgroundColor: uiTheme.warningBg, border: uiTheme.warningBorder, color: uiTheme.warningColor, fontSize: '14px', fontWeight: 600, lineHeight: 1.6, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', marginTop: '4px' }}>
                                     <span style={{ fontSize: '24px' }}>⚠️</span>
                                     <div>You are not currently checked-in on-site for this visit.</div>
-                                    <div style={{ fontSize: '12px', fontWeight: 500, opacity: 0.85 }}>Please click "Start Job & Share Location" and mark arrival at the top of the details tab to enable job actions.</div>
+                                    <div style={{ fontSize: '12px', fontWeight: 500, opacity: 0.9 }}>Please click "Start Job & Share Location" and mark arrival at the top of the actions tab to enable job actions.</div>
                                 </div>
                             )}
 
@@ -4221,24 +4349,24 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
             {/* ── No-Service Close Call Modal ── */}
             {showNoServiceModal && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', zIndex: 600, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <div style={{ width: '100%', maxWidth: 480, background: 'linear-gradient(180deg,#1e1a2e,#0f0f1a)', borderTop: '1px solid rgba(239,68,68,0.2)', borderRadius: '24px 24px 0 0', padding: '28px 20px calc(28px + env(safe-area-inset-bottom))' }}>
-                        <div style={{ width: 40, height: 4, background: 'rgba(255,255,255,0.12)', borderRadius: 2, margin: '0 auto 20px' }} />
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)', zIndex: 600, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <div style={{ width: '100%', maxWidth: 480, background: uiTheme.sheetBg, borderTop: uiTheme.sheetBorder, borderRadius: '24px 24px 0 0', padding: '28px 20px calc(28px + env(safe-area-inset-bottom))' }}>
+                        <div style={{ width: 40, height: 4, background: uiTheme.dragHandle, borderRadius: 2, margin: '0 auto 20px' }} />
 
                         {/* Header */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
                             <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                <X size={20} color="#f87171" />
+                                <X size={20} color="#ef4444" />
                             </div>
                             <div>
-                                <h3 style={{ fontSize: 17, fontWeight: 800, color: '#f8fafc', margin: 0 }}>Close Call — No Service</h3>
-                                <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Job will be closed without a service charge</p>
+                                <h3 style={{ fontSize: 17, fontWeight: 800, color: uiTheme.headingColor, margin: 0 }}>Close Call — No Service</h3>
+                                <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>Job will be closed without a service charge</p>
                             </div>
                         </div>
 
                         {/* Point of Contact */}
                         <div style={{ marginBottom: 14 }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: uiTheme.subTextColor, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
                                 Point of Contact *
                             </div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -4246,7 +4374,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     <button
                                         key={opt}
                                         onClick={() => setNoServicePOC(opt)}
-                                        style={{ padding: '7px 14px', borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: `1px solid ${noServicePOC === opt ? 'rgba(239,68,68,0.5)' : 'rgba(255,255,255,0.1)'}`, background: noServicePOC === opt ? 'rgba(239,68,68,0.15)' : 'rgba(255,255,255,0.04)', color: noServicePOC === opt ? '#f87171' : '#94a3b8', transition: 'all 0.15s' }}
+                                        style={{ padding: '7px 14px', borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: `1px solid ${noServicePOC === opt ? 'rgba(239,68,68,0.5)' : (partnerTheme ? '#cbd5e1' : 'rgba(255,255,255,0.1)')}`, background: noServicePOC === opt ? 'rgba(239,68,68,0.15)' : uiTheme.chipBg, color: noServicePOC === opt ? '#ef4444' : uiTheme.subTextColor, transition: 'all 0.15s' }}
                                     >
                                         {opt}
                                     </button>
@@ -4256,13 +4384,13 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 value={noServicePOC}
                                 onChange={e => setNoServicePOC(e.target.value)}
                                 placeholder="Or type a custom name..."
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#f8fafc', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                                style={{ width: '100%', padding: '10px 12px', borderRadius: 10, background: uiTheme.inputBg, border: uiTheme.inputBorder, color: uiTheme.inputColor, fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                             />
                         </div>
 
                         {/* Reason */}
                         <div style={{ marginBottom: 20 }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: uiTheme.subTextColor, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
                                 Reason for Closing *
                             </div>
                             <textarea
@@ -4270,7 +4398,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 onChange={e => setNoServiceReason(e.target.value)}
                                 placeholder="e.g. Customer denied entry. Said they will call back to reschedule. No service charge applied."
                                 rows={3}
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#f8fafc', fontSize: 13, outline: 'none', resize: 'vertical', lineHeight: 1.5, boxSizing: 'border-box' }}
+                                style={{ width: '100%', padding: '10px 12px', borderRadius: 10, background: uiTheme.inputBg, border: uiTheme.inputBorder, color: uiTheme.inputColor, fontSize: 13, outline: 'none', resize: 'vertical', lineHeight: 1.5, boxSizing: 'border-box' }}
                             />
                         </div>
 
@@ -4283,7 +4411,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 onChange={e => setNoChargeChecked(e.target.checked)}
                                 style={{ width: 18, height: 18, borderRadius: 4, accentColor: '#ef4444', cursor: 'pointer', marginTop: 1 }}
                             />
-                            <label htmlFor="noChargeChecked" style={{ fontSize: 13, color: '#cbd5e1', cursor: 'pointer', userSelect: 'none', lineHeight: 1.4 }}>
+                            <label htmlFor="noChargeChecked" style={{ fontSize: 13, color: uiTheme.labelColor, cursor: 'pointer', userSelect: 'none', lineHeight: 1.4 }}>
                                 I confirm no service charge was taken <span style={{ color: '#ef4444' }}>*</span>
                             </label>
                         </div>
@@ -4292,7 +4420,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                         <div style={{ display: 'flex', gap: 10 }}>
                             <button
                                 onClick={() => setShowNoServiceModal(false)}
-                                style={{ flex: 1, padding: '14px', borderRadius: 14, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#64748b', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}
+                                style={{ flex: 1, padding: '14px', borderRadius: 14, background: uiTheme.closeBg, border: uiTheme.cardBorder, color: uiTheme.closeColor, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}
                             >
                                 Cancel
                             </button>
@@ -4352,37 +4480,37 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
             )}
 
             {showLocationVerifyModal && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', zIndex: 600, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <div style={{ width: '100%', maxWidth: 480, background: 'linear-gradient(180deg,#1a2332,#0f172a)', borderTop: '1px solid rgba(255,255,255,0.1)', borderRadius: '24px 24px 0 0', padding: '28px 20px calc(28px + env(safe-area-inset-bottom))', maxHeight: '90vh', overflowY: 'auto' }}>
-                        <div style={{ width: 40, height: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 2, margin: '0 auto 20px' }} />
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)', zIndex: 600, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <div style={{ width: '100%', maxWidth: 480, background: uiTheme.sheetBg, borderTop: uiTheme.sheetBorder, borderRadius: '24px 24px 0 0', padding: '28px 20px calc(28px + env(safe-area-inset-bottom))', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <div style={{ width: 40, height: 4, background: uiTheme.dragHandle, borderRadius: 2, margin: '0 auto 20px' }} />
 
                         {locationVerifyStep === 'ask' && (
                             <>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(56,189,248,0.12)', border: '1px solid rgba(56,189,248,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                            <MapPin size={20} color="#38bdf8" />
+                                        <div style={{ width: 40, height: 40, borderRadius: 12, background: partnerTheme ? '#eff6ff' : 'rgba(56,189,248,0.12)', border: partnerTheme ? '1px solid #bfdbfe' : '1px solid rgba(56,189,248,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                            <MapPin size={20} color={uiTheme.accentBlue} />
                                         </div>
                                         <div>
-                                            <h3 style={{ fontSize: 17, fontWeight: 800, color: '#f8fafc', margin: 0 }}>Pin Location Check</h3>
-                                            <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>You've arrived ✓ — quick check before we proceed</p>
+                                            <h3 style={{ fontSize: 17, fontWeight: 800, color: uiTheme.headingColor, margin: 0 }}>Pin Location Check</h3>
+                                            <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>You've arrived ✓ — quick check before we proceed</p>
                                         </div>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => setShowLocationVerifyModal(false)}
-                                        style={{ background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', cursor: 'pointer' }}
+                                        style={{ background: uiTheme.closeBg, border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', color: uiTheme.closeColor, cursor: 'pointer' }}
                                     >
                                         <X size={16} />
                                     </button>
                                 </div>
 
-                                <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: '14px 16px', margin: '16px 0' }}>
-                                    <p style={{ fontSize: 14, color: '#cbd5e1', margin: 0, lineHeight: 1.6 }}>
-                                        Was the customer's <strong style={{ color: '#38bdf8' }}>pin location on the map</strong> accurate for this address?
+                                <div style={{ background: uiTheme.cardBg, border: uiTheme.cardBorder, borderRadius: 14, padding: '14px 16px', margin: '16px 0' }}>
+                                    <p style={{ fontSize: 14, color: uiTheme.labelColor, margin: 0, lineHeight: 1.6 }}>
+                                        Was the customer's <strong style={{ color: uiTheme.accentBlue }}>pin location on the map</strong> accurate for this address?
                                     </p>
                                     {editedJob.address && (
-                                        <p style={{ fontSize: 12, color: '#64748b', margin: '8px 0 0', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                        <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '8px 0 0', display: 'flex', alignItems: 'center', gap: 5 }}>
                                             <MapPin size={11} />
                                             {shouldHideAddress ? '•••••••••• (Go online/working hours to view)' : [editedJob.address, editedJob.locality, editedJob.city].filter(Boolean).join(', ')}
                                         </p>
@@ -4398,7 +4526,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     </button>
                                     <button
                                         onClick={() => setLocationVerifyStep('update')}
-                                        style={{ flex: 1, padding: '14px', borderRadius: 14, background: 'rgba(249,115,22,0.12)', border: '1px solid rgba(249,115,22,0.3)', color: '#fb923c', fontWeight: 700, fontSize: 15, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                                        style={{ flex: 1, padding: '14px', borderRadius: 14, background: partnerTheme ? '#fff7ed' : 'rgba(249,115,22,0.12)', border: partnerTheme ? '1px solid #fed7aa' : '1px solid rgba(249,115,22,0.3)', color: partnerTheme ? '#c2410c' : '#fb923c', fontWeight: 700, fontSize: 15, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                                     >
                                         <MapPin size={17} /> No, update pin
                                     </button>
@@ -4411,11 +4539,11 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                                     <button
                                         onClick={() => setLocationVerifyStep('ask')}
-                                        style={{ background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: 10, padding: '6px 10px', color: '#94a3b8', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                                        style={{ background: uiTheme.closeBg, border: 'none', borderRadius: 10, padding: '6px 10px', color: uiTheme.closeColor, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
                                     >← Back</button>
                                     <div>
-                                        <h3 style={{ fontSize: 16, fontWeight: 800, color: '#f8fafc', margin: 0 }}>Set Correct Pin Location</h3>
-                                        <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Drag the pin or use your GPS to mark the exact spot</p>
+                                        <h3 style={{ fontSize: 16, fontWeight: 800, color: uiTheme.headingColor, margin: 0 }}>Set Correct Pin Location</h3>
+                                        <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>Drag the pin or use your GPS to mark the exact spot</p>
                                     </div>
                                 </div>
 
@@ -4469,7 +4597,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 </button>
 
                                 {/* Drag pin map */}
-                                <div style={{ borderRadius: 14, overflow: 'hidden', marginBottom: 14, border: '1px solid rgba(255,255,255,0.1)' }}>
+                                <div style={{ borderRadius: 14, overflow: 'hidden', marginBottom: 14, border: uiTheme.cardBorder }}>
                                     <PinDropMap
                                         label="📍 Drag to exact customer location"
                                         building={editedJob._raw_property?.building_name || ''}
@@ -4506,12 +4634,12 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             <>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(56,189,248,0.12)', border: '1px solid rgba(56,189,248,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                            <Camera size={20} color="#38bdf8" />
+                                        <div style={{ width: 40, height: 40, borderRadius: 12, background: partnerTheme ? '#eff6ff' : 'rgba(56,189,248,0.12)', border: partnerTheme ? '1px solid #bfdbfe' : '1px solid rgba(56,189,248,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                            <Camera size={20} color={uiTheme.accentBlue} />
                                         </div>
                                         <div>
-                                            <h3 style={{ fontSize: 17, fontWeight: 800, color: '#f8fafc', margin: 0 }}>📸 Product Check-in</h3>
-                                            <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Capture product condition before starting work</p>
+                                            <h3 style={{ fontSize: 17, fontWeight: 800, color: uiTheme.headingColor, margin: 0 }}>📸 Product Check-in</h3>
+                                            <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>Capture product condition before starting work</p>
                                         </div>
                                     </div>
                                     <button
@@ -4521,33 +4649,33 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                             setBeforePhotos([]);
                                             setBeforePhotosDescription('');
                                         }}
-                                        style={{ background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', cursor: 'pointer' }}
+                                        style={{ background: uiTheme.closeBg, border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', color: uiTheme.closeColor, cursor: 'pointer' }}
                                     >
                                         <X size={16} />
                                     </button>
                                 </div>
 
                                 <div style={{ marginBottom: 16 }}>
-                                    <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                                    <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                         Product / Defect Photos for Visit #{getCurrentVisitNumber(editedJob)} * (Minimum 1 photo required)
                                     </label>
                                     
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                         <div 
                                             onClick={() => beforePhotosInputRef.current?.click()}
-                                            style={{ border: '2px dashed rgba(56,189,248,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: 'rgba(56,189,248,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
+                                            style={{ border: partnerTheme ? '2px dashed #93c5fd' : '2px dashed rgba(56,189,248,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: partnerTheme ? '#eff6ff' : 'rgba(56,189,248,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
                                         >
-                                            <Camera size={24} color="#38bdf8" style={{ margin: '0 auto 6px' }} />
-                                            <div style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 600 }}>Open Camera</div>
-                                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>Capture live photo</div>
+                                            <Camera size={24} color={uiTheme.accentBlue} style={{ margin: '0 auto 6px' }} />
+                                            <div style={{ fontSize: 13, color: uiTheme.headingColor, fontWeight: 600 }}>Open Camera</div>
+                                            <div style={{ fontSize: 10, color: uiTheme.subTextColor, marginTop: 2 }}>Capture live photo</div>
                                         </div>
                                         <div 
                                             onClick={() => beforePhotosGalleryInputRef.current?.click()}
-                                            style={{ border: '2px dashed rgba(56,189,248,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: 'rgba(56,189,248,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
+                                            style={{ border: partnerTheme ? '2px dashed #93c5fd' : '2px dashed rgba(56,189,248,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: partnerTheme ? '#eff6ff' : 'rgba(56,189,248,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
                                         >
-                                            <Upload size={24} color="#38bdf8" style={{ margin: '0 auto 6px' }} />
-                                            <div style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 600 }}>Upload Gallery</div>
-                                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>Choose from phone</div>
+                                            <Upload size={24} color={uiTheme.accentBlue} style={{ margin: '0 auto 6px' }} />
+                                            <div style={{ fontSize: 13, color: uiTheme.headingColor, fontWeight: 600 }}>Upload Gallery</div>
+                                            <div style={{ fontSize: 10, color: uiTheme.subTextColor, marginTop: 2 }}>Choose from phone</div>
                                         </div>
                                     </div>
                                     
@@ -4573,7 +4701,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     {beforePhotos.length > 0 && (
                                         <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 8 }}>
                                             {beforePhotos.map(photo => (
-                                                <div key={photo.id} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)', height: 80 }}>
+                                                <div key={photo.id} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: uiTheme.cardBorder, height: 80 }}>
                                                     <img src={photo.url} alt="product" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                                     <button
                                                         type="button"
@@ -4589,14 +4717,14 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 </div>
 
                                 <div style={{ marginBottom: 20 }}>
-                                    <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                                    <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                         Issue Description (Optional)
                                     </label>
                                     <textarea
                                         value={beforePhotosDescription}
                                         onChange={(e) => setBeforePhotosDescription(e.target.value)}
                                         placeholder="Describe the issue as reported by the customer..."
-                                        style={{ width: '100%', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#f8fafc', resize: 'vertical', minHeight: 70, outline: 'none' }}
+                                        style={{ width: '100%', background: uiTheme.inputBg, border: uiTheme.inputBorder, borderRadius: 10, padding: '10px 12px', fontSize: 13, color: uiTheme.inputColor, resize: 'vertical', minHeight: 70, outline: 'none', boxSizing: 'border-box' }}
                                     />
                                 </div>
 
@@ -4619,18 +4747,18 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
             {/* ── After Photos Modal ── */}
             {showAfterPhotosModal && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', zIndex: 600, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <div style={{ width: '100%', maxWidth: 480, background: 'linear-gradient(180deg,#1a2332,#0f172a)', borderTop: '1px solid rgba(255,255,255,0.1)', borderRadius: '24px 24px 0 0', padding: '28px 20px calc(28px + env(safe-area-inset-bottom))', maxHeight: '90vh', overflowY: 'auto' }}>
-                        <div style={{ width: 40, height: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 2, margin: '0 auto 20px' }} />
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)', zIndex: 600, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <div style={{ width: '100%', maxWidth: 480, background: uiTheme.sheetBg, borderTop: uiTheme.sheetBorder, borderRadius: '24px 24px 0 0', padding: '28px 20px calc(28px + env(safe-area-inset-bottom))', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <div style={{ width: 40, height: 4, background: uiTheme.dragHandle, borderRadius: 2, margin: '0 auto 20px' }} />
 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                <div style={{ width: 40, height: 40, borderRadius: 12, background: partnerTheme ? '#ecfdf5' : 'rgba(16,185,129,0.12)', border: partnerTheme ? '1px solid #a7f3d0' : '1px solid rgba(16,185,129,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                                     <Camera size={20} color="#10b981" />
                                 </div>
                                 <div>
-                                    <h3 style={{ fontSize: 17, fontWeight: 800, color: '#f8fafc', margin: 0 }}>📸 Job Completion</h3>
-                                    <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Capture product condition after completing work</p>
+                                    <h3 style={{ fontSize: 17, fontWeight: 800, color: uiTheme.headingColor, margin: 0 }}>📸 Job Completion</h3>
+                                    <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>Capture product condition after completing work</p>
                                 </div>
                             </div>
                             <button
@@ -4639,33 +4767,33 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     setAfterPhotos([]);
                                     setAfterPhotosDescription('');
                                 }}
-                                style={{ background: 'transparent', border: 'none', color: '#64748b', fontSize: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                style={{ background: uiTheme.closeBg, border: 'none', borderRadius: '50%', width: 32, height: 32, color: uiTheme.closeColor, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                             >
                                 ✕
                             </button>
                         </div>
 
                         <div style={{ marginBottom: 16 }}>
-                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                 After Repair Photos * (Minimum 1 photo required)
                             </label>
                             
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                         <div 
                                             onClick={() => afterPhotosInputRef.current?.click()}
-                                            style={{ border: '2px dashed rgba(16,185,129,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: 'rgba(16,185,129,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
+                                            style={{ border: partnerTheme ? '2px dashed #6ee7b7' : '2px dashed rgba(16,185,129,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: partnerTheme ? '#ecfdf5' : 'rgba(16,185,129,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
                                         >
                                             <Camera size={24} color="#10b981" style={{ margin: '0 auto 6px' }} />
-                                            <div style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 600 }}>Open Camera</div>
-                                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>Capture live photo</div>
+                                            <div style={{ fontSize: 13, color: uiTheme.headingColor, fontWeight: 600 }}>Open Camera</div>
+                                            <div style={{ fontSize: 10, color: uiTheme.subTextColor, marginTop: 2 }}>Capture live photo</div>
                                         </div>
                                         <div 
                                             onClick={() => afterPhotosGalleryInputRef.current?.click()}
-                                            style={{ border: '2px dashed rgba(16,185,129,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: 'rgba(16,185,129,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
+                                            style={{ border: partnerTheme ? '2px dashed #6ee7b7' : '2px dashed rgba(16,185,129,0.3)', borderRadius: 14, padding: '16px 8px', textAlign: 'center', background: partnerTheme ? '#ecfdf5' : 'rgba(16,185,129,0.03)', cursor: 'pointer', transition: 'all 0.15s ease' }}
                                         >
                                             <Upload size={24} color="#10b981" style={{ margin: '0 auto 6px' }} />
-                                            <div style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 600 }}>Upload Gallery</div>
-                                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>Choose from phone</div>
+                                            <div style={{ fontSize: 13, color: uiTheme.headingColor, fontWeight: 600 }}>Upload Gallery</div>
+                                            <div style={{ fontSize: 10, color: uiTheme.subTextColor, marginTop: 2 }}>Choose from phone</div>
                                         </div>
                                     </div>
                                     
@@ -4691,7 +4819,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             {afterPhotos.length > 0 && (
                                 <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 8 }}>
                                     {afterPhotos.map(photo => (
-                                        <div key={photo.id} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)', height: 80 }}>
+                                        <div key={photo.id} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: uiTheme.cardBorder, height: 80 }}>
                                             <img src={photo.url} alt="product" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                             <button
                                                 type="button"
@@ -4707,14 +4835,14 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                         </div>
 
                         <div style={{ marginBottom: 20 }}>
-                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                 Description / Repair Notes (Optional)
                             </label>
                             <textarea
                                 value={afterPhotosDescription}
                                 onChange={(e) => setAfterPhotosDescription(e.target.value)}
                                 placeholder="Describe the work done or any additional details for the customer..."
-                                style={{ width: '100%', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#f8fafc', resize: 'vertical', minHeight: 70, outline: 'none' }}
+                                style={{ width: '100%', background: uiTheme.inputBg, border: uiTheme.inputBorder, borderRadius: 10, padding: '10px 12px', fontSize: 13, color: uiTheme.inputColor, resize: 'vertical', minHeight: 70, outline: 'none', boxSizing: 'border-box' }}
                             />
                         </div>
 
@@ -4735,24 +4863,24 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
             {/* ── Parts Ordered Gate Modal ── */}
             {showPartsNoteModal && (
-                <div onClick={e => e.stopPropagation()} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)', zIndex: 500, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <div style={{ width: '100%', maxWidth: 480, background: 'linear-gradient(180deg,#1a2332,#0f172a)', borderTop: '1px solid rgba(255,255,255,0.1)', borderRadius: '24px 24px 0 0', padding: '28px 24px calc(28px + env(safe-area-inset-bottom))' }}>
-                        <div style={{ width: 40, height: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 2, margin: '0 auto 20px' }} />
-                        <h3 style={{ fontSize: 18, fontWeight: 700, color: '#f8fafc', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div onClick={e => e.stopPropagation()} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', zIndex: 500, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <div style={{ width: '100%', maxWidth: 480, background: uiTheme.sheetBg, borderTop: uiTheme.sheetBorder, borderRadius: '24px 24px 0 0', padding: '28px 24px calc(28px + env(safe-area-inset-bottom))', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <div style={{ width: 40, height: 4, background: uiTheme.dragHandle, borderRadius: 2, margin: '0 auto 20px' }} />
+                        <h3 style={{ fontSize: 18, fontWeight: 700, color: uiTheme.headingColor, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
                             {partsActionType} — Repair Note Required
                         </h3>
-                        <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 18, lineHeight: 1.5 }}>
+                        <p style={{ fontSize: 13, color: uiTheme.subTextColor, marginBottom: 18, lineHeight: 1.5 }}>
                             Capture product/part photos and describe the part(s) needed or collected.
                         </p>
 
                         {/* Parts Photos List */}
                         <div style={{ marginBottom: 16 }}>
-                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                 Captured Part Photos * ({partsPhotos.length} attached)
                             </label>
                             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                                 {partsPhotos.map(photo => (
-                                    <div key={photo.id} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)', width: 70, height: 70 }}>
+                                    <div key={photo.id} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: uiTheme.cardBorder, width: 70, height: 70 }}>
                                         <img src={photo.url} alt="part" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                         <button
                                             type="button"
@@ -4766,7 +4894,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 <button
                                     type="button"
                                     onClick={() => partsPhotosInputRef.current?.click()}
-                                    style={{ width: 70, height: 70, borderRadius: 8, border: '1px dashed rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', color: '#cbd5e1' }}
+                                    style={{ width: 70, height: 70, borderRadius: 8, border: uiTheme.chipBorder, background: uiTheme.chipBg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', color: uiTheme.labelColor }}
                                 >
                                     <Camera size={18} />
                                     <span style={{ fontSize: 9, fontWeight: 600 }}>Camera</span>
@@ -4774,7 +4902,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 <button
                                     type="button"
                                     onClick={() => partsPhotosGalleryInputRef.current?.click()}
-                                    style={{ width: 70, height: 70, borderRadius: 8, border: '1px dashed rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', color: '#cbd5e1' }}
+                                    style={{ width: 70, height: 70, borderRadius: 8, border: uiTheme.chipBorder, background: uiTheme.chipBg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', color: uiTheme.labelColor }}
                                 >
                                     <Upload size={18} />
                                     <span style={{ fontSize: 9, fontWeight: 600 }}>Gallery</span>
@@ -4784,7 +4912,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
                         {/* Price Range Inputs */}
                         <div style={{ marginBottom: 16 }}>
-                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                 Price Range Given to Customer (₹) *
                             </label>
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -4795,11 +4923,11 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     onChange={e => setPartsMinPrice(e.target.value)}
                                     style={{
                                         flex: 1, padding: 12, borderRadius: 10, fontSize: 13,
-                                        background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
-                                        color: '#f8fafc', boxSizing: 'border-box'
+                                        background: uiTheme.inputBg, border: uiTheme.inputBorder,
+                                        color: uiTheme.inputColor, boxSizing: 'border-box'
                                     }}
                                 />
-                                <span style={{ color: '#94a3b8', fontSize: 13 }}>to</span>
+                                <span style={{ color: uiTheme.subTextColor, fontSize: 13 }}>to</span>
                                 <input
                                     type="number"
                                     placeholder="Max Price (e.g. 2800)"
@@ -4807,8 +4935,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     onChange={e => setPartsMaxPrice(e.target.value)}
                                     style={{
                                         flex: 1, padding: 12, borderRadius: 10, fontSize: 13,
-                                        background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
-                                        color: '#f8fafc', boxSizing: 'border-box'
+                                        background: uiTheme.inputBg, border: uiTheme.inputBorder,
+                                        color: uiTheme.inputColor, boxSizing: 'border-box'
                                     }}
                                 />
                             </div>
@@ -4832,9 +4960,9 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                             fontSize: '11px',
                                             fontWeight: 600,
                                             borderRadius: '6px',
-                                            border: '1px solid rgba(255,255,255,0.15)',
-                                            background: (partsMinPrice === p.min.toString() && partsMaxPrice === p.max.toString()) ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255,255,255,0.03)',
-                                            color: (partsMinPrice === p.min.toString() && partsMaxPrice === p.max.toString()) ? '#60a5fa' : '#cbd5e1',
+                                            border: (partsMinPrice === p.min.toString() && partsMaxPrice === p.max.toString()) ? `1px solid ${uiTheme.accentBlue}` : uiTheme.chipBorder,
+                                            background: (partsMinPrice === p.min.toString() && partsMaxPrice === p.max.toString()) ? (partnerTheme ? '#eff6ff' : 'rgba(59, 130, 246, 0.25)') : uiTheme.chipBg,
+                                            color: (partsMinPrice === p.min.toString() && partsMaxPrice === p.max.toString()) ? uiTheme.accentBlue : uiTheme.chipColor,
                                             cursor: 'pointer'
                                         }}
                                     >
@@ -4846,7 +4974,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
                         {/* Time Range Inputs */}
                         <div style={{ marginBottom: 16 }}>
-                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: uiTheme.labelColor, marginBottom: 8 }}>
                                 Time Range to Source/Repair (Days) *
                             </label>
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -4857,11 +4985,11 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     onChange={e => setPartsMinDays(e.target.value)}
                                     style={{
                                         flex: 1, padding: 12, borderRadius: 10, fontSize: 13,
-                                        background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
-                                        color: '#f8fafc', boxSizing: 'border-box'
+                                        background: uiTheme.inputBg, border: uiTheme.inputBorder,
+                                        color: uiTheme.inputColor, boxSizing: 'border-box'
                                     }}
                                 />
-                                <span style={{ color: '#94a3b8', fontSize: 13 }}>to</span>
+                                <span style={{ color: uiTheme.subTextColor, fontSize: 13 }}>to</span>
                                 <input
                                     type="number"
                                     placeholder="Max Days (e.g. 4)"
@@ -4869,8 +4997,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     onChange={e => setPartsMaxDays(e.target.value)}
                                     style={{
                                         flex: 1, padding: 12, borderRadius: 10, fontSize: 13,
-                                        background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
-                                        color: '#f8fafc', boxSizing: 'border-box'
+                                        background: uiTheme.inputBg, border: uiTheme.inputBorder,
+                                        color: uiTheme.inputColor, boxSizing: 'border-box'
                                     }}
                                 />
                             </div>
@@ -4894,9 +5022,9 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                             fontSize: '11px',
                                             fontWeight: 600,
                                             borderRadius: '6px',
-                                            border: '1px solid rgba(255,255,255,0.15)',
-                                            background: (partsMinDays === t.min.toString() && partsMaxDays === t.max.toString()) ? 'rgba(245, 158, 11, 0.25)' : 'rgba(255,255,255,0.03)',
-                                            color: (partsMinDays === t.min.toString() && partsMaxDays === t.max.toString()) ? '#fbbf24' : '#cbd5e1',
+                                            border: (partsMinDays === t.min.toString() && partsMaxDays === t.max.toString()) ? `1px solid ${uiTheme.accentAmber}` : uiTheme.chipBorder,
+                                            background: (partsMinDays === t.min.toString() && partsMaxDays === t.max.toString()) ? (partnerTheme ? '#fffbeb' : 'rgba(245, 158, 11, 0.25)') : uiTheme.chipBg,
+                                            color: (partsMinDays === t.min.toString() && partsMaxDays === t.max.toString()) ? uiTheme.accentAmber : uiTheme.chipColor,
                                             cursor: 'pointer'
                                         }}
                                     >
@@ -4912,8 +5040,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             placeholder={`e.g. ${partsActionType === 'Order Part' ? 'Ordered Samsung WM drain pump — ETA 3 days. Will call to reschedule once received.' : 'Collected Microwave magnetron and check electrical connections.'}`}
                             style={{
                                 width: '100%', minHeight: 100, padding: 14, borderRadius: 12, fontSize: 14, lineHeight: 1.5,
-                                background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
-                                color: '#f8fafc', resize: 'vertical', boxSizing: 'border-box'
+                                background: uiTheme.inputBg, border: uiTheme.inputBorder,
+                                color: uiTheme.inputColor, resize: 'vertical', boxSizing: 'border-box'
                             }}
                         />
                         <div style={{ display: 'flex', gap: 12, marginTop: 16 }}>
@@ -4927,7 +5055,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     setPartsMinDays('');
                                     setPartsMaxDays('');
                                 }}
-                                style={{ flex: 1, padding: '14px', borderRadius: 12, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', fontWeight: 700, cursor: 'pointer', fontSize: 14 }}
+                                style={{ flex: 1, padding: '14px', borderRadius: 12, background: uiTheme.closeBg, border: uiTheme.cardBorder, color: uiTheme.closeColor, fontWeight: 700, cursor: 'pointer', fontSize: 14 }}
                             >
                                 Cancel
                             </button>

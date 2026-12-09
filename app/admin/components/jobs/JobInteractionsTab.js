@@ -36,7 +36,7 @@ const renderDescription = (desc, type = '') => {
                         borderRadius: '4px', 
                         fontSize: '11px', 
                         fontWeight: 600, 
-                        backgroundColor: 'rgba(255,255,255,0.06)', 
+                        backgroundColor: 'var(--bg-secondary)', 
                         color: 'var(--text-secondary)',
                         border: '1px solid var(--border-primary)'
                     }}>
@@ -150,7 +150,7 @@ const renderDescription = (desc, type = '') => {
 
 const renderActorBadge = (name = '') => {
     const lower = name.toLowerCase();
-    let bg = 'rgba(255,255,255,0.04)';
+    let bg = 'var(--bg-secondary)';
     let color = 'var(--text-secondary)';
     let border = '1px solid var(--border-primary)';
     
@@ -672,7 +672,7 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                 )}
 
                                 {/* Footer with User and Edit Buttons */}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--font-size-xs)', color: 'var(--text-tertiary)', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '8px', marginTop: '8px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--font-size-xs)', color: 'var(--text-tertiary)', borderTop: '1px solid var(--border-primary)', paddingTop: '8px', marginTop: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span>Performed by:</span>
                                         {renderActorBadge(interaction.performed_by_name || interaction.user_name || interaction.performedByName || 'System')}

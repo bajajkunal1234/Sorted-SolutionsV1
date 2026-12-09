@@ -1000,7 +1000,7 @@ export default function CollectPaymentFlow({
                                             <button
                                                 type="button"
                                                 onClick={() => screenshotCameraRef.current?.click()}
-                                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '16px 8px', background: 'rgba(255,255,255,0.03)', border: '1px dashed var(--border-primary)', borderRadius: '12px', cursor: 'pointer', color: 'var(--text-primary)', outline: 'none' }}
+                                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '16px 8px', background: 'var(--bg-secondary)', border: '1px dashed var(--border-primary)', borderRadius: '12px', cursor: 'pointer', color: 'var(--text-primary)', outline: 'none' }}
                                             >
                                                 <Camera size={20} color="var(--color-primary)" />
                                                 <span style={{ fontSize: '13px', fontWeight: 600 }}>Open Camera</span>
@@ -1008,7 +1008,7 @@ export default function CollectPaymentFlow({
                                             <button
                                                 type="button"
                                                 onClick={() => screenshotGalleryRef.current?.click()}
-                                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '16px 8px', background: 'rgba(255,255,255,0.03)', border: '1px dashed var(--border-primary)', borderRadius: '12px', cursor: 'pointer', color: 'var(--text-primary)', outline: 'none' }}
+                                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '16px 8px', background: 'var(--bg-secondary)', border: '1px dashed var(--border-primary)', borderRadius: '12px', cursor: 'pointer', color: 'var(--text-primary)', outline: 'none' }}
                                             >
                                                 <Upload size={20} color="var(--color-primary)" />
                                                 <span style={{ fontSize: '13px', fontWeight: 600 }}>Upload Gallery</span>
