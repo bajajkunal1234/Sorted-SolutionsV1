@@ -92,7 +92,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
         { id: 'pos-sales', label: 'Store POS Sales Summary', icon: Store, component: StorePOSReport, color: '#f59e0b', description: 'Frequently sold POS items & quantities, bills, payment modes (UPI vs Cash), and revenue summary' },
         { id: 'inventory-reports', label: 'Inventory Reports', icon: Package, component: InventoryReports, color: '#10b981', description: 'Analyse stock, valuation and product performance by category and brand' },
         { id: 'customer-app', label: 'Customer App', icon: Smartphone, component: CustomerAppSettings, color: '#ec4899', description: 'Manage customer app homepage banners' },
-        { id: 'partner-app', label: 'Partner App', icon: UserCheck, component: PartnerAppSettings, color: '#f59e0b', description: 'Manage 3-step partner onboarding, interview queue, pincode map & L1/L2/L3 tiers' },
+        { id: 'partner-app', label: 'Partner App', icon: UserCheck, component: PartnerAppSettings, color: '#f59e0b', description: 'Manage 3-step partner onboarding, interview queue, pincode map & Flex / Growth / Core tiers' },
         { id: 'notifications', label: 'Notification Center', icon: Bell, component: NotificationCenter, color: '#f59e0b', description: 'Manage push, WhatsApp notifications, templates and triggers' },
         { id: 'qrcodes', label: 'QR Codes', icon: QrCode, component: QRCodeManager, color: '#eab308', description: 'Generate and manage QR codes' },
         { id: 'sql', label: 'SQL Runner', icon: Database, component: SQLRunnerPage, color: '#ef4444', description: 'Run raw SQL queries (Admin Only)' },
@@ -113,7 +113,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
         { id: 'day-planner', label: 'Visit Reminders (Planner)', icon: CalendarClock, color: '#8b5cf6', description: 'Schedule client, site, and technician visits', type: 'section' },
         { id: 'partner-app', subTab: 'onboarding', label: 'Partner Onboarding Settings', icon: UserCheck, color: '#f59e0b', description: 'Configure 3-step self-onboarding wizard & post-interview agreement clauses', type: 'section' },
         { id: 'partner-app', subTab: 'applications', label: 'Partner Applications Queue', icon: UserCheck, color: '#3b82f6', description: 'Review submitted 3-step partner applications for interview & approval', type: 'section' },
-        { id: 'partner-app', subTab: 'tiers', label: 'Partner Tiers & Economics (L1/L2/L3)', icon: Award, color: '#10b981', description: 'Configure Freelance, Hybrid and Salaried rules, commissions & wallet', type: 'section' },
+        { id: 'partner-app', subTab: 'tiers', label: 'Partner Tiers & Economics (Flex / Growth / Core)', icon: Award, color: '#10b981', description: 'Configure Flex, Growth and Core job shares, salaries, leads & wallet', type: 'section' },
         ...categoryGroups.map(g => ({
             id: g.id,
             label: g.label,

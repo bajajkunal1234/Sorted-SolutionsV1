@@ -12,10 +12,13 @@ import {
 import {
     DEFAULT_PARTNER_SETTINGS,
     CORE_APPLIANCE_OPTIONS,
+    TIER_ORDER,
     getPartnerAccessState,
     formatShortDayLabel,
     getGreetingByISTHour,
     getISTDateYMD,
+    normalizeTierKey,
+    resolveTierConfig,
 } from '@/lib/partnerConfig';
 import { JOB_STATUSES } from '@/lib/jobStatuses';
 import PartnerOnboardingWizard from './PartnerOnboardingWizard';
@@ -475,8 +478,8 @@ export default function PartnerApp() {
     const access = getPartnerAccessState(partner);
     const isApproved = access.eligibleForJobs;
     const isBlockedOrFired = access.gate === 'blocked' || access.gate === 'terminated';
-    const tierKey = partner?.partner_tier || 'freelance';
-    const tierCfg = settings?.tiers?.[tierKey] || DEFAULT_PARTNER_SETTINGS.tiers.freelance;
+    const tierKey = normalizeTierKey(partner?.partner_tier);
+    const tierCfg = resolveTierConfig(settings, tierKey);
     const appCfg = settings?.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
     const firstName = partner?.name ? String(partner.name).trim().split(' ')[0] : 'partner';
 
@@ -1309,7 +1312,9 @@ export default function PartnerApp() {
                                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
                                     {tierCfg.label} · {Number(partner.free_leads_remaining || 0) > 0
                                         ? `${partner.free_leads_remaining} free leads remaining`
-                                        : `₹${tierCfg.leadFee || 0} per lead`}
+                                        : Number(tierCfg.leadFee || 0) > 0
+                                        ? `₹${tierCfg.leadFee} per lead`
+                                        : 'Company Paid Leads'}
                                 </p>
                             </div>
                             <button type="button" onClick={() => fetchDashboard()} style={{ padding: 8, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: '#ffffff', cursor: 'pointer', color: '#334155' }}>
@@ -1335,8 +1340,8 @@ export default function PartnerApp() {
                                             }}>
                                                 {offer.matchesZone ? 'In Your Pincode Zone' : 'Nearby Zone'} {offer.pincode ? `· ${offer.pincode}` : ''}
                                             </span>
-                                            <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead ? '#047857' : '#b45309' }}>
-                                                {offer.usesFreeLead ? 'FREE (1 Free Lead)' : offer.leadFee > 0 ? `Lead Fee: ₹${offer.leadFee}` : '₹0 Lead Fee'}
+                                            <span style={{ fontSize: 11.5, fontWeight: 800, color: offer.usesFreeLead || offer.leadFee === 0 ? '#047857' : '#b45309' }}>
+                                                {offer.usesFreeLead ? 'FREE (1 Free Lead)' : offer.leadFee > 0 ? `Lead Fee: ₹${offer.leadFee}` : 'Company Paid Lead'}
                                             </span>
                                         </div>
                                         <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
@@ -1437,7 +1442,7 @@ export default function PartnerApp() {
                     <div style={{ padding: '16px', paddingTop: 'calc(16px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div>
                             <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Targets & Career Path</h2>
-                            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>Track your tier progression: L1 Freelancer → L2 Hybrid → L3 Salaried</p>
+                            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>Track your tier progression: L1 Flex → L2 Growth → L3 Core</p>
                         </div>
 
                         {/* Current Tier Card */}
@@ -1451,7 +1456,7 @@ export default function PartnerApp() {
                             {tierKey === 'freelance' && (
                                 <div style={{ marginTop: 14, padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 5 }}>
-                                        <span>Progress to L2 Hybrid Milestone</span>
+                                        <span>Progress to L2 Growth Milestone</span>
                                         <strong>{targetStats.jobsCompletedTotal || 0} / {tierCfg.minJobsToPromote || 25} jobs</strong>
                                     </div>
                                     <div style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
@@ -1462,7 +1467,7 @@ export default function PartnerApp() {
                             {tierKey === 'hybrid' && (
                                 <div style={{ marginTop: 14, padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 5 }}>
-                                        <span>Monthly ₹10,000 Salary Gate</span>
+                                        <span>Monthly ₹{Number(tierCfg.basicSalary || 15000).toLocaleString('en-IN')} Salary Target</span>
                                         <strong>{targetStats.jobsCompletedMonth || 0} / {targetStats.hybridGoalJobs || 50} jobs</strong>
                                     </div>
                                     <div style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
@@ -1483,32 +1488,74 @@ export default function PartnerApp() {
                                 <div style={{ fontSize: 22, fontWeight: 800, color: '#d97706', marginTop: 4 }}>{targetStats.avgRating ?? 5.0} ★</div>
                             </div>
                             <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Job Earnings Share</div>
+                                <div style={{ fontSize: 20, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>
+                                    Up to {targetStats.jobSharePercent ?? tierCfg.jobSharePercent ?? 70}%
+                                </div>
+                            </div>
+                            <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Fixed Basic Pay</div>
+                                <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', marginTop: 5 }}>
+                                    {Number(tierCfg.basicSalary || 0) > 0 ? `₹${Number(tierCfg.basicSalary).toLocaleString('en-IN')}/mo` : 'No Salary'}
+                                </div>
+                            </div>
+                            <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Jobs Closed (Month)</div>
                                 <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>{targetStats.jobsCompletedMonth || 0}</div>
                             </div>
                             <div style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Incentive Cap</div>
-                                <div style={{ fontSize: 20, fontWeight: 800, color: '#4f46e5', marginTop: 4 }}>
-                                    {Number(tierCfg.incentiveCap || 0) > 0 ? `₹${Number(tierCfg.incentiveCap).toLocaleString('en-IN')}` : 'L2+ Only'}
+                                <div style={{ fontSize: 18, fontWeight: 800, color: '#4f46e5', marginTop: 5 }}>
+                                    {Number(tierCfg.incentiveCap || 0) > 0 ? `₹${Number(tierCfg.incentiveCap).toLocaleString('en-IN')}/mo` : 'Growth / Core'}
                                 </div>
                             </div>
                         </div>
 
-                        {/* Tier Bifurcation Rules Reference */}
+                        {/* Partner Tier Benefits Comparison */}
                         <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
                             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Partner Tier Benefits Comparison</div>
-                            {['freelance', 'hybrid', 'salaried'].map(k => {
-                                const t = settings?.tiers?.[k];
-                                if (!t) return null;
+                            {TIER_ORDER.map(k => {
+                                const t = resolveTierConfig(settings, k);
                                 const active = k === tierKey;
+                                const jobShareVal = t.jobSharePercent ?? 0;
                                 return (
-                                    <div key={k} style={{ padding: '10px 12px', borderRadius: 10, border: `1.5px solid ${active ? '#111827' : '#e2e8f0'}`, backgroundColor: active ? '#f8fafc' : '#ffffff', marginBottom: 8 }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <strong style={{ fontSize: 13, color: '#0f172a' }}>L{t.level}. {t.label}</strong>
+                                    <div key={k} style={{ padding: '12px', borderRadius: 12, border: `1.5px solid ${active ? '#111827' : '#e2e8f0'}`, backgroundColor: active ? '#f8fafc' : '#ffffff', marginBottom: 10 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                            <strong style={{ fontSize: 14, color: '#0f172a' }}>L{t.level}. {t.label}</strong>
                                             {active && <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff' }}>YOU ARE HERE</span>}
                                         </div>
-                                        <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4, lineHeight: 1.45 }}>
-                                            Lead Fee: <strong>{t.leadFee ? `₹${t.leadFee}` : 'Free'}</strong> {t.freeLeadsIncluded ? `(${t.freeLeadsIncluded} free)` : ''} · Commission: <strong>{t.commissionCapPercent ? `Up to ${t.commissionCapPercent}%` : 'Salaried'}</strong> · Incentive Cap: <strong>{t.incentiveCap ? `₹${Number(t.incentiveCap).toLocaleString('en-IN')}` : 'N/A'}</strong>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 11.5, color: '#334155', marginBottom: 6 }}>
+                                            <div>
+                                                <span style={{ color: '#64748b' }}>Job Earnings:</span>{' '}
+                                                <strong>Up to {jobShareVal}%</strong>
+                                            </div>
+                                            <div>
+                                                <span style={{ color: '#64748b' }}>Fixed Pay:</span>{' '}
+                                                <strong>{Number(t.basicSalary || 0) > 0 ? `Starting ₹${Number(t.basicSalary).toLocaleString('en-IN')}/mo` : 'No Salary'}</strong>
+                                            </div>
+                                            <div>
+                                                <span style={{ color: '#64748b' }}>Incentives:</span>{' '}
+                                                <strong>{Number(t.incentiveCap || 0) > 0 ? `Up to ₹${Number(t.incentiveCap).toLocaleString('en-IN')}/mo` : 'Not Eligible'}</strong>
+                                            </div>
+                                            <div>
+                                                <span style={{ color: '#64748b' }}>Leads (Call):</span>{' '}
+                                                <strong>
+                                                    {Number(t.leadFee || 0) > 0
+                                                        ? `₹${t.leadFee}/lead${t.freeLeadsIncluded ? ` (${t.freeLeadsIncluded} free)` : ''}`
+                                                        : 'Company Paid'}
+                                                </strong>
+                                            </div>
+                                            <div>
+                                                <span style={{ color: '#64748b' }}>Onboarding:</span>{' '}
+                                                <strong>{Number(t.onboardingFee || 0) > 0 ? `₹${Number(t.onboardingFee).toLocaleString('en-IN')} Fee` : (t.onboardingRule || 'Performance Based')}</strong>
+                                            </div>
+                                            <div>
+                                                <span style={{ color: '#64748b' }}>Wallet:</span>{' '}
+                                                <strong>{Number(t.minWalletBalance || 0) > 0 ? `Min ₹${Number(t.minWalletBalance).toLocaleString('en-IN')}` : 'No Wallet'}</strong>
+                                            </div>
+                                        </div>
+                                        <div style={{ fontSize: 11, color: '#64748b', lineHeight: 1.5, borderTop: '1px dashed #e2e8f0', paddingTop: 6 }}>
+                                            Uniform: <strong>{t.tshirtPolicy === 'compulsory' ? 'T-shirt Compulsory' : 'T-shirt Optional'}</strong> · Toolkit: <strong>{t.toolkitPolicy === 'company' ? 'Company Provided' : 'Own Toolkit'}</strong> · Parts: <strong>{t.sparePartsPolicy === 'company' ? 'Company Provides' : 'Partner Sources'}</strong> · Travel: <strong>{t.travelPaidBy === 'company' ? 'Paid by Company' : 'Paid by Partner'}</strong> · Locations: <strong>{t.locationsControl === 'company' ? 'By Company' : 'By Partner'}</strong> · Hours: <strong>{t.workingHours}</strong>
                                         </div>
                                     </div>
                                 );
@@ -1523,7 +1570,9 @@ export default function PartnerApp() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
                                 <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Money & Wallet</h2>
-                                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>{tierCfg.label} Economics & Payouts</p>
+                                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
+                                    {tierCfg.label} · Job Share up to {tierCfg.jobSharePercent ?? 70}% {Number(tierCfg.basicSalary || 0) > 0 ? `· ₹${Number(tierCfg.basicSalary).toLocaleString('en-IN')}/mo Base` : ''}
+                                </p>
                             </div>
                             <button type="button" onClick={() => setShowTopupModal(true)} style={{ padding: '8px 14px', borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
                                 + Recharge Wallet
@@ -1545,8 +1594,9 @@ export default function PartnerApp() {
                                     </div>
                                 </div>
                             </div>
-                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)', display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
-                                <span>Min Required: ₹{tierCfg.minWalletBalance || 0}</span>
+                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11.5 }}>
+                                <span>{Number(tierCfg.minWalletBalance || 0) > 0 ? `Min Wallet: ₹${tierCfg.minWalletBalance}` : 'No Wallet Required'}</span>
+                                <span>{Number(tierCfg.leadFee || 0) > 0 ? `Lead: ₹${tierCfg.leadFee}` : 'Company Paid Leads'}</span>
                                 <span>Monthly Billed: ₹{Number(targetStats.monthRevenue || 0).toLocaleString('en-IN')}</span>
                             </div>
                         </div>
@@ -1832,7 +1882,7 @@ export default function PartnerApp() {
                                             <div style={{ fontSize: 12, color: '#475569' }}>{partner.phone}</div>
                                             <div style={{ display: 'flex', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
                                                 <span style={{ padding: '2px 7px', borderRadius: 999, backgroundColor: '#111827', color: '#ffffff', fontSize: 10, fontWeight: 700 }}>
-                                                    {tierCfg.shortLabel || 'L1 Freelance'}
+                                                    {tierCfg.shortLabel || 'L1 Flex'}
                                                 </span>
                                                 <span style={{
                                                     padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700,

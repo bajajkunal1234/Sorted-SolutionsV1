@@ -6,6 +6,8 @@ import {
     mergePartnerSettings,
     getPartnerAccessState,
     getISTDateYMD,
+    normalizeTierKey,
+    resolveTierConfig,
 } from '@/lib/partnerConfig';
 import { normaliseStatus } from '@/lib/jobStatuses';
 import { getPincodeForLocality } from '@/lib/data/mumbaiLocalities';
@@ -118,8 +120,8 @@ export async function GET(request) {
         ]);
 
         const settings = mergePartnerSettings(settingsRes.data?.value || {});
-        const tierKey = partner.partner_tier || 'freelance';
-        const tierPolicy = settings.tiers[tierKey] || settings.tiers.freelance;
+        const tierKey = normalizeTierKey(partner.partner_tier);
+        const tierPolicy = resolveTierConfig(settings, tierKey);
 
         // Open/New job offers pool (ONLY shown to completely onboarded, approved & active partners)
         let newOffers = [];
@@ -206,9 +208,9 @@ export async function GET(request) {
         const monthPrefix = todayYMD.slice(0, 7);
         const monthInvoices = (invoicesRes.data || []).filter(inv => String(inv.date || '').startsWith(monthPrefix));
         const monthRevenue = monthInvoices.reduce((s, inv) => s + (Number(inv.total_amount) || 0), 0);
-        const totalEarningsEstimate = tierPolicy.commissionCapPercent > 0
-            ? Math.round(monthRevenue * ((100 - tierPolicy.commissionCapPercent) / 100))
-            : Number(tierPolicy.basicSalary || 0);
+        const jobSharePercent = Number(tierPolicy.jobSharePercent ?? 70);
+        const basicSalary = Number(tierPolicy.basicSalary || 0);
+        const totalEarningsEstimate = basicSalary + Math.round(monthRevenue * (jobSharePercent / 100));
 
         const unreadNotifications = (notifRes.data || []).filter(n => !n.is_read).length;
 
@@ -235,6 +237,9 @@ export async function GET(request) {
                 ratedCount: ratedJobs.length,
                 monthRevenue,
                 totalEarningsEstimate,
+                basicSalary,
+                jobSharePercent,
+                onboardingFee: Number(tierPolicy.onboardingFee || 0),
                 incentiveCap: Number(tierPolicy.incentiveCap || 0),
                 commissionCapPercent: Number(tierPolicy.commissionCapPercent || 0),
             },
@@ -243,6 +248,9 @@ export async function GET(request) {
                 freeLeadsRemaining: Number(partner.free_leads_remaining ?? 0),
                 minWalletRequired: Number(tierPolicy.minWalletBalance || 0),
                 leadFee: Number(tierPolicy.leadFee || 0),
+                basicSalary,
+                jobSharePercent,
+                onboardingFee: Number(tierPolicy.onboardingFee || 0),
                 commissionCapPercent: Number(tierPolicy.commissionCapPercent || 0),
                 transactions: walletTxRes.data || [],
                 recentInvoices: invoicesRes.data || [],
@@ -362,7 +370,7 @@ export async function POST(request) {
 
             const { data: settingsRow } = await supabase.from('website_settings').select('value').eq('key', PARTNER_SETTINGS_KEY).maybeSingle();
             const settings = mergePartnerSettings(settingsRow?.value || {});
-            const tierCfg = settings.tiers[partner.partner_tier || 'freelance'] || settings.tiers.freelance;
+            const tierCfg = resolveTierConfig(settings, partner.partner_tier);
             const leadFee = Number(tierCfg.leadFee || 0);
             const minWallet = Number(tierCfg.minWalletBalance || 0);
 

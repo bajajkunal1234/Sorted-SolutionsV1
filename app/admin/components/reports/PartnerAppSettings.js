@@ -8,7 +8,7 @@ import {
     Wallet, ExternalLink, X, Check, RefreshCcw, Ban, Power, History, PauseCircle,
     Search, Briefcase, Clock, PhoneCall, Wrench, Languages, Mail
 } from 'lucide-react';
-import { DEFAULT_PARTNER_SETTINGS, DEFAULT_BLOCK_REASONS, SKILL_DEPTH_OPTIONS } from '@/lib/partnerConfig';
+import { DEFAULT_PARTNER_SETTINGS, DEFAULT_BLOCK_REASONS, SKILL_DEPTH_OPTIONS, TIER_ORDER, resolveTierConfig } from '@/lib/partnerConfig';
 
 const DEPTH_LABEL_MAP = Object.fromEntries(SKILL_DEPTH_OPTIONS.map(d => [d.id, d.label]));
 
@@ -43,7 +43,7 @@ const SUB_TABS = [
     { id: 'onboarding', label: 'Onboarding Settings', icon: Settings },
     { id: 'applications', label: 'Applications & Partners', icon: UserCheck },
     { id: 'block-reasons', label: 'Block Reasons', icon: Ban },
-    { id: 'tiers', label: 'Partner Tiers (L1/L2/L3)', icon: Award },
+    { id: 'tiers', label: 'Partner Tiers (Flex/Growth/Core)', icon: Award },
     { id: 'app-ui', label: 'App & Home Controls', icon: Smartphone },
 ];
 
@@ -69,7 +69,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
     const [selectedPartner, setSelectedPartner] = useState(null);
     const [reviewNotes, setReviewNotes] = useState('');
     const [approveTier, setApproveTier] = useState('freelance');
-    const [approveFreeLeads, setApproveFreeLeads] = useState(5);
+    const [approveFreeLeads, setApproveFreeLeads] = useState(4);
     const [approveActivateNow, setApproveActivateNow] = useState(true);
     const [walletDelta, setWalletDelta] = useState('');
     const [walletFreeDelta, setWalletFreeDelta] = useState('');
@@ -194,7 +194,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
     const openPartnerDossier = (p) => {
         setSelectedPartner(p);
         setApproveTier(p.partner_tier || 'freelance');
-        setApproveFreeLeads(p.free_leads_remaining ?? settings.tiers?.[p.partner_tier || 'freelance']?.freeLeadsIncluded ?? 5);
+        setApproveFreeLeads(p.free_leads_remaining ?? settings.tiers?.[p.partner_tier || 'freelance']?.freeLeadsIncluded ?? 4);
         setApproveActivateNow(true);
         setReviewNotes(p.onboarding_review_notes || '');
         setBlockToggleOn(Boolean(p.is_blocked));
@@ -283,7 +283,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         <Smartphone size={22} color="#f59e0b" /> Partner App & Onboarding Settings
                     </h2>
                     <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Configure 3-step self-onboarding on <code>/partner</code>, L1/L2/L3 tier rules, and review partner applications for interview & activation.
+                        Configure 3-step self-onboarding on <code>/partner</code>, Flex / Growth / Core tier rules, and review partner applications for interview & activation.
                     </p>
                 </div>
 
@@ -400,9 +400,9 @@ export default function PartnerAppSettings({ initialSubTab }) {
                             <div>
                                 <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Starting Partner Tier</label>
                                 <select style={inputStyle} value={ob.defaultStartingTier || 'freelance'} onChange={e => updateOnboarding({ defaultStartingTier: e.target.value })}>
-                                    <option value="freelance">Level 1 — Freelancer</option>
-                                    <option value="hybrid">Level 2 — Hybrid</option>
-                                    <option value="salaried">Level 3 — Salaried</option>
+                                    <option value="freelance">Level 1 — Flex</option>
+                                    <option value="hybrid">Level 2 — Growth</option>
+                                    <option value="salaried">Level 3 — Core</option>
                                 </select>
                             </div>
                             <div>
@@ -701,7 +701,8 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                         )}
                                     </div>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                        <span>Pincodes: <strong>{(p.service_pincodes || []).length}</strong></span>
+                                        <span>Tier: <strong>{resolveTierConfig(settings, p.partner_tier).label}</strong></span>
+                                        <span>• Pincodes: <strong>{(p.service_pincodes || []).length}</strong></span>
                                         <span>• Off: <strong>{obd.weeklyOffDay || p.weekly_off_day || 'Sunday'}</strong></span>
                                         {obd.shiftStart && obd.shiftEnd && (
                                             <span>• Shift: <strong>{formatShift12(obd.shiftStart)}–{formatShift12(obd.shiftEnd)}</strong></span>
@@ -853,11 +854,11 @@ export default function PartnerAppSettings({ initialSubTab }) {
                 </div>
             )}
 
-            {/* ═══════════════ TAB 3: PARTNER TIERS (L1 / L2 / L3) ═══════════════ */}
+            {/* ═══════════════ TAB 3: PARTNER TIERS (FLEX / GROWTH / CORE) ═══════════════ */}
             {activeTab === 'tiers' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
-                    {['freelance', 'hybrid', 'salaried'].map(tid => {
-                        const t = settings.tiers?.[tid] || DEFAULT_PARTNER_SETTINGS.tiers[tid];
+                    {TIER_ORDER.map(tid => {
+                        const t = resolveTierConfig(settings, tid);
                         return (
                             <div key={tid} style={{ ...card, marginBottom: 0, borderTop: `4px solid ${t.badgeColor}` }}>
                                 <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 800 }}>
@@ -865,6 +866,14 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 </h3>
                                 <div style={{ display: 'grid', gap: 10, fontSize: 12.5 }}>
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                        <div>
+                                            <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Tier Display Name</label>
+                                            <input style={inputStyle} value={t.label || ''} onChange={e => updateTier(tid, 'label', e.target.value)} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Onboarding Fee (₹)</label>
+                                            <input type="number" style={inputStyle} value={t.onboardingFee ?? 0} onChange={e => updateTier(tid, 'onboardingFee', Number(e.target.value))} />
+                                        </div>
                                         <div>
                                             <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Lead Fee (₹)</label>
                                             <input type="number" style={inputStyle} value={t.leadFee ?? 0} onChange={e => updateTier(tid, 'leadFee', Number(e.target.value))} />
@@ -878,12 +887,12 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                             <input type="number" style={inputStyle} value={t.minWalletBalance ?? 0} onChange={e => updateTier(tid, 'minWalletBalance', Number(e.target.value))} />
                                         </div>
                                         <div>
-                                            <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Commission Cap (%)</label>
-                                            <input type="number" style={inputStyle} value={t.commissionCapPercent ?? 0} onChange={e => updateTier(tid, 'commissionCapPercent', Number(e.target.value))} />
+                                            <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Job Earnings Share (%)</label>
+                                            <input type="number" min="0" max="100" style={inputStyle} value={t.jobSharePercent ?? 0} onChange={e => updateTier(tid, 'jobSharePercent', Number(e.target.value))} />
                                         </div>
                                         <div>
-                                            <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Basic Salary (₹)</label>
-                                            <input type="number" style={inputStyle} value={t.basicSalary ?? ''} placeholder="Fixed payroll" onChange={e => updateTier(tid, 'basicSalary', e.target.value === '' ? null : Number(e.target.value))} />
+                                            <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Fixed Basic Salary (₹)</label>
+                                            <input type="number" style={inputStyle} value={t.basicSalary ?? ''} placeholder="0" onChange={e => updateTier(tid, 'basicSalary', e.target.value === '' ? null : Number(e.target.value))} />
                                         </div>
                                         <div>
                                             <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Salary Unlock (Jobs)</label>
@@ -897,6 +906,11 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                             <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Promo Gate (Jobs)</label>
                                             <input type="number" style={inputStyle} value={t.minJobsToPromote ?? 0} onChange={e => updateTier(tid, 'minJobsToPromote', Number(e.target.value))} />
                                         </div>
+                                    </div>
+
+                                    <div>
+                                        <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Onboarding Rule</label>
+                                        <input style={inputStyle} value={t.onboardingRule || ''} onChange={e => updateTier(tid, 'onboardingRule', e.target.value)} />
                                     </div>
 
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -1027,7 +1041,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                 <div>
                                     <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{selectedPartner.name}</h3>
                                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                                        {selectedPartner.phone} · Onboarding: <strong>{selectedPartner.onboarding_status || 'approved'}</strong> · Tier: <strong>{selectedPartner.partner_tier || 'freelance'}</strong>
+                                        {selectedPartner.phone} · Onboarding: <strong>{selectedPartner.onboarding_status || 'approved'}</strong> · Tier: <strong>{resolveTierConfig(settings, selectedPartner.partner_tier).label}</strong>
                                     </div>
                                 </div>
                             </div>
@@ -1483,9 +1497,9 @@ export default function PartnerAppSettings({ initialSubTab }) {
                                     <div>
                                         <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Partner Tier</label>
                                         <select style={inputStyle} value={approveTier} onChange={e => setApproveTier(e.target.value)}>
-                                            <option value="freelance">L1 Freelance</option>
-                                            <option value="hybrid">L2 Hybrid</option>
-                                            <option value="salaried">L3 Salaried</option>
+                                            <option value="freelance">L1 Flex</option>
+                                            <option value="hybrid">L2 Growth</option>
+                                            <option value="salaried">L3 Core</option>
                                         </select>
                                     </div>
                                     <div>

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
+import { PARTNER_SETTINGS_KEY, mergePartnerSettings, normalizeTierKey, resolveTierConfig } from '@/lib/partnerConfig';
 import { sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import { generateAccountSKU } from '@/lib/generateAccountSKU';
 import { logInteractionServer } from '@/lib/log-interaction-server';
@@ -94,7 +94,7 @@ export async function POST(request) {
                 .upsert({
                     key: PARTNER_SETTINGS_KEY,
                     value: merged,
-                    description: 'Partner App configuration, onboarding settings, and L1/L2/L3 tier rules',
+                    description: 'Partner App configuration, onboarding settings, and Flex / Growth / Core tier rules',
                     updated_at: new Date().toISOString(),
                 }, { onConflict: 'key' })
                 .select()
@@ -131,9 +131,9 @@ export async function POST(request) {
             if (partner.is_blocked) {
                 return NextResponse.json({ success: false, error: 'Unblock partner ID before approving' }, { status: 400 });
             }
-            const targetTier = body.partner_tier || partner.partner_tier || 'freelance';
-            const tierCfg = settings.tiers[targetTier] || settings.tiers.freelance;
-            const freeLeads = Number(body.free_leads_remaining ?? tierCfg.freeLeadsIncluded ?? 5);
+            const targetTier = normalizeTierKey(body.partner_tier || partner.partner_tier);
+            const tierCfg = resolveTierConfig(settings, targetTier);
+            const freeLeads = Number(body.free_leads_remaining ?? tierCfg.freeLeadsIncluded ?? 4);
             const activateNow = body.activate_immediately !== false;
 
             let ledgerId = partner.ledger_id || null;
@@ -248,10 +248,11 @@ export async function POST(request) {
 
         // 4. Promote / Change Partner Tier
         if (action === 'update_tier') {
-            const nextTier = body.partner_tier;
-            if (!['freelance', 'hybrid', 'salaried'].includes(nextTier)) {
+            const rawTier = String(body.partner_tier || '').trim().toLowerCase();
+            if (!['freelance', 'hybrid', 'salaried', 'flex', 'growth', 'core'].includes(rawTier)) {
                 return NextResponse.json({ success: false, error: 'Invalid partner_tier' }, { status: 400 });
             }
+            const nextTier = normalizeTierKey(rawTier);
             const { data: updated, error } = await supabase
                 .from('technicians')
                 .update({ partner_tier: nextTier, updated_at: new Date().toISOString() })

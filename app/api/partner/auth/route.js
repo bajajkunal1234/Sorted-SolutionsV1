@@ -153,7 +153,7 @@ export async function POST(request) {
                     joinedAt: new Date().toISOString(),
                     appliedTier: startTier,
                 },
-                free_leads_remaining: Number(tierCfg?.freeLeadsIncluded ?? 5),
+                free_leads_remaining: Number(tierCfg?.freeLeadsIncluded ?? 4),
                 wallet_balance: 0,
                 current_session_token: sessionToken,
                 last_device_ip: ip,
