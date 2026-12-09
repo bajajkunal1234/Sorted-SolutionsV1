@@ -32,7 +32,7 @@ const S = {
         boxSizing: 'border-box', resize: 'none', minHeight: 80, fontFamily: 'inherit',
     },
     submitBtn: {
-        width: '100%', padding: '16px', background: 'linear-gradient(135deg, #38bdf8, #3b82f6)',
+        width: '100%', padding: '16px', background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))',
         border: 'none', borderRadius: 16, color: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer',
         marginTop: 8,
     },

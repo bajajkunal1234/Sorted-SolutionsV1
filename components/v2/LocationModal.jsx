@@ -63,7 +63,7 @@ export default function LocationModal() {
             <div className="v2-sheet">
                 <div className="v2-sheet-head">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <MapPin size={18} color="#6338f5" />
+                        <MapPin size={18} color="var(--v2-brand)" />
                         <strong style={{ fontSize: 16 }}>Select Service Location</strong>
                     </div>
                     <button
@@ -120,9 +120,9 @@ export default function LocationModal() {
                                             style={{
                                                 padding: '6px 10px',
                                                 borderRadius: 999,
-                                                border: active ? '1px solid #6338f5' : '1px solid #e2e8f0',
-                                                background: active ? '#f5f3ff' : '#fff',
-                                                color: active ? '#6338f5' : '#334155',
+                                                border: active ? '1px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                                background: active ? 'var(--v2-brand-tint)' : '#fff',
+                                                color: active ? 'var(--v2-brand)' : '#334155',
                                                 fontSize: 12,
                                                 fontWeight: 600,
                                                 cursor: 'pointer',

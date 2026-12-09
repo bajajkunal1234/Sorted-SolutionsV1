@@ -237,9 +237,9 @@ export default function LocalityCombobox({
                             style={{
                                 padding: '10px 14px',
                                 fontSize: 13,
-                                color: isDark ? '#38bdf8' : '#6338f5',
+                                color: isDark ? '#38bdf8' : 'var(--v2-brand, #6338f5)',
                                 cursor: 'pointer',
-                                background: isDark ? 'rgba(56,189,248,0.08)' : '#f5f3ff',
+                                background: isDark ? 'rgba(56,189,248,0.08)' : 'var(--v2-brand-tint, #f5f3ff)',
                                 fontWeight: 600,
                             }}
                         >
@@ -260,25 +260,25 @@ export default function LocalityCombobox({
                                     cursor: 'pointer',
                                     color: isDark
                                         ? (isSelected ? '#38bdf8' : '#e2e8f0')
-                                        : (isSelected ? '#6338f5' : '#0f172a'),
+                                        : (isSelected ? 'var(--v2-brand, #6338f5)' : '#0f172a'),
                                     borderBottom: isDark ? '1px solid rgba(255,255,255,0.04)' : '1px solid #f1f5f9',
                                     display: 'flex',
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
                                     background: isSelected
-                                        ? (isDark ? 'rgba(56,189,248,0.1)' : '#f5f3ff')
+                                        ? (isDark ? 'rgba(56,189,248,0.1)' : 'var(--v2-brand-tint, #f5f3ff)')
                                         : 'transparent',
                                     fontWeight: isSelected ? 600 : 500,
                                     transition: 'background 0.1s ease',
                                 }}
                                 onMouseEnter={e => {
                                     e.currentTarget.style.background = isSelected
-                                        ? (isDark ? 'rgba(56,189,248,0.15)' : '#ede9fe')
+                                        ? (isDark ? 'rgba(56,189,248,0.15)' : 'var(--v2-brand-tint-2, #ede9fe)')
                                         : (isDark ? 'rgba(56,189,248,0.08)' : '#f8fafc');
                                 }}
                                 onMouseLeave={e => {
                                     e.currentTarget.style.background = isSelected
-                                        ? (isDark ? 'rgba(56,189,248,0.1)' : '#f5f3ff')
+                                        ? (isDark ? 'rgba(56,189,248,0.1)' : 'var(--v2-brand-tint, #f5f3ff)')
                                         : 'transparent';
                                 }}
                             >
@@ -298,14 +298,14 @@ export default function LocalityCombobox({
                                 padding: '9px 14px',
                                 fontSize: 12.5,
                                 cursor: 'pointer',
-                                color: isDark ? '#38bdf8' : '#6338f5',
+                                color: isDark ? '#38bdf8' : 'var(--v2-brand, #6338f5)',
                                 borderTop: isDark ? '1px solid rgba(255,255,255,0.06)' : '1px solid #e2e8f0',
                                 fontStyle: 'italic',
                                 fontWeight: 600,
-                                background: isDark ? 'transparent' : '#faf5ff',
+                                background: isDark ? 'transparent' : 'var(--v2-brand-tint, #faf5ff)',
                             }}
-                            onMouseEnter={e => e.currentTarget.style.background = isDark ? 'rgba(56,189,248,0.08)' : '#f3e8ff'}
-                            onMouseLeave={e => e.currentTarget.style.background = isDark ? 'transparent' : '#faf5ff'}
+                            onMouseEnter={e => e.currentTarget.style.background = isDark ? 'rgba(56,189,248,0.08)' : 'var(--v2-brand-tint-2, #f3e8ff)'}
+                            onMouseLeave={e => e.currentTarget.style.background = isDark ? 'transparent' : 'var(--v2-brand-tint, #faf5ff)'}
                         >
                             📍 Use &ldquo;{query.trim()}&rdquo; as custom area
                         </div>

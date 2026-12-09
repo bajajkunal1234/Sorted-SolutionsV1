@@ -29,6 +29,7 @@ import EcomV2ThumbnailsSettings from './EcomV2ThumbnailsSettings';
 import EcomV2HomepageSettings from './EcomV2HomepageSettings';
 import EcomV2TestimonialsSettings from './EcomV2TestimonialsSettings';
 import EcomV2Analytics from './EcomV2Analytics';
+import EcomV2ThemeSettings from './EcomV2ThemeSettings';
 
 const LOCATIONS = [
     "andheri", "malad", "jogeshwari", "kandivali", "goregaon",
@@ -528,6 +529,13 @@ function WebsiteSettings({ subSection, setSubSection }) {
                 />
             ) : activeCategory === 'ecom-v2-analytics' ? (
                 <EcomV2Analytics
+                    onBack={() => {
+                        setActiveCategory('ecom-v2');
+                        if (setSubSection) setSubSection('ecom-v2');
+                    }}
+                />
+            ) : activeCategory === 'ecom-v2-theme' ? (
+                <EcomV2ThemeSettings
                     onBack={() => {
                         setActiveCategory('ecom-v2');
                         if (setSubSection) setSubSection('ecom-v2');

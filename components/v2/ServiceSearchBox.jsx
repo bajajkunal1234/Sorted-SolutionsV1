@@ -127,7 +127,7 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
                             onClick={() => handleSelect(`/services/${svc.categorySlug}?highlight=${svc.id}`)}
                         >
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                                <Wrench size={16} color="#6338f5" style={{ flexShrink: 0 }} />
+                                <Wrench size={16} color="var(--v2-brand)" style={{ flexShrink: 0 }} />
                                 <span style={{ minWidth: 0 }}>
                                     <strong style={{ display: 'block', fontSize: 13.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                         {svc.name}

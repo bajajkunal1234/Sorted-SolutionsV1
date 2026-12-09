@@ -632,10 +632,10 @@ export default function ProfilePage() {
                         ) : (
                             <div style={{
                                 width: 96, height: 96, borderRadius: '32px',
-                                background: 'linear-gradient(135deg, #38bdf8, #8b5cf6)',
+                                background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #8b5cf6))',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 fontSize: 40, fontWeight: 800, color: '#fff',
-                                boxShadow: '0 10px 30px rgba(139,92,246,0.4)',
+                                boxShadow: '0 10px 30px rgba(var(--v2-brand-rgb, 139, 92, 246), 0.4)',
                             }}>
                                 {customer?.name?.charAt(0).toUpperCase() || 'U'}
                             </div>
@@ -644,7 +644,7 @@ export default function ProfilePage() {
                         <div style={{
                             position: 'absolute', bottom: -4, right: -4,
                             width: 30, height: 30, borderRadius: '50%',
-                            background: '#38bdf8', border: '2px solid #0f172a',
+                            background: 'var(--v2-brand, #38bdf8)', border: '2px solid #0f172a',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
                             {photoUploading
@@ -725,7 +725,7 @@ export default function ProfilePage() {
                         </div>
                         {saveMsg && <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)', borderRadius: 10, padding: '10px 14px', color: '#10b981', fontSize: 13 }}>{saveMsg}</div>}
                         <button onClick={handleSaveProfile} disabled={saving} style={{
-                            padding: '14px', background: 'linear-gradient(135deg, #38bdf8, #3b82f6)', border: 'none',
+                            padding: '14px', background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))', border: 'none',
                             borderRadius: 14, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.7 : 1,
                         }}>
                             {saving ? 'Saving...' : 'Save Changes'}

@@ -53,7 +53,7 @@ export default function DesktopHeader() {
                         onClick={() => setLocationModalOpen(true)}
                         suppressHydrationWarning
                     >
-                        <MapPin size={16} color="#6338f5" style={{ flexShrink: 0 }} />
+                        <MapPin size={16} color="var(--v2-brand)" style={{ flexShrink: 0 }} />
                         <span className="v2-loc-pill-text" suppressHydrationWarning>{locText}</span>
                         <ChevronDown size={15} color="#64748b" style={{ flexShrink: 0 }} />
                     </button>

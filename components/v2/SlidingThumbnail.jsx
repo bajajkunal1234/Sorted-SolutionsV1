@@ -47,8 +47,17 @@ export default function SlidingThumbnail({
     const [prevIdx, setPrevIdx] = useState(null);
     const [transitionDirection, setTransitionDirection] = useState('from-top');
     const [isTransitioning, setIsTransitioning] = useState(false);
+    const [firstLoaded, setFirstLoaded] = useState(false);
+    const singleImgRef = useRef(null);
+    const activeImgRef = useRef(null);
     const directionStepRef = useRef(0);
     const transitionTimerRef = useRef(null);
+
+    useEffect(() => {
+        if (singleImgRef.current?.complete || activeImgRef.current?.complete) {
+            setFirstLoaded(true);
+        }
+    }, [effectiveSlides]);
 
     // Handle slide change
     const triggerNext = () => {
@@ -95,7 +104,7 @@ export default function SlidingThumbnail({
         const singleSrc = effectiveSlides[0] || fallbackUrl;
         return (
             <div
-                className={`v2-sliding-thumb ${className}`}
+                className={`v2-sliding-thumb ${!firstLoaded ? 'v2-img-shimmer' : ''} ${className}`}
                 style={{
                     position: 'relative',
                     width,
@@ -110,13 +119,18 @@ export default function SlidingThumbnail({
             >
                 {singleSrc ? (
                     <img
+                        ref={singleImgRef}
                         src={singleSrc}
                         alt={alt}
+                        onLoad={() => setFirstLoaded(true)}
+                        onError={() => setFirstLoaded(true)}
                         style={{
                             width: '100%',
                             height: '100%',
                             objectFit,
-                            display: 'block'
+                            display: 'block',
+                            opacity: firstLoaded ? 1 : 0,
+                            transition: 'opacity 0.24s ease',
                         }}
                         loading="lazy"
                     />
@@ -146,7 +160,7 @@ export default function SlidingThumbnail({
 
     return (
         <div
-            className={`v2-sliding-thumb ${className}`}
+            className={`v2-sliding-thumb ${!firstLoaded ? 'v2-img-shimmer' : ''} ${className}`}
             style={{
                 position: 'relative',
                 width,
@@ -208,8 +222,11 @@ export default function SlidingThumbnail({
                 }}
             >
                 <img
+                    ref={activeImgRef}
                     src={effectiveSlides[currentIdx]}
                     alt={alt}
+                    onLoad={() => setFirstLoaded(true)}
+                    onError={() => setFirstLoaded(true)}
                     style={{
                         width: '100%',
                         height: '100%',

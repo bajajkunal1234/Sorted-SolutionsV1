@@ -7,7 +7,10 @@ import ClickTracker from '@/components/ClickTracker'
 import FloatingCTA from '@/components/common/FloatingCTA'
 import FirstPartyTracker from '@/components/common/FirstPartyTracker'
 import GooglePhoneConversion from '@/components/common/GooglePhoneConversion'
+import WebsiteThemeSync from '@/components/v2/WebsiteThemeSync'
 import { SpeedInsights } from "@vercel/speed-insights/next"
+import { fetchHomepageThemeConfig } from '@/lib/v2/serverCatalog'
+import { buildThemeCssVars, DEFAULT_THEME_CONFIG } from '@/lib/v2/themeConfig'
 
 import { supabase } from '@/lib/supabase'
 
@@ -90,15 +93,23 @@ export const viewport = {
 
 export default async function RootLayout({ children }) {
     let googleConfig = {};
+    let themeConfig = DEFAULT_THEME_CONFIG;
     try {
-        googleConfig = await getGoogleConfig();
+        const [loadedGoogle, loadedTheme] = await Promise.all([
+            getGoogleConfig().catch(() => ({})),
+            fetchHomepageThemeConfig().catch(() => DEFAULT_THEME_CONFIG),
+        ]);
+        googleConfig = loadedGoogle || {};
+        themeConfig = loadedTheme || DEFAULT_THEME_CONFIG;
     } catch (_) {}
+
+    const themeCssVars = buildThemeCssVars(themeConfig);
 
     return (
         <html lang="en" className={outfit.variable} suppressHydrationWarning>
             {/* Keep <head> empty of custom React elements: Cloudflare Google Tag Gateway prepends scripts + whitespace text nodes inside <head>, which breaks React 18 head child hydration (#418/#423). Fonts & metadata are handled via next/font and generateMetadata(). */}
             <head />
-            <body style={{ overflowX: 'hidden', maxWidth: '100vw' }} suppressHydrationWarning>
+            <body style={{ overflowX: 'hidden', maxWidth: '100vw', ...themeCssVars }} suppressHydrationWarning>
                 {/* GTM noscript iframe fallback — placed immediately after <body> opens as per Google specification */}
                 <GoogleTagsBodyNoscript config={googleConfig} />
                 <script
@@ -265,6 +276,9 @@ export default async function RootLayout({ children }) {
                 </Suspense>
                 <Suspense fallback={null}>
                     <GooglePhoneConversion />
+                </Suspense>
+                <Suspense fallback={null}>
+                    <WebsiteThemeSync initialTheme={themeConfig} />
                 </Suspense>
                 <SpeedInsights />
             </body>

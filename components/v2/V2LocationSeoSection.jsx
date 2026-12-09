@@ -35,7 +35,7 @@ export default function V2LocationSeoSection({ locationContext = null }) {
                         padding: '18px 20px',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                            <MapPin size={17} color="#6338f5" />
+                            <MapPin size={17} color="var(--v2-brand)" />
                             <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', margin: 0 }}>
                                 Areas We Cover in {name}
                             </h2>
@@ -47,9 +47,9 @@ export default function V2LocationSeoSection({ locationContext = null }) {
                                     style={{
                                         padding: '6px 12px',
                                         borderRadius: 999,
-                                        backgroundColor: idx === 0 ? '#f5f3ff' : '#f8fafc',
-                                        border: idx === 0 ? '1px solid #c4b5fd' : '1px solid #e2e8f0',
-                                        color: idx === 0 ? '#6338f5' : '#334155',
+                                        backgroundColor: idx === 0 ? 'var(--v2-brand-tint)' : '#f8fafc',
+                                        border: idx === 0 ? '1px solid var(--v2-brand-border-strong)' : '1px solid #e2e8f0',
+                                        color: idx === 0 ? 'var(--v2-brand)' : '#334155',
                                         fontSize: 12.5,
                                         fontWeight: 600,
                                     }}
@@ -69,7 +69,7 @@ export default function V2LocationSeoSection({ locationContext = null }) {
                         padding: '18px 20px',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                            <HelpCircle size={17} color="#6338f5" />
+                            <HelpCircle size={17} color="var(--v2-brand)" />
                             <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', margin: 0 }}>
                                 {serviceName ? `${serviceName} FAQs in ${name}` : `Frequently Asked Questions in ${name}`}
                             </h2>
@@ -116,7 +116,7 @@ export default function V2LocationSeoSection({ locationContext = null }) {
                         padding: '18px 20px',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                            <Navigation size={16} color="#6338f5" />
+                            <Navigation size={16} color="var(--v2-brand)" />
                             <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', margin: 0 }}>
                                 Explore Nearby Mumbai Locations
                             </h2>

@@ -21,7 +21,7 @@ const S = {
         borderRadius: 12, padding: '13px 14px', color: '#f8fafc', fontSize: 14, outline: 'none', boxSizing: 'border-box',
     },
     submitBtn: {
-        width: '100%', padding: '16px', background: 'linear-gradient(135deg, #38bdf8, #3b82f6)',
+        width: '100%', padding: '16px', background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))',
         border: 'none', borderRadius: 16, color: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer',
         marginTop: 8,
     },

@@ -57,7 +57,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                             )}
                             <Link
                                 href="/services"
-                                style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
+                                style={{ fontSize: 13, fontWeight: 700, color: 'var(--v2-brand)', textDecoration: 'none' }}
                             >
                                 Explore all →
                             </Link>
@@ -116,8 +116,8 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
 
                             {/* 2 Utility Tiles to complete balanced 4x2 grid */}
                             <Link href="/customer?tab=plans" className="v2-cat-tile">
-                                <div className="v2-cat-icon-box" style={{ background: '#f5f3ff' }}>
-                                    <ShieldCheck size={32} color="#6338f5" />
+                                <div className="v2-cat-icon-box" style={{ background: 'var(--v2-brand-tint)' }}>
+                                    <ShieldCheck size={32} color="var(--v2-brand)" />
                                 </div>
                                 <span className="v2-cat-label">AMC & Care Plans</span>
                             </Link>
@@ -150,7 +150,7 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                             <h2>Most Booked Packages</h2>
                             <Link
                                 href="/services"
-                                style={{ fontSize: 13, fontWeight: 700, color: '#6338f5', textDecoration: 'none' }}
+                                style={{ fontSize: 13, fontWeight: 700, color: 'var(--v2-brand)', textDecoration: 'none' }}
                             >
                                 View catalog
                             </Link>
@@ -175,8 +175,8 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                                     display: 'flex',
                                     flexDirection: 'column',
                                     gap: 10,
-                                    background: '#fff',
-                                    borderColor: '#ddd6fe',
+                                    background: 'var(--v2-surface)',
+                                    borderColor: 'var(--v2-brand-border)',
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -185,8 +185,8 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                                             width: 40,
                                             height: 40,
                                             borderRadius: 10,
-                                            background: '#f5f3ff',
-                                            color: '#6338f5',
+                                            background: 'var(--v2-brand-tint)',
+                                            color: 'var(--v2-brand)',
                                             display: 'grid',
                                             placeItems: 'center',
                                             flexShrink: 0,

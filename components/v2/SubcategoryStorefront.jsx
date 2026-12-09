@@ -470,13 +470,13 @@ export default function SubcategoryStorefront({
                                                         width: 'clamp(160px, 42vw, 190px)',
                                                         flexShrink: 0,
                                                         borderRadius: 14,
-                                                        border: qty > 0 ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
-                                                        backgroundColor: '#ffffff',
+                                                        border: qty > 0 ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                                        backgroundColor: 'var(--v2-surface)',
                                                         padding: 12,
                                                         display: 'flex',
                                                         flexDirection: 'column',
                                                         justifyContent: 'space-between',
-                                                        boxShadow: qty > 0 ? '0 4px 12px rgba(99,56,245,0.12)' : '0 1px 3px rgba(0,0,0,0.02)',
+                                                        boxShadow: qty > 0 ? '0 4px 12px rgba(var(--v2-brand-rgb), 0.14)' : '0 1px 3px rgba(0,0,0,0.02)',
                                                         transition: 'all 0.15s ease'
                                                     }}
                                                 >
@@ -484,15 +484,17 @@ export default function SubcategoryStorefront({
                                                         onClick={() => setSelectedServiceModal(service)}
                                                         style={{ cursor: 'pointer' }}
                                                     >
-                                                        <div style={{
-                                                            width: '100%',
-                                                            aspectRatio: '1 / 1',
-                                                            borderRadius: 10,
-                                                            backgroundColor: '#f8fafc',
-                                                            overflow: 'hidden',
-                                                            marginBottom: 8,
-                                                            position: 'relative'
-                                                        }}>
+                                                        <div
+                                                            className="v2-img-shimmer"
+                                                            style={{
+                                                                width: '100%',
+                                                                aspectRatio: '1 / 1',
+                                                                borderRadius: 10,
+                                                                overflow: 'hidden',
+                                                                marginBottom: 8,
+                                                                position: 'relative'
+                                                            }}
+                                                        >
                                                             <img
                                                                 src={serviceImg}
                                                                 alt={service.name}
@@ -574,9 +576,9 @@ export default function SubcategoryStorefront({
                                                                 style={{
                                                                     padding: '6px 16px',
                                                                     borderRadius: 8,
-                                                                    border: '1px solid #6338f5',
-                                                                    backgroundColor: '#ffffff',
-                                                                    color: '#6338f5',
+                                                                    border: '1px solid var(--v2-brand)',
+                                                                    backgroundColor: 'var(--v2-surface)',
+                                                                    color: 'var(--v2-brand)',
                                                                     fontWeight: 700,
                                                                     fontSize: 13,
                                                                     cursor: 'pointer',
@@ -590,7 +592,7 @@ export default function SubcategoryStorefront({
                                                                 display: 'inline-flex',
                                                                 alignItems: 'center',
                                                                 gap: 8,
-                                                                backgroundColor: '#6338f5',
+                                                                backgroundColor: 'var(--v2-brand)',
                                                                 borderRadius: 8,
                                                                 padding: '4px 8px',
                                                                 color: '#ffffff'
@@ -972,8 +974,8 @@ export default function SubcategoryStorefront({
                                             padding: '10px 16px',
                                             borderRadius: 10,
                                             border: '1px solid #e2e8f0',
-                                            backgroundColor: '#ffffff',
-                                            color: '#6338f5',
+                                            backgroundColor: 'var(--v2-surface)',
+                                            color: 'var(--v2-brand)',
                                             fontSize: 13,
                                             fontWeight: 700,
                                             cursor: 'pointer'
@@ -1086,12 +1088,12 @@ export default function SubcategoryStorefront({
                             gap: 8,
                             padding: '10px 20px',
                             borderRadius: 12,
-                            backgroundColor: '#6338f5',
+                            backgroundColor: 'var(--v2-brand)',
                             color: '#ffffff',
                             fontWeight: 700,
                             fontSize: 14,
                             textDecoration: 'none',
-                            boxShadow: '0 4px 14px rgba(99,56,245,0.35)'
+                            boxShadow: '0 4px 14px rgba(var(--v2-brand-rgb), 0.35)'
                         }}
                     >
                         <span>View Cart</span>

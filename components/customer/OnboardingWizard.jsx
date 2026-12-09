@@ -39,7 +39,7 @@ const S = {
         boxSizing: 'border-box', appearance: 'none', fontFamily: 'inherit',
     },
     btnPrimary: {
-        width: '100%', padding: '14px', background: 'linear-gradient(135deg, #38bdf8, #3b82f6)',
+        width: '100%', padding: '14px', background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))',
         border: 'none', borderRadius: 14, color: '#fff', fontSize: 15, fontWeight: 700,
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
         cursor: 'pointer', transition: 'opacity 0.15s', marginTop: 8,
@@ -69,7 +69,7 @@ function ProgressDots({ step, total }) {
             {Array.from({ length: total }).map((_, i) => (
                 <div key={i} style={{
                     width: i < step ? 24 : 8, height: 8, borderRadius: 4,
-                    background: i < step ? 'linear-gradient(90deg, #38bdf8, #3b82f6)' : 'rgba(255,255,255,0.15)',
+                    background: i < step ? 'linear-gradient(90deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))' : 'rgba(255,255,255,0.15)',
                     transition: 'all 0.4s ease',
                 }} />
             ))}

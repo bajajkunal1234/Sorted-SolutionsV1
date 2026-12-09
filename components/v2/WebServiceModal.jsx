@@ -256,7 +256,7 @@ export default function WebServiceModal({
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 10 }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
-                                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6338f5', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--v2-brand)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                                         {service.categoryName || category?.name || 'Home Appliance Service'}
                                     </span>
                                     <span style={{ color: '#cbd5e1' }}>•</span>
@@ -285,13 +285,13 @@ export default function WebServiceModal({
                                             minWidth: 88,
                                             padding: '0 16px',
                                             borderRadius: 9,
-                                            border: '1.5px solid #d8ccff',
-                                            backgroundColor: '#ffffff',
-                                            color: '#6338f5',
+                                            border: '1.5px solid var(--v2-brand-border)',
+                                            backgroundColor: 'var(--v2-surface)',
+                                            color: 'var(--v2-brand)',
                                             fontSize: 13,
                                             fontWeight: 800,
                                             cursor: 'pointer',
-                                            boxShadow: '0 2px 10px rgba(99, 56, 245, 0.12)',
+                                            boxShadow: '0 2px 10px rgba(var(--v2-brand-rgb), 0.12)',
                                             display: 'inline-flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
@@ -309,11 +309,11 @@ export default function WebServiceModal({
                                             alignItems: 'center',
                                             height: 36,
                                             borderRadius: 9,
-                                            border: '1.5px solid #6338f5',
-                                            backgroundColor: '#f5f3ff',
-                                            color: '#6338f5',
+                                            border: '1.5px solid var(--v2-brand)',
+                                            backgroundColor: 'var(--v2-brand-tint)',
+                                            color: 'var(--v2-brand)',
                                             overflow: 'hidden',
-                                            boxShadow: '0 2px 10px rgba(99, 56, 245, 0.14)'
+                                            boxShadow: '0 2px 10px rgba(var(--v2-brand-rgb), 0.14)'
                                         }}
                                     >
                                         <button
@@ -325,7 +325,7 @@ export default function WebServiceModal({
                                                 height: '100%',
                                                 border: 'none',
                                                 background: 'transparent',
-                                                color: '#6338f5',
+                                                color: 'var(--v2-brand)',
                                                 fontWeight: 800,
                                                 fontSize: 16,
                                                 cursor: 'pointer',
@@ -335,7 +335,7 @@ export default function WebServiceModal({
                                         >
                                             −
                                         </button>
-                                        <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', minWidth: 24, textAlign: 'center' }}>
+                                        <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--v2-ink)', minWidth: 24, textAlign: 'center' }}>
                                             {qty}
                                         </span>
                                         <button
@@ -347,7 +347,7 @@ export default function WebServiceModal({
                                                 height: '100%',
                                                 border: 'none',
                                                 background: 'transparent',
-                                                color: '#6338f5',
+                                                color: 'var(--v2-brand)',
                                                 fontWeight: 800,
                                                 fontSize: 16,
                                                 cursor: 'pointer',
@@ -400,8 +400,8 @@ export default function WebServiceModal({
                     {visibleSections.our_process !== false && Array.isArray(processConfig?.steps) && processConfig.steps.length > 0 && (
                         <div style={{ marginBottom: 24 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                                <div style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#ede9fe', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <Wrench size={16} color="#6338f5" />
+                                <div style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: 'var(--v2-brand-tint-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <Wrench size={16} color="var(--v2-brand)" />
                                 </div>
                                 <div>
                                     <h3 style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a', margin: 0 }}>
@@ -541,8 +541,8 @@ export default function WebServiceModal({
                             marginBottom: 20,
                             padding: 16,
                             borderRadius: 14,
-                            backgroundColor: '#f5f3ff',
-                            border: '1px solid #ddd6fe',
+                            backgroundColor: 'var(--v2-brand-tint)',
+                            border: '1px solid var(--v2-brand-border)',
                             display: 'flex',
                             gap: 12,
                             alignItems: 'flex-start'
@@ -551,7 +551,7 @@ export default function WebServiceModal({
                                 width: 34,
                                 height: 34,
                                 borderRadius: 10,
-                                backgroundColor: '#6338f5',
+                                backgroundColor: 'var(--v2-brand)',
                                 color: '#ffffff',
                                 display: 'flex',
                                 alignItems: 'center',
@@ -561,10 +561,10 @@ export default function WebServiceModal({
                                 <ShieldCheck size={20} />
                             </div>
                             <div>
-                                <h4 style={{ fontSize: 14.5, fontWeight: 800, color: '#4c1d95', margin: '0 0 4px 0' }}>
+                                <h4 style={{ fontSize: 14.5, fontWeight: 800, color: 'var(--v2-brand-dark)', margin: '0 0 4px 0' }}>
                                     {warrantyConfig.title || '30-Day Service Guarantee'}
                                 </h4>
-                                <p style={{ fontSize: 12.8, color: '#5b21b6', margin: 0, lineHeight: 1.5 }}>
+                                <p style={{ fontSize: 12.8, color: 'var(--v2-brand-hover-text)', margin: 0, lineHeight: 1.5 }}>
                                     {warrantyConfig.text || 'Every service is backed by our 30-day Sorted Promise. If the same issue recurs within 30 days, we revisit and resolve it free of charge.'}
                                 </p>
                             </div>
@@ -795,8 +795,8 @@ export default function WebServiceModal({
                                                 padding: '8px 22px',
                                                 borderRadius: 9999,
                                                 border: '1.5px solid #cbd5e1',
-                                                backgroundColor: '#ffffff',
-                                                color: '#6338f5',
+                                                backgroundColor: 'var(--v2-surface)',
+                                                color: 'var(--v2-brand)',
                                                 fontSize: 12.5,
                                                 fontWeight: 700,
                                                 cursor: 'pointer',

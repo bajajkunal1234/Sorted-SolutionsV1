@@ -596,10 +596,10 @@ function QuotationSection({ jobId, status, onClose }) {
                             disabled={approving}
                             style={{
                                 flex: 2, padding: '10px', borderRadius: 10,
-                                background: approving ? 'rgba(139,92,246,0.3)' : 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
+                                background: approving ? 'rgba(var(--v2-brand-rgb, 139, 92, 246), 0.35)' : 'linear-gradient(135deg, var(--v2-brand, #8b5cf6), var(--v2-brand-dark, #6d28d9))',
                                 border: 'none', textAlign: 'center', fontSize: 12, color: '#fff',
                                 fontWeight: 700, cursor: approving ? 'not-allowed' : 'pointer',
-                                boxShadow: '0 4px 12px rgba(139,92,246,0.3)',
+                                boxShadow: '0 4px 12px rgba(var(--v2-brand-rgb, 139, 92, 246), 0.32)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5
                             }}
                         >
@@ -1613,9 +1613,9 @@ export default function ServicesPage() {
                         onClick={() => setShowServiceModal(true)}
                         style={{
                             height: 38, padding: '0 14px', borderRadius: 12,
-                            background: 'linear-gradient(135deg, #38bdf8, #3b82f6)',
+                            background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))',
                             border: 'none', color: '#fff', display: 'flex', alignItems: 'center', gap: 5,
-                            boxShadow: '0 4px 16px rgba(56,189,248,0.25)', cursor: 'pointer',
+                            boxShadow: '0 4px 16px rgba(var(--v2-brand-rgb, 56, 189, 248), 0.28)', cursor: 'pointer',
                             fontSize: 13, fontWeight: 700,
                         }}
                     >
@@ -1637,9 +1637,9 @@ export default function ServicesPage() {
                             onClick={() => { setFilterStatus(tab.id); if (tab.id !== 'all') setTimelineView(false) }}
                             style={{
                                 flex: 1, padding: '8px 10px', borderRadius: 10,
-                                background: filterStatus === tab.id ? 'rgba(56,189,248,0.12)' : 'transparent',
-                                color: filterStatus === tab.id ? '#38bdf8' : '#475569',
-                                border: filterStatus === tab.id ? '1px solid rgba(56,189,248,0.2)' : '1px solid transparent',
+                                background: filterStatus === tab.id ? 'rgba(var(--v2-brand-rgb, 56, 189, 248), 0.16)' : 'transparent',
+                                color: filterStatus === tab.id ? 'var(--v2-brand-border-strong, #38bdf8)' : '#475569',
+                                border: filterStatus === tab.id ? '1px solid rgba(var(--v2-brand-rgb, 56, 189, 248), 0.35)' : '1px solid transparent',
                                 fontSize: 12, fontWeight: 700, cursor: 'pointer',
                                 whiteSpace: 'nowrap', transition: 'all 0.18s',
                                 position: 'relative',
@@ -1648,7 +1648,7 @@ export default function ServicesPage() {
                             {tab.label}
                             {tab.badge > 0 && (
                                 <span style={{
-                                    marginLeft: 5, background: '#a78bfa', color: '#fff',
+                                    marginLeft: 5, background: 'var(--v2-brand, #a78bfa)', color: '#fff',
                                     borderRadius: 999, fontSize: 9, fontWeight: 800,
                                     padding: '1px 5px', verticalAlign: 'middle'
                                 }}>{tab.badge}</span>
@@ -1663,9 +1663,9 @@ export default function ServicesPage() {
                         title={timelineView ? 'Card view' : 'Timeline view'}
                         style={{
                             width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-                            background: timelineView ? 'rgba(56,189,248,0.12)' : 'rgba(255,255,255,0.04)',
-                            border: `1px solid ${timelineView ? 'rgba(56,189,248,0.3)' : 'rgba(255,255,255,0.07)'}`,
-                            color: timelineView ? '#38bdf8' : '#475569',
+                            background: timelineView ? 'rgba(var(--v2-brand-rgb, 56, 189, 248), 0.16)' : 'rgba(255,255,255,0.04)',
+                            border: `1px solid ${timelineView ? 'rgba(var(--v2-brand-rgb, 56, 189, 248), 0.35)' : 'rgba(255,255,255,0.07)'}`,
+                            color: timelineView ? 'var(--v2-brand-border-strong, #38bdf8)' : '#475569',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
                         }}
                     >
@@ -1713,9 +1713,9 @@ export default function ServicesPage() {
                             onClick={() => setShowServiceModal(true)}
                             style={{
                                 padding: '11px 22px', borderRadius: 14,
-                                background: 'linear-gradient(135deg, #38bdf8, #3b82f6)',
+                                background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))',
                                 border: 'none', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                                boxShadow: '0 4px 14px rgba(56,189,248,0.25)'
+                                boxShadow: '0 4px 14px rgba(var(--v2-brand-rgb, 56, 189, 248), 0.28)'
                             }}
                         >
                             Book a Service

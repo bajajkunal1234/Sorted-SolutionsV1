@@ -86,7 +86,7 @@ export default function V2BookingSuccessClient() {
                                 gap: 7,
                                 padding: '11px 20px',
                                 borderRadius: 12,
-                                backgroundColor: '#6338f5',
+                                backgroundColor: 'var(--v2-brand)',
                                 color: '#ffffff',
                                 fontSize: 14,
                                 fontWeight: 700,
@@ -119,11 +119,11 @@ export default function V2BookingSuccessClient() {
 
                 {!signupDismissed && (
                     <div style={{
-                        backgroundColor: '#ffffff',
+                        backgroundColor: 'var(--v2-surface)',
                         borderRadius: 18,
                         padding: '20px 22px',
-                        border: '1px solid #ddd6fe',
-                        boxShadow: '0 4px 16px rgba(99, 56, 245, 0.08)',
+                        border: '1px solid var(--v2-brand-border)',
+                        boxShadow: '0 4px 16px rgba(var(--v2-brand-rgb), 0.08)',
                         position: 'relative',
                     }}>
                         <button
@@ -151,7 +151,7 @@ export default function V2BookingSuccessClient() {
                                 height: 44,
                                 borderRadius: 12,
                                 flexShrink: 0,
-                                background: 'linear-gradient(135deg, #6338f5, #8b5cf6)',
+                                background: 'linear-gradient(135deg, var(--v2-brand), var(--v2-brand-end))',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -176,7 +176,7 @@ export default function V2BookingSuccessClient() {
                                             padding: '9px 16px',
                                             borderRadius: 10,
                                             border: 'none',
-                                            backgroundColor: '#6338f5',
+                                            backgroundColor: 'var(--v2-brand)',
                                             color: '#ffffff',
                                             fontSize: 13,
                                             fontWeight: 700,

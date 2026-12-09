@@ -301,7 +301,7 @@ function FeedCard({ post, onLike, initialLiked }) {
                             onClick={() => post.cta_url && router.push(post.cta_url)}
                             style={{
                                 display: 'flex', alignItems: 'center', gap: 6,
-                                background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                                background: 'linear-gradient(135deg, var(--v2-brand, #8b5cf6), var(--v2-brand-end, #6366f1))',
                                 border: 'none', borderRadius: 20, padding: '8px 18px',
                                 color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer',
                             }}
@@ -544,7 +544,7 @@ export default function HomePage({ setActiveTab, onJobCount }) {
             {/* Pull-to-refresh indicator */}
             {(pullY > 0 || refreshing) && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: Math.max(pullY, refreshing ? 44 : 0), overflow: 'hidden', transition: 'height 0.2s' }}>
-                    <RefreshCw size={18} color="#38bdf8" style={{ animation: refreshing ? 'spin360 0.8s linear infinite' : 'none', opacity: pullY > 20 || refreshing ? 1 : 0.3 }} />
+                    <RefreshCw size={18} color="var(--v2-brand-border-strong, #38bdf8)" style={{ animation: refreshing ? 'spin360 0.8s linear infinite' : 'none', opacity: pullY > 20 || refreshing ? 1 : 0.3 }} />
                 </div>
             )}
 
@@ -589,9 +589,9 @@ export default function HomePage({ setActiveTab, onJobCount }) {
                 <button
                     className="qa-row"
                     onClick={() => setRequestModal({ show: true, coverage: { type: 'standard' } })}
-                    style={{ background: 'linear-gradient(135deg, rgba(56,189,248,0.08), rgba(59,130,246,0.05))', border: '1px solid rgba(56,189,248,0.18)' }}
+                    style={{ background: 'linear-gradient(135deg, rgba(var(--v2-brand-rgb, 56, 189, 248), 0.12), rgba(var(--v2-brand-rgb, 59, 130, 246), 0.06))', border: '1px solid rgba(var(--v2-brand-rgb, 56, 189, 248), 0.25)' }}
                 >
-                    <div className="qa-emoji" style={{ background: 'linear-gradient(145deg, rgba(56,189,248,0.22), rgba(59,130,246,0.15))', boxShadow: '0 4px 14px rgba(56,189,248,0.25)' }}>
+                    <div className="qa-emoji" style={{ background: 'linear-gradient(145deg, rgba(var(--v2-brand-rgb, 56, 189, 248), 0.26), rgba(var(--v2-brand-rgb, 59, 130, 246), 0.16))', boxShadow: '0 4px 14px rgba(var(--v2-brand-rgb, 56, 189, 248), 0.25)' }}>
                         🔧
                     </div>
                     <div style={{ flex: 1 }}>
@@ -599,7 +599,7 @@ export default function HomePage({ setActiveTab, onJobCount }) {
                         <div style={{ fontSize: 11, color: '#475569' }}>Expert technician at your door</div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 9, fontWeight: 800, color: '#38bdf8', background: 'rgba(56,189,248,0.1)', border: '1px solid rgba(56,189,248,0.2)', padding: '2px 7px', borderRadius: 8 }}>BOOK NOW</span>
+                        <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--v2-brand-border-strong, #38bdf8)', background: 'rgba(var(--v2-brand-rgb, 56, 189, 248), 0.14)', border: '1px solid rgba(var(--v2-brand-rgb, 56, 189, 248), 0.28)', padding: '2px 7px', borderRadius: 8 }}>BOOK NOW</span>
                         <span style={{ color: '#334155', fontSize: 16 }}>›</span>
                     </div>
                 </button>

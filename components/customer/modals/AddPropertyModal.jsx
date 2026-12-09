@@ -46,7 +46,7 @@ const S = {
         borderRadius: 14, color: '#94a3b8', fontSize: 14, fontWeight: 600, cursor: 'pointer',
     },
     submitBtn: {
-        flex: 2, padding: '14px', background: 'linear-gradient(135deg, #38bdf8, #3b82f6)', border: 'none',
+        flex: 2, padding: '14px', background: 'linear-gradient(135deg, var(--v2-brand, #38bdf8), var(--v2-brand-end, #3b82f6))', border: 'none',
         borderRadius: 14, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer',
     },
 }

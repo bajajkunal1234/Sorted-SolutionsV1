@@ -262,7 +262,7 @@ export default function Login() {
     }
     const btnPrimary = {
         width: '100%', padding: '12px',
-        background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))',
+        background: 'linear-gradient(135deg, var(--v2-brand, var(--color-primary)), var(--v2-brand-dark, var(--color-primary-dark)))',
         color: '#fff', border: 'none', borderRadius: 10,
         fontSize: 15, fontWeight: 700, cursor: 'pointer',
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -272,7 +272,7 @@ export default function Login() {
     return (
         <div style={{
             minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))',
+            background: 'linear-gradient(135deg, var(--v2-hero-top, var(--color-primary)), var(--v2-brand-dark, var(--color-primary-dark)))',
             padding: 16,
         }}>
             {/* Invisible reCAPTCHA anchor */}

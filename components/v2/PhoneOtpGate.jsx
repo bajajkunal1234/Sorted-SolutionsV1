@@ -325,7 +325,7 @@ export default function PhoneOtpGate({
                         onClick={handleSendOtp}
                         style={{
                             height: 42,
-                            background: rawPhone.length === 10 ? '#6338f5' : '#f1f5f9',
+                            background: rawPhone.length === 10 ? 'var(--v2-brand)' : '#f1f5f9',
                             color: rawPhone.length === 10 ? '#fff' : '#94a3b8',
                             borderColor: 'transparent',
                             whiteSpace: 'nowrap',
@@ -360,7 +360,7 @@ export default function PhoneOtpGate({
                             style={{
                                 border: 'none',
                                 background: 'transparent',
-                                color: '#6338f5',
+                                color: 'var(--v2-brand)',
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 fontSize: 12,

@@ -74,7 +74,7 @@
 
 .v2-footer-brand-unit {
     font-size: 13px;
-    color: #6338f5;
+    color: var(--v2-brand);
     font-weight: 600;
     margin: 0 0 14px 0;
 }
@@ -92,7 +92,7 @@
 .v2-footer-address-icon {
     flex-shrink: 0;
     margin-top: 3px;
-    color: #6338f5;
+    color: var(--v2-brand);
 }
 
 .v2-footer-address-box strong {
@@ -131,7 +131,7 @@
 }
 
 .v2-footer-link:hover {
-    color: #6338f5;
+    color: var(--v2-brand);
     transform: translateX(3px);
 }
 
@@ -155,17 +155,17 @@
 }
 
 .v2-footer-contact-item:hover {
-    color: #6338f5;
+    color: var(--v2-brand);
 }
 
 .v2-footer-contact-item svg {
-    color: #6338f5;
+    color: var(--v2-brand);
     flex-shrink: 0;
 }
 
 /* Join Our Team Button */
 .v2-footer-join-btn {
-    background: linear-gradient(135deg, #6338f5 0%, #7c3aed 100%);
+    background: linear-gradient(135deg, var(--v2-brand) 0%, var(--v2-brand-end) 100%);
     color: #ffffff;
     text-decoration: none;
     border: none;
@@ -175,7 +175,7 @@
     font-weight: 700;
     font-family: inherit;
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(99, 56, 245, 0.25);
+    box-shadow: 0 4px 14px rgba(var(--v2-brand-rgb), 0.25);
     transition: all 0.2s ease;
     display: inline-flex;
     align-items: center;
@@ -183,8 +183,9 @@
 }
 
 .v2-footer-join-btn:hover {
+    background: linear-gradient(135deg, var(--v2-brand-dark) 0%, var(--v2-brand) 100%);
     transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(99, 56, 245, 0.35);
+    box-shadow: 0 6px 18px rgba(var(--v2-brand-rgb), 0.35);
 }
 
 /* ── Divider & Disclaimer ── */
@@ -322,12 +323,12 @@
 .v2-footer-input-group input:focus,
 .v2-footer-input-group select:focus {
     background: #ffffff;
-    border-color: #6338f5;
-    box-shadow: 0 0 0 3px rgba(99, 56, 245, 0.12);
+    border-color: var(--v2-brand);
+    box-shadow: 0 0 0 3px rgba(var(--v2-brand-rgb), 0.14);
 }
 
 .v2-footer-submit-btn {
-    background: #6338f5;
+    background: var(--v2-brand);
     color: #ffffff;
     border: none;
     border-radius: 10px;
@@ -341,7 +342,7 @@
 }
 
 .v2-footer-submit-btn:hover {
-    background: #4b23d4;
+    background: var(--v2-brand-dark);
 }
 
 .v2-footer-whatsapp-btn {

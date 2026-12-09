@@ -26,7 +26,7 @@ import { identifyVisitor, trackVisitorEvent } from '@/lib/v2/trackClick';
 const STATUS_STYLES = {
     new_job_request: { label: 'Requested', bg: '#eff6ff', color: '#1d4ed8' },
     booking_request: { label: 'Requested', bg: '#eff6ff', color: '#1d4ed8' },
-    pending: { label: 'Scheduled', bg: '#f5f3ff', color: '#6338f5' },
+    pending: { label: 'Scheduled', bg: 'var(--v2-brand-tint)', color: 'var(--v2-brand)' },
     assigned: { label: 'Tech Assigned', bg: '#fef3c7', color: '#b45309' },
     on_the_way: { label: 'On the Way', bg: '#ecfeff', color: '#0e7490' },
     in_progress: { label: 'In Progress', bg: '#fef3c7', color: '#b45309' },
@@ -198,7 +198,12 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                 name: 'Sorted Solutions',
                 description: `Invoice ${inv.invoice_number} (${job.jobNumber})`,
                 order_id: orderJson.order.id,
-                theme: { color: '#6338f5' },
+                theme: {
+                    color:
+                        (typeof window !== 'undefined' &&
+                            getComputedStyle(document.documentElement).getPropertyValue('--v2-brand')?.trim()) ||
+                        '#6338f5',
+                },
                 handler: async (resp) => {
                     await fetch('/api/v2/checkout', {
                         method: 'POST',
@@ -226,7 +231,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
     if (!hydrated) {
         return (
             <div className="v2-container" style={{ paddingTop: 48, textAlign: 'center' }}>
-                <Loader2 size={28} color="#6338f5" />
+                <Loader2 size={28} color="var(--v2-brand)" />
             </div>
         );
     }
@@ -342,7 +347,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                                 style={{
                                     border: 'none',
                                     background: 'transparent',
-                                    color: '#6338f5',
+                                    color: 'var(--v2-brand)',
                                     fontSize: 12.5,
                                     fontWeight: 700,
                                     cursor: 'pointer',
@@ -403,9 +408,9 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                                                     borderRadius: 999,
                                                     fontSize: 11.5,
                                                     fontWeight: 700,
-                                                    border: active ? '1px solid #6338f5' : '1px solid #cbd5e1',
-                                                    background: active ? '#f5f3ff' : '#fff',
-                                                    color: active ? '#6338f5' : '#475569',
+                                                    border: active ? '1px solid var(--v2-brand)' : '1px solid #cbd5e1',
+                                                    background: active ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
+                                                    color: active ? 'var(--v2-brand)' : '#475569',
                                                     cursor: 'pointer',
                                                 }}
                                             >
@@ -531,7 +536,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
             <div
                 className="v2-card"
                 style={{
-                    background: 'linear-gradient(135deg, #1d1042, #47288f)',
+                    background: 'linear-gradient(135deg, var(--v2-hero-top), var(--v2-hero-bottom))',
                     color: '#fff',
                     border: 'none',
                     marginBottom: 16,
@@ -559,7 +564,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                         href="/services"
                         style={{
                             background: '#fff',
-                            color: '#1d1042',
+                            color: 'var(--v2-hero-top)',
                             textDecoration: 'none',
                             padding: '9px 14px',
                             borderRadius: 10,
@@ -628,7 +633,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
 
             {loadingData ? (
                 <div className="v2-card" style={{ textAlign: 'center', padding: 36 }}>
-                    <Loader2 size={24} color="#6338f5" />
+                    <Loader2 size={24} color="var(--v2-brand)" />
                 </div>
             ) : (
                 <>
@@ -637,7 +642,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                             {jobs.length === 0 ? (
                                 <div className="v2-card" style={{ textAlign: 'center', padding: 36 }}>
-                                    <Wrench size={28} color="#6338f5" style={{ marginBottom: 8 }} />
+                                    <Wrench size={28} color="var(--v2-brand)" style={{ marginBottom: 8 }} />
                                     <h3 style={{ margin: '0 0 6px' }}>No service bookings yet</h3>
                                     <p style={{ margin: '0 0 16px', fontSize: 13.5, color: '#64748b' }}>
                                         Add an appliance service from the storefront to track technician dispatch live.
@@ -728,7 +733,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                                 properties.map((prop, idx) => (
                                     <div key={prop.id || idx} className="v2-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <MapPin size={16} color="#6338f5" />
+                                            <MapPin size={16} color="var(--v2-brand)" />
                                             <strong>{prop.name || prop.locality || 'Mumbai Home'}</strong>
                                         </div>
                                         <div style={{ fontSize: 13, color: '#475569' }}>
@@ -763,7 +768,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                             {amcs.length === 0 && rentals.length === 0 ? (
                                 <div className="v2-card" style={{ textAlign: 'center', padding: 36 }}>
-                                    <ShieldCheck size={30} color="#6338f5" style={{ marginBottom: 8 }} />
+                                    <ShieldCheck size={30} color="var(--v2-brand)" style={{ marginBottom: 8 }} />
                                     <h3 style={{ margin: '0 0 6px' }}>No Active AMC or Rental Plans</h3>
                                     <p style={{ margin: '0 0 16px', fontSize: 13.5, color: '#64748b' }}>
                                         Annual Maintenance Contracts protect your AC & Water Purifier with scheduled preventive visits.
@@ -824,7 +829,7 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
                                             style={{
                                                 border: 'none',
                                                 background: 'transparent',
-                                                color: '#6338f5',
+                                                color: 'var(--v2-brand)',
                                                 fontSize: 12.5,
                                                 fontWeight: 700,
                                                 cursor: 'pointer',

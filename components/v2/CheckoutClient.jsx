@@ -154,7 +154,12 @@ export default function CheckoutClient() {
                 contact: `+91${rawPhone}`,
                 email: email.trim() || undefined,
             },
-            theme: { color: '#6338f5' },
+            theme: {
+                color:
+                    (typeof window !== 'undefined' &&
+                        getComputedStyle(document.documentElement).getPropertyValue('--v2-brand')?.trim()) ||
+                    '#6338f5',
+            },
             handler: async (rzpResponse) => {
                 setSubmitting(true);
                 try {
@@ -348,7 +353,7 @@ export default function CheckoutClient() {
     if (!hydrated) {
         return (
             <div className="v2-container" style={{ paddingTop: 48, textAlign: 'center' }}>
-                <Loader2 size={28} color="#6338f5" />
+                <Loader2 size={28} color="var(--v2-brand)" />
             </div>
         );
     }
@@ -434,7 +439,7 @@ export default function CheckoutClient() {
         return (
             <div className="v2-container" style={{ paddingTop: 40, maxWidth: 620 }}>
                 <div className="v2-card" style={{ textAlign: 'center', padding: 36 }}>
-                    <ShoppingBag size={36} color="#6338f5" style={{ marginBottom: 12 }} />
+                    <ShoppingBag size={36} color="var(--v2-brand)" style={{ marginBottom: 12 }} />
                     <h1 style={{ margin: '0 0 8px', fontSize: 20 }}>Your Cart is Empty</h1>
                     <p style={{ margin: '0 0 20px', fontSize: 14, color: '#64748b' }}>
                         Add an AC service, washing machine check-up, or RO filter package first.
@@ -562,7 +567,7 @@ export default function CheckoutClient() {
                     {/* 2. Mumbai Address */}
                     <div className="v2-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <MapPin size={17} color="#6338f5" />
+                            <MapPin size={17} color="var(--v2-brand)" />
                             <strong style={{ fontSize: 16 }}>2. Mumbai Service Address</strong>
                         </div>
 
@@ -618,7 +623,7 @@ export default function CheckoutClient() {
                     {/* 3. Date & Time Slot */}
                     <div className="v2-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Calendar size={17} color="#6338f5" />
+                            <Calendar size={17} color="var(--v2-brand)" />
                             <strong style={{ fontSize: 16 }}>3. Select Arrival Slot</strong>
                         </div>
 
@@ -645,9 +650,9 @@ export default function CheckoutClient() {
                                                     minWidth: 96,
                                                     padding: '9px 12px',
                                                     borderRadius: 11,
-                                                    border: active ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
-                                                    background: active ? '#f5f3ff' : '#fff',
-                                                    color: active ? '#4b23d4' : '#334155',
+                                                    border: active ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                                    background: active ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
+                                                    color: active ? 'var(--v2-brand-dark)' : '#334155',
                                                     cursor: 'pointer',
                                                     textAlign: 'center',
                                                     fontFamily: 'inherit',
@@ -677,16 +682,16 @@ export default function CheckoutClient() {
                                                     style={{
                                                         padding: '10px 12px',
                                                         borderRadius: 10,
-                                                        border: active ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
+                                                        border: active ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
                                                         background: !slot.available
                                                             ? '#f8fafc'
                                                             : active
-                                                            ? '#f5f3ff'
-                                                            : '#fff',
+                                                            ? 'var(--v2-brand-tint)'
+                                                            : 'var(--v2-surface)',
                                                         color: !slot.available
                                                             ? '#94a3b8'
                                                             : active
-                                                            ? '#4b23d4'
+                                                            ? 'var(--v2-brand-dark)'
                                                             : '#0f172a',
                                                         cursor: slot.available ? 'pointer' : 'not-allowed',
                                                         textAlign: 'left',
@@ -734,8 +739,8 @@ export default function CheckoutClient() {
                                 gap: 12,
                                 padding: 12,
                                 borderRadius: 12,
-                                border: paymentMethod === 'online' ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
-                                background: paymentMethod === 'online' ? '#f5f3ff' : '#fff',
+                                border: paymentMethod === 'online' ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                background: paymentMethod === 'online' ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
                                 cursor: 'pointer',
                             }}
                         >
@@ -745,7 +750,7 @@ export default function CheckoutClient() {
                                 checked={paymentMethod === 'online'}
                                 onChange={() => setPaymentMethod('online')}
                             />
-                            <CreditCard size={18} color="#6338f5" />
+                            <CreditCard size={18} color="var(--v2-brand)" />
                             <div>
                                 <div style={{ fontSize: 14, fontWeight: 700 }}>Pay Online Now (Razorpay UPI / Cards)</div>
                                 <div style={{ fontSize: 12, color: '#5b6476' }}>
@@ -761,8 +766,8 @@ export default function CheckoutClient() {
                                 gap: 12,
                                 padding: 12,
                                 borderRadius: 12,
-                                border: paymentMethod === 'pay_after_service' ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
-                                background: paymentMethod === 'pay_after_service' ? '#f5f3ff' : '#fff',
+                                border: paymentMethod === 'pay_after_service' ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                background: paymentMethod === 'pay_after_service' ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
                                 cursor: 'pointer',
                             }}
                         >
@@ -786,7 +791,7 @@ export default function CheckoutClient() {
                 {/* RIGHT COLUMN: Order Summary & Submit */}
                 <aside className="v2-card" style={{ position: 'sticky', top: 86, display: 'flex', flexDirection: 'column', gap: 14 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <FileText size={17} color="#6338f5" />
+                        <FileText size={17} color="var(--v2-brand)" />
                         <strong style={{ fontSize: 16 }}>Order Summary</strong>
                     </div>
 

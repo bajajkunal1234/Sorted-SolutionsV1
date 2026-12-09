@@ -22,7 +22,7 @@ export default function CartDrawer() {
             <div className="v2-sheet">
                 <div className="v2-sheet-head">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <ShoppingCart size={18} color="#6338f5" />
+                        <ShoppingCart size={18} color="var(--v2-brand)" />
                         <strong style={{ fontSize: 16 }}>
                             Your Cart {totals.totalCount > 0 ? `(${totals.totalCount})` : ''}
                         </strong>

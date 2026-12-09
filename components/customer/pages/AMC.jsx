@@ -56,7 +56,7 @@ export default function AMCPage() {
     if (loading) {
         return (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', flexDirection: 'column', gap: 16 }}>
-                <div style={{ width: 40, height: 40, borderRadius: '50%', border: '3px solid rgba(139,92,246,0.2)', borderTopColor: '#8b5cf6', animation: 'spin 1s linear infinite' }} />
+                <div style={{ width: 40, height: 40, borderRadius: '50%', border: '3px solid rgba(var(--v2-brand-rgb, 139, 92, 246), 0.25)', borderTopColor: 'var(--v2-brand, #8b5cf6)', animation: 'spin 1s linear infinite' }} />
                 <span style={{ color: '#94a3b8', fontSize: 14 }}>Loading AMC plans...</span>
                 <style>{`@keyframes spin { 100% { transform: rotate(360deg); } }`}</style>
             </div>
@@ -69,8 +69,8 @@ export default function AMCPage() {
             {/* Header */}
             <header>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: 16, background: 'linear-gradient(135deg, rgba(139,92,246,0.3), rgba(99,102,241,0.2))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Shield size={22} color="#8b5cf6" />
+                    <div style={{ width: 44, height: 44, borderRadius: 16, background: 'rgba(var(--v2-brand-rgb, 139, 92, 246), 0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Shield size={22} color="var(--v2-brand-border-strong, #8b5cf6)" />
                     </div>
                     <div>
                         <h1 style={{ fontSize: 28, fontWeight: 800, margin: 0, color: '#f8fafc', letterSpacing: '-0.5px' }}>AMC Plans</h1>
@@ -84,9 +84,9 @@ export default function AMCPage() {
                 {[{ id: 'my', label: `My Contracts${contracts.length ? ` (${contracts.length})` : ''}` }, { id: 'explore', label: 'Explore Plans' }].map(tab => (
                     <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
                         flex: 1, padding: '10px 0', borderRadius: 10,
-                        background: activeTab === tab.id ? 'rgba(139,92,246,0.2)' : 'transparent',
-                        color: activeTab === tab.id ? '#a78bfa' : '#64748b',
-                        border: activeTab === tab.id ? '1px solid rgba(139,92,246,0.3)' : '1px solid transparent',
+                        background: activeTab === tab.id ? 'rgba(var(--v2-brand-rgb, 139, 92, 246), 0.24)' : 'transparent',
+                        color: activeTab === tab.id ? 'var(--v2-brand-border-strong, #a78bfa)' : '#64748b',
+                        border: activeTab === tab.id ? '1px solid rgba(var(--v2-brand-rgb, 139, 92, 246), 0.4)' : '1px solid transparent',
                         fontSize: 13, fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s',
                     }}>{tab.label}</button>
                 ))}
@@ -97,15 +97,15 @@ export default function AMCPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     {contracts.length === 0 ? (
                         <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px dashed rgba(255,255,255,0.1)', borderRadius: 24, padding: '40px 20px', textAlign: 'center' }}>
-                            <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'rgba(139,92,246,0.1)', margin: '0 auto 20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Shield size={36} color="#8b5cf6" strokeWidth={1.5} />
+                            <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'rgba(var(--v2-brand-rgb, 139, 92, 246), 0.14)', margin: '0 auto 20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <Shield size={36} color="var(--v2-brand-border-strong, #8b5cf6)" strokeWidth={1.5} />
                             </div>
                             <h3 style={{ fontSize: 18, color: '#f8fafc', fontWeight: 700, margin: '0 0 8px 0' }}>No Active AMC</h3>
                             <p style={{ color: '#64748b', fontSize: 14, margin: '0 0 24px 0', lineHeight: 1.5 }}>
                                 Protect your appliances with a comprehensive maintenance plan. Get priority service, free inspections, and peace of mind.
                             </p>
                             <button onClick={() => setActiveTab('explore')} style={{
-                                background: 'linear-gradient(135deg, #8b5cf6, #6366f1)', border: 'none',
+                                background: 'linear-gradient(135deg, var(--v2-brand, #8b5cf6), var(--v2-brand-end, #6366f1))', border: 'none',
                                 color: '#fff', padding: '12px 24px', borderRadius: 12, fontSize: 14, fontWeight: 700, cursor: 'pointer',
                             }}>Browse Plans →</button>
                         </div>

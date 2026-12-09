@@ -12,10 +12,10 @@ import OnboardingWizard from '@/components/customer/OnboardingWizard'
 import { resolveAdminSession } from '@/lib/auth-helpers'
 
 const TABS = [
-    { id: 'home', label: 'Home', icon: Home, color: '#38bdf8' },
-    { id: 'services', label: 'Services', icon: Wrench, color: '#38bdf8' },
-    { id: 'plans', label: 'Plans', icon: Layers, color: '#10b981' },
-    { id: 'profile', label: 'Profile', icon: User, color: '#f59e0b' },
+    { id: 'home', label: 'Home', icon: Home, color: 'var(--v2-brand-border-strong, #38bdf8)', glow: 'rgba(var(--v2-brand-rgb, 56, 189, 248), 0.5)' },
+    { id: 'services', label: 'Services', icon: Wrench, color: 'var(--v2-brand-border-strong, #38bdf8)', glow: 'rgba(var(--v2-brand-rgb, 56, 189, 248), 0.5)' },
+    { id: 'plans', label: 'Plans', icon: Layers, color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+    { id: 'profile', label: 'Profile', icon: User, color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
 ]
 
 function renderTab(tab, setActiveTab, onJobCountCallback) {
@@ -151,8 +151,8 @@ export default function CustomerApp() {
             overflow: 'hidden', position: 'relative',
         }}>
             {/* Ambient blobs */}
-            <div style={{ position: 'absolute', top: '-10%', left: '-10%', width: '50vw', height: '50vw', background: 'radial-gradient(circle, rgba(56,189,248,0.06) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
-            <div style={{ position: 'absolute', bottom: '10%', right: '-10%', width: '60vw', height: '60vw', background: 'radial-gradient(circle, rgba(99,102,241,0.05) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', top: '-10%', left: '-10%', width: '50vw', height: '50vw', background: 'radial-gradient(circle, rgba(var(--v2-brand-rgb, 56, 189, 248), 0.08) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', bottom: '10%', right: '-10%', width: '60vw', height: '60vw', background: 'radial-gradient(circle, rgba(var(--v2-brand-rgb, 99, 102, 241), 0.06) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
 
 
             {/* Scrollable content area */}
@@ -182,9 +182,9 @@ export default function CustomerApp() {
             {showServicesTooltip && activeTab === 'home' && (
                 <div style={{
                     position: 'absolute', bottom: NAV_HEIGHT + 20, left: '50%', transform: 'translateX(-50%)',
-                    width: '85%', backgroundColor: '#38bdf8', color: '#0f172a',
+                    width: '85%', backgroundColor: 'var(--v2-brand, #38bdf8)', color: '#ffffff',
                     padding: '16px', borderRadius: '12px', zIndex: 9999,
-                    boxShadow: '0 8px 25px rgba(56, 189, 248, 0.4)', animation: 'bounceIn 0.5s ease-out'
+                    boxShadow: '0 8px 25px rgba(var(--v2-brand-rgb, 56, 189, 248), 0.4)', animation: 'bounceIn 0.5s ease-out'
                 }}>
                     <div style={{ fontWeight: 700, fontSize: '15px', marginBottom: '6px' }}>Track Your Tech</div>
                     <div style={{ fontSize: '13px', lineHeight: 1.4, marginBottom: '12px', fontWeight: 500 }}>
@@ -207,7 +207,7 @@ export default function CustomerApp() {
                     <div style={{
                         position: 'absolute', bottom: '-8px', left: '37.5%', // approximately pointing to the second tab (services)
                         width: 0, height: 0, borderLeft: '10px solid transparent',
-                        borderRight: '10px solid transparent', borderTop: '10px solid #38bdf8'
+                        borderRight: '10px solid transparent', borderTop: '10px solid var(--v2-brand, #38bdf8)'
                     }} />
                 </div>
             )}
@@ -252,7 +252,7 @@ export default function CustomerApp() {
                                     position: 'absolute', top: 0, left: '22%', right: '22%',
                                     height: 2, background: tab.color,
                                     borderRadius: '0 0 2px 2px',
-                                    boxShadow: `0 0 8px ${tab.color}80`,
+                                    boxShadow: `0 0 8px ${tab.glow || tab.color}`,
                                 }} />
                             )}
                         <div style={{ position: 'relative' }}>

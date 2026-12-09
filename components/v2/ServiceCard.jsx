@@ -18,7 +18,7 @@ export default function ServiceCard({ service, highlighted = false }) {
                 className="v2-service-card"
                 style={
                     highlighted
-                        ? { borderColor: '#6338f5', boxShadow: '0 0 0 3px rgba(99, 56, 245, 0.14)' }
+                        ? { borderColor: 'var(--v2-brand)', boxShadow: '0 0 0 3px rgba(var(--v2-brand-rgb), 0.14)' }
                         : undefined
                 }
             >

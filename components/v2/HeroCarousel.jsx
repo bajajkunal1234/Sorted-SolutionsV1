@@ -265,7 +265,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                                     alt="Featured offer"
                                     loading="eager"
                                     decoding="async"
-                                    className={`v2-hero-media-el ${hasDesktopOverride ? 'v2-hero-mobile-only' : ''}`}
+                                    className={`v2-hero-media-el v2-img-shimmer ${hasDesktopOverride ? 'v2-hero-mobile-only' : ''}`}
                                     style={{
                                         position: 'absolute',
                                         inset: 0,
@@ -281,7 +281,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                                     alt="Featured offer"
                                     loading="eager"
                                     decoding="async"
-                                    className="v2-hero-media-el v2-hero-desktop-only"
+                                    className="v2-hero-media-el v2-img-shimmer v2-hero-desktop-only"
                                     style={{
                                         position: 'absolute',
                                         inset: 0,

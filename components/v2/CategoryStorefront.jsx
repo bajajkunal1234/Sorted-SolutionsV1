@@ -720,9 +720,9 @@ export default function CategoryStorefront({
                                     gap: 5,
                                     padding: '4px 10px',
                                     borderRadius: 999,
-                                    backgroundColor: '#f5f3ff',
-                                    border: '1px solid #ddd6fe',
-                                    color: '#6338f5',
+                                    backgroundColor: 'var(--v2-brand-tint)',
+                                    border: '1px solid var(--v2-brand-border)',
+                                    color: 'var(--v2-brand)',
                                     fontSize: 11.5,
                                     fontWeight: 700,
                                     marginBottom: 8
@@ -938,11 +938,11 @@ export default function CategoryStorefront({
                                                         justifyContent: 'space-between',
                                                         textAlign: 'center',
                                                         padding: '16px 12px',
-                                                        backgroundColor: isSelected ? '#f5f3ff' : '#ffffff',
+                                                        backgroundColor: isSelected ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
                                                         borderRadius: 14,
-                                                        border: isSelected ? '2px solid #6338f5' : '1px solid #e2e8f0',
+                                                        border: isSelected ? '2px solid var(--v2-brand)' : '1px solid #e2e8f0',
                                                         color: 'inherit',
-                                                        boxShadow: isSelected ? '0 4px 14px rgba(99,56,245,0.18)' : '0 2px 8px rgba(0,0,0,0.03)',
+                                                        boxShadow: isSelected ? '0 4px 14px rgba(var(--v2-brand-rgb), 0.18)' : '0 2px 8px rgba(0,0,0,0.03)',
                                                         transition: 'all 0.18s ease',
                                                         cursor: 'pointer',
                                                         fontFamily: 'inherit',
@@ -954,7 +954,7 @@ export default function CategoryStorefront({
                                                             position: 'absolute',
                                                             top: 8,
                                                             right: 8,
-                                                            backgroundColor: '#6338f5',
+                                                            backgroundColor: 'var(--v2-brand)',
                                                             color: '#ffffff',
                                                             borderRadius: '50%',
                                                             width: 18,
@@ -1010,7 +1010,7 @@ export default function CategoryStorefront({
                                                         <span style={{
                                                             fontSize: 13,
                                                             fontWeight: 700,
-                                                            color: isSelected ? '#6338f5' : '#0f172a',
+                                                            color: isSelected ? 'var(--v2-brand)' : 'var(--v2-ink)',
                                                             lineHeight: 1.25,
                                                             marginBottom: 4,
                                                             display: '-webkit-box',
@@ -1040,7 +1040,7 @@ export default function CategoryStorefront({
                                                         marginTop: 'auto',
                                                         fontSize: 11,
                                                         fontWeight: 700,
-                                                        color: '#6338f5',
+                                                        color: 'var(--v2-brand)',
                                                         display: 'inline-flex',
                                                         alignItems: 'center',
                                                         gap: 3
@@ -1111,9 +1111,9 @@ export default function CategoryStorefront({
                                     style={{
                                         padding: '7px 14px',
                                         borderRadius: 999,
-                                        border: !activeFilterCategory ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
-                                        backgroundColor: !activeFilterCategory ? '#f5f3ff' : '#ffffff',
-                                        color: !activeFilterCategory ? '#6338f5' : '#334155',
+                                        border: !activeFilterCategory ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                        backgroundColor: !activeFilterCategory ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
+                                        color: !activeFilterCategory ? 'var(--v2-brand)' : '#334155',
                                         fontSize: 12.5,
                                         fontWeight: 700,
                                         cursor: 'pointer',
@@ -1137,9 +1137,9 @@ export default function CategoryStorefront({
                                             style={{
                                                 padding: '7px 14px',
                                                 borderRadius: 999,
-                                                border: active ? '1.5px solid #6338f5' : '1px solid #e2e8f0',
-                                                backgroundColor: active ? '#f5f3ff' : '#ffffff',
-                                                color: active ? '#6338f5' : '#334155',
+                                                border: active ? '1.5px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                                backgroundColor: active ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
+                                                color: active ? 'var(--v2-brand)' : '#334155',
                                                 fontSize: 12.5,
                                                 fontWeight: 700,
                                                 cursor: 'pointer',
@@ -1179,11 +1179,11 @@ export default function CategoryStorefront({
                                                 <span style={{
                                                     fontSize: 12,
                                                     fontWeight: 700,
-                                                    color: '#6338f5',
-                                                    backgroundColor: '#f5f3ff',
+                                                    color: 'var(--v2-brand)',
+                                                    backgroundColor: 'var(--v2-brand-tint)',
                                                     padding: '4px 10px',
                                                     borderRadius: 8,
-                                                    border: '1px solid #c4b5fd',
+                                                    border: '1px solid var(--v2-brand-border-strong)',
                                                     display: 'inline-flex',
                                                     alignItems: 'center',
                                                     gap: 4
@@ -1316,8 +1316,8 @@ export default function CategoryStorefront({
                                                             justifyContent: 'space-between',
                                                             padding: 10,
                                                             borderRadius: 12,
-                                                            border: isHighlighted ? '2px solid #6338f5' : '1px solid #e2e8f0',
-                                                            backgroundColor: isHighlighted ? '#f5f3ff' : '#ffffff',
+                                                            border: isHighlighted ? '2px solid var(--v2-brand)' : '1px solid #e2e8f0',
+                                                            backgroundColor: isHighlighted ? 'var(--v2-brand-tint)' : 'var(--v2-surface)',
                                                             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                                                             transition: 'all 0.15s ease'
                                                         }}
@@ -1327,15 +1327,17 @@ export default function CategoryStorefront({
                                                             onClick={() => handleOpenServiceModal(service)}
                                                             style={{ cursor: 'pointer' }}
                                                         >
-                                                            <div style={{
-                                                                width: '100%',
-                                                                aspectRatio: '1 / 1',
-                                                                borderRadius: 8,
-                                                                backgroundColor: '#f8fafc',
-                                                                overflow: 'hidden',
-                                                                marginBottom: 8,
-                                                                position: 'relative'
-                                                            }}>
+                                                            <div
+                                                                className="v2-img-shimmer"
+                                                                style={{
+                                                                    width: '100%',
+                                                                    aspectRatio: '1 / 1',
+                                                                    borderRadius: 8,
+                                                                    overflow: 'hidden',
+                                                                    marginBottom: 8,
+                                                                    position: 'relative'
+                                                                }}
+                                                            >
                                                                 <img
                                                                     src={serviceImg}
                                                                     alt={service.name}
@@ -1417,9 +1419,9 @@ export default function CategoryStorefront({
                                                                     style={{
                                                                         padding: '4px 12px',
                                                                         borderRadius: 6,
-                                                                        backgroundColor: '#ffffff',
-                                                                        border: '1px solid #cbd5e1',
-                                                                        color: '#6338f5',
+                                                                        backgroundColor: 'var(--v2-surface)',
+                                                                        border: '1px solid var(--v2-brand-border)',
+                                                                        color: 'var(--v2-brand)',
                                                                         fontSize: 12,
                                                                         fontWeight: 700,
                                                                         cursor: 'pointer',
@@ -1434,9 +1436,9 @@ export default function CategoryStorefront({
                                                                     display: 'inline-flex',
                                                                     alignItems: 'center',
                                                                     gap: 4,
-                                                                    backgroundColor: '#f5f3ff',
+                                                                    backgroundColor: 'var(--v2-brand-tint)',
                                                                     borderRadius: 6,
-                                                                    border: '1px solid #c4b5fd',
+                                                                    border: '1px solid var(--v2-brand-border-strong)',
                                                                     padding: '2px 4px'
                                                                 }}>
                                                                     <button
@@ -1447,7 +1449,7 @@ export default function CategoryStorefront({
                                                                             height: 18,
                                                                             border: 'none',
                                                                             background: 'transparent',
-                                                                            color: '#6338f5',
+                                                                            color: 'var(--v2-brand)',
                                                                             cursor: 'pointer',
                                                                             display: 'flex',
                                                                             alignItems: 'center',
@@ -1457,7 +1459,7 @@ export default function CategoryStorefront({
                                                                     >
                                                                         <Minus size={11} />
                                                                     </button>
-                                                                    <span style={{ fontSize: 11.5, fontWeight: 800, color: '#6338f5', minWidth: 12, textAlign: 'center' }}>
+                                                                    <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--v2-brand)', minWidth: 12, textAlign: 'center' }}>
                                                                         {qty}
                                                                     </span>
                                                                     <button
@@ -1468,7 +1470,7 @@ export default function CategoryStorefront({
                                                                             height: 18,
                                                                             border: 'none',
                                                                             background: 'transparent',
-                                                                            color: '#6338f5',
+                                                                            color: 'var(--v2-brand)',
                                                                             cursor: 'pointer',
                                                                             display: 'flex',
                                                                             alignItems: 'center',
@@ -1553,7 +1555,7 @@ export default function CategoryStorefront({
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <ShieldCheck size={18} color="#6338f5" />
+                                        <ShieldCheck size={18} color="var(--v2-brand)" />
                                         <strong style={{ fontSize: 14, color: '#0f172a' }}>
                                             {desktopStickyPromise.title || 'Sorted Promise'}
                                         </strong>
@@ -1624,7 +1626,7 @@ export default function CategoryStorefront({
                         style={{
                             padding: '10px 20px',
                             borderRadius: 10,
-                            backgroundColor: '#6338f5',
+                            backgroundColor: 'var(--v2-brand)',
                             color: '#ffffff',
                             fontSize: 14,
                             fontWeight: 700,

@@ -899,3 +899,19 @@ select option {
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
+
+@keyframes v2Shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.v2-img-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--v2-shimmer-base, #ebe7fe) 25%,
+    var(--v2-shimmer-highlight, #f8f6ff) 50%,
+    var(--v2-shimmer-base, #ebe7fe) 75%
+  );
+  background-size: 200% 100%;
+  animation: v2Shimmer 1.35s ease-in-out infinite;
+}

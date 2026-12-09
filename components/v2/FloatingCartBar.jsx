@@ -43,7 +43,7 @@ export default function FloatingCartBar() {
             <Link
                 href="/checkout"
                 style={{
-                    background: '#6338f5',
+                    background: 'var(--v2-brand)',
                     color: '#fff',
                     textDecoration: 'none',
                     borderRadius: 10,
