@@ -771,32 +771,34 @@ export default function EcomV2TestimonialsSettings({ onBack }) {
                                 gap: 6,
                                 padding: '8px 14px',
                                 borderRadius: 8,
-                                border: '1px solid #7c3aed',
-                                background: 'linear-gradient(135deg, #6338f5 0%, #8b5cf6 100%)',
-                                color: '#ffffff',
+                                border: '1px solid var(--exec-accent-subtle-border)',
+                                background: 'var(--exec-accent-soft)',
+                                color: 'var(--exec-accent-ink)',
                                 fontSize: 13,
                                 fontWeight: 700,
-                                cursor: 'pointer',
-                                boxShadow: '0 2px 6px rgba(99, 56, 245, 0.25)'
+                                cursor: 'pointer'
                             }}
                             title="AI agent automatically distributes relevant reviews across all services (AC reviews to AC, Refrigerator to Refrigerator, generic to all)"
                         >
                             <Sparkles size={15} className={autoAssigning ? 'spin' : ''} />
-                            {autoAssigning ? 'AI Distributing...' : '🤖 AI Auto-Assign to Services'}
+                            {autoAssigning ? 'AI Distributing...' : 'AI Auto-Assign to Services'}
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setShowBulkModal(true)}
-                            className="btn btn-primary"
                             style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 6,
-                                backgroundColor: '#6338f5',
-                                borderColor: '#6338f5',
+                                backgroundColor: 'var(--exec-accent-bg)',
+                                border: '1px solid var(--exec-accent-border)',
+                                color: 'var(--exec-accent-text)',
+                                borderRadius: 8,
                                 padding: '8px 16px',
-                                fontWeight: 700
+                                fontSize: 13,
+                                fontWeight: 700,
+                                cursor: 'pointer'
                             }}
                         >
                             <ListPlus size={16} /> Bulk Add Reviews (70+)
@@ -820,9 +822,9 @@ export default function EcomV2TestimonialsSettings({ onBack }) {
                         borderRadius: 8,
                         marginBottom: 16,
                         fontSize: 13,
-                        backgroundColor: autoAssignNotice.type === 'success' ? 'rgba(99, 56, 245, 0.15)' : 'rgba(239, 68, 68, 0.12)',
-                        color: autoAssignNotice.type === 'success' ? '#c4b5fd' : '#ef4444',
-                        border: `1px solid ${autoAssignNotice.type === 'success' ? '#6338f5' : 'rgba(239, 68, 68, 0.3)'}`,
+                        backgroundColor: autoAssignNotice.type === 'success' ? 'var(--exec-accent-soft)' : 'rgba(239, 68, 68, 0.12)',
+                        color: autoAssignNotice.type === 'success' ? 'var(--text-primary)' : '#ef4444',
+                        border: `1px solid ${autoAssignNotice.type === 'success' ? 'var(--exec-accent-border)' : 'rgba(239, 68, 68, 0.3)'}`,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -858,9 +860,9 @@ export default function EcomV2TestimonialsSettings({ onBack }) {
                                     padding: '6px 12px',
                                     borderRadius: 6,
                                     border: '1px solid',
-                                    borderColor: activeTab === tab.id ? '#6338f5' : 'var(--border-primary)',
-                                    backgroundColor: activeTab === tab.id ? 'rgba(99, 56, 245, 0.12)' : 'var(--bg-primary)',
-                                    color: activeTab === tab.id ? '#6338f5' : 'var(--text-secondary)',
+                                    borderColor: activeTab === tab.id ? 'var(--exec-accent-border)' : 'var(--border-primary)',
+                                    backgroundColor: activeTab === tab.id ? 'var(--exec-accent-bg)' : 'var(--bg-primary)',
+                                    color: activeTab === tab.id ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                     fontSize: 12,
                                     fontWeight: activeTab === tab.id ? 700 : 500,
                                     cursor: 'pointer'
@@ -925,7 +927,7 @@ export default function EcomV2TestimonialsSettings({ onBack }) {
             {/* ── Reviews Cards List ── */}
             {loading ? (
                 <div style={{ padding: 60, textAlign: 'center' }}>
-                    <Loader2 className="spin" size={40} style={{ margin: '0 auto 12px', color: '#6338f5' }} />
+                    <Loader2 className="spin" size={40} style={{ margin: '0 auto 12px', color: 'var(--exec-accent-muted)' }} />
                     <p style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>Loading reviews...</p>
                 </div>
             ) : filteredReviews.length === 0 ? (
@@ -942,8 +944,7 @@ export default function EcomV2TestimonialsSettings({ onBack }) {
                     <button
                         type="button"
                         onClick={() => setShowBulkModal(true)}
-                        className="btn btn-primary"
-                        style={{ padding: '8px 16px', backgroundColor: '#6338f5', borderColor: '#6338f5' }}
+                        style={{ padding: '8px 16px', borderRadius: 8, backgroundColor: 'var(--exec-accent-bg)', color: 'var(--exec-accent-text)', border: '1px solid var(--exec-accent-border)', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                     >
                         <ListPlus size={15} style={{ marginRight: 6 }} /> Bulk Add 70+ Reviews
                     </button>
@@ -959,8 +960,8 @@ export default function EcomV2TestimonialsSettings({ onBack }) {
                                 key={review.id}
                                 style={{
                                     backgroundColor: 'var(--bg-elevated)',
-                                    border: isHidden ? '1px dashed var(--border-primary)' : '1.5px solid #6338f5',
-                                    boxShadow: isHidden ? 'none' : '0 0 0 1px rgba(99, 56, 245, 0.2), 0 2px 8px rgba(0, 0, 0, 0.25)',
+                                    border: isHidden ? '1px dashed var(--border-primary)' : '1px solid var(--exec-accent-border)',
+                                    boxShadow: 'none',
                                     borderRadius: 12,
                                     padding: '16px 20px',
                                     display: 'flex',

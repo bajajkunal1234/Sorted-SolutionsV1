@@ -17,15 +17,19 @@ export default function HomepageSectionSitelinkCard({
     title = '',
     fallbackId = 'section',
     onChangeSlug,
-    subtitle = 'Auto-scrolls directly to this section on homepage',
+    basePath = '/',
+    subtitle = 'Auto-scrolls directly to this section',
     aliasHint = ''
 }) {
     const [copied, setCopied] = useState(false);
 
     const sectionObj = { id: fallbackId, slug, title };
     const autoSlug = slugifyHomepageSection(title) || slugifyHomepageSection(fallbackId) || 'section';
-    const sitelinkPath = buildHomepageSectionSitelinkPath(sectionObj, 0);
-    const sitelinkUrl = buildHomepageSectionSitelinkUrl(sectionObj, 0);
+    const rawPath = buildHomepageSectionSitelinkPath(sectionObj, 0);
+    const rawUrl = buildHomepageSectionSitelinkUrl(sectionObj, 0);
+    const cleanBase = basePath && basePath !== '/' ? basePath.replace(/\/$/, '') : '';
+    const sitelinkPath = cleanBase ? rawPath.replace(/^\/\?/, `${cleanBase}?`) : rawPath;
+    const sitelinkUrl = cleanBase ? rawUrl.replace(/(\.in|\.com)\/\?/, `$1${cleanBase}?`) : rawUrl;
 
     const handleCopy = async () => {
         try {
@@ -41,15 +45,15 @@ export default function HomepageSectionSitelinkCard({
         <div style={{
             padding: '12px 14px',
             borderRadius: 10,
-            border: '1px solid rgba(99, 102, 241, 0.35)',
-            background: 'rgba(99, 102, 241, 0.06)',
+            border: '1px solid var(--exec-accent-subtle-border)',
+            background: 'var(--exec-accent-subtle-bg)',
             display: 'flex',
             flexDirection: 'column',
             gap: 10
         }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    <Link2 size={15} color="#818cf8" />
+                    <Link2 size={15} color="var(--exec-accent-muted)" />
                     <span>Google Ads Sitelink &amp; Section Slug</span>
                 </div>
                 <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
@@ -101,7 +105,7 @@ export default function HomepageSectionSitelinkCard({
                                 borderRadius: 8,
                                 border: '1px solid var(--border-primary)',
                                 background: 'var(--bg-primary)',
-                                color: '#818cf8',
+                                color: 'var(--text-primary)',
                                 fontSize: 12,
                                 fontFamily: 'monospace'
                             }}
@@ -112,9 +116,9 @@ export default function HomepageSectionSitelinkCard({
                             style={{
                                 padding: '7px 11px',
                                 borderRadius: 8,
-                                border: 'none',
-                                background: copied ? '#10b981' : '#6338f5',
-                                color: '#fff',
+                                border: copied ? '1px solid #059669' : '1px solid var(--exec-accent-border)',
+                                background: copied ? '#059669' : 'var(--exec-accent-bg)',
+                                color: copied ? '#ffffff' : 'var(--exec-accent-text)',
                                 fontSize: 11.5,
                                 fontWeight: 700,
                                 cursor: 'pointer',

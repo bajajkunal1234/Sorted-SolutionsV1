@@ -434,7 +434,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                     )}
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <Sparkles size={20} color="#6338f5" />
+                            <Sparkles size={20} color="var(--exec-accent-muted)" />
                             <h2 style={{ fontSize: 'clamp(16px, 3.5vw, 18px)', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                                 Ecom V2 — Hero Section Carousel CMS
                             </h2>
@@ -477,9 +477,9 @@ export default function EcomV2HeroSettings({ onBack }) {
                             gap: 8,
                             padding: '9px 18px',
                             borderRadius: 8,
-                            border: 'none',
-                            backgroundColor: saveSuccess ? '#10b981' : '#6338f5',
-                            color: '#ffffff',
+                            border: saveSuccess ? '1px solid #059669' : '1px solid var(--exec-accent-border)',
+                            backgroundColor: saveSuccess ? '#059669' : 'var(--exec-accent-bg)',
+                            color: saveSuccess ? '#ffffff' : 'var(--exec-accent-text)',
                             fontSize: 13,
                             fontWeight: 700,
                             cursor: saving ? 'not-allowed' : 'pointer',
@@ -534,7 +534,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                 gap: 16
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <Sliders size={18} color="#6338f5" />
+                    <Sliders size={18} color="var(--exec-accent-muted)" />
                     <div>
                         <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>Global Auto-Slide Behavior</strong>
                         <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: 0 }}>
@@ -549,7 +549,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                             type="checkbox"
                             checked={enableVideoAdvance}
                             onChange={(e) => setEnableVideoAdvance(e.target.checked)}
-                            style={{ accentColor: '#6338f5', width: 16, height: 16 }}
+                            style={{ accentColor: 'var(--exec-accent-muted)', width: 16, height: 16 }}
                         />
                         <span>Auto-slide immediately when Video ends (<code>onEnded</code>)</span>
                     </label>
@@ -598,9 +598,9 @@ export default function EcomV2HeroSettings({ onBack }) {
                             gap: 8,
                             padding: '8px 16px',
                             borderRadius: 10,
-                            border: activeSlideIndex === idx ? '2px solid #6338f5' : '1px solid var(--border-primary)',
-                            backgroundColor: activeSlideIndex === idx ? 'rgba(99,56,245,0.08)' : 'var(--bg-elevated)',
-                            color: activeSlideIndex === idx ? '#6338f5' : 'var(--text-primary)',
+                            border: activeSlideIndex === idx ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                            backgroundColor: activeSlideIndex === idx ? 'var(--exec-accent-soft)' : 'var(--bg-elevated)',
+                            color: activeSlideIndex === idx ? 'var(--exec-accent-ink)' : 'var(--text-primary)',
                             fontWeight: activeSlideIndex === idx ? 700 : 500,
                             fontSize: 13,
                             cursor: 'pointer',
@@ -613,8 +613,8 @@ export default function EcomV2HeroSettings({ onBack }) {
                             fontSize: 10,
                             padding: '2px 6px',
                             borderRadius: 4,
-                            background: 'rgba(99,56,245,0.12)',
-                            color: '#6338f5',
+                            background: 'var(--exec-accent-soft)',
+                            color: 'var(--text-secondary)',
                             fontWeight: 700,
                             textTransform: 'uppercase'
                         }}>
@@ -748,7 +748,7 @@ export default function EcomV2HeroSettings({ onBack }) {
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Film size={16} color="#6338f5" />
+                                <Film size={16} color="var(--exec-accent-muted)" />
                                 <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>Hero Slide Media (GIF / Video / Image)</strong>
                             </div>
                             <div style={{ display: 'flex', gap: 6 }}>
@@ -760,9 +760,9 @@ export default function EcomV2HeroSettings({ onBack }) {
                                         style={{
                                             padding: '4px 8px',
                                             borderRadius: 6,
-                                            border: currentSlide.mediaType === type ? '1.5px solid #6338f5' : '1px solid var(--border-primary)',
-                                            backgroundColor: currentSlide.mediaType === type ? 'rgba(99,56,245,0.1)' : 'transparent',
-                                            color: currentSlide.mediaType === type ? '#6338f5' : 'var(--text-secondary)',
+                                            border: currentSlide.mediaType === type ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                            backgroundColor: currentSlide.mediaType === type ? 'var(--exec-accent-bg)' : 'transparent',
+                                            color: currentSlide.mediaType === type ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                             fontSize: 11.5,
                                             fontWeight: 600,
                                             textTransform: 'uppercase',
@@ -779,15 +779,15 @@ export default function EcomV2HeroSettings({ onBack }) {
                         <div style={{
                             padding: '11px 13px',
                             borderRadius: 10,
-                            backgroundColor: 'rgba(99, 56, 245, 0.05)',
-                            border: '1px solid rgba(99, 56, 245, 0.2)',
+                            backgroundColor: 'var(--exec-accent-subtle-bg)',
+                            border: '1px solid var(--exec-accent-subtle-border)',
                             marginBottom: 12,
                             fontSize: 12,
                             color: 'var(--text-primary)',
                             lineHeight: 1.5
                         }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#6338f5', marginBottom: 4 }}>
-                                <Info size={14} />
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+                                <Info size={14} color="var(--exec-accent-muted)" />
                                 <span>Mobile Full-Bleed Hero Banner Guidelines</span>
                             </div>
                             <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5 }}>
@@ -816,9 +816,9 @@ export default function EcomV2HeroSettings({ onBack }) {
                                     gap: 8,
                                     padding: '9px 16px',
                                     borderRadius: 8,
-                                    border: '1px solid #6338f5',
-                                    backgroundColor: '#6338f5',
-                                    color: '#ffffff',
+                                    border: '1px solid var(--exec-accent-border)',
+                                    backgroundColor: 'var(--exec-accent-bg)',
+                                    color: 'var(--exec-accent-text)',
                                     fontSize: 12.5,
                                     fontWeight: 600,
                                     cursor: uploading ? 'not-allowed' : 'pointer'
@@ -943,14 +943,14 @@ export default function EcomV2HeroSettings({ onBack }) {
                             <div style={{
                                 padding: '10px 12px',
                                 borderRadius: 10,
-                                backgroundColor: 'rgba(14, 165, 233, 0.06)',
-                                border: '1px solid rgba(14, 165, 233, 0.22)',
+                                backgroundColor: 'var(--exec-accent-subtle-bg)',
+                                border: '1px solid var(--exec-accent-subtle-border)',
                                 marginBottom: 10,
                                 fontSize: 11.5,
                                 color: 'var(--text-secondary)',
                                 lineHeight: 1.45
                             }}>
-                                <strong style={{ color: '#0284c7', display: 'block', marginBottom: 3 }}>
+                                <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: 3 }}>
                                     Desktop 2-Column Hero Guidelines (16:9 Landscape):
                                 </strong>
                                 <ul style={{ margin: '2px 0 0 16px', padding: 0 }}>
@@ -978,9 +978,9 @@ export default function EcomV2HeroSettings({ onBack }) {
                                         gap: 7,
                                         padding: '8px 14px',
                                         borderRadius: 8,
-                                        border: '1px solid #0284c7',
-                                        backgroundColor: '#0284c7',
-                                        color: '#ffffff',
+                                        border: '1px solid var(--exec-accent-border)',
+                                        backgroundColor: 'var(--exec-accent-bg)',
+                                        color: 'var(--exec-accent-text)',
                                         fontSize: 12,
                                         fontWeight: 600,
                                         cursor: uploadingDesktop ? 'not-allowed' : 'pointer'

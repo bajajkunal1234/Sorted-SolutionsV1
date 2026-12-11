@@ -52,8 +52,13 @@ export default function EcomV2HomepageReviewsSeoTab({
     trustedReviews = DEFAULT_TRUSTED_REVIEWS,
     onChangeTrustedReviews,
     servingAreas = DEFAULT_SERVING_AREAS,
-    onChangeServingAreas
+    onChangeServingAreas,
+    entityLabel = 'Homepage',
+    basePath = '/',
+    strictOptIn = false
 }) {
+    const revEnabled = strictOptIn ? trustedReviews.enabled === true : trustedReviews.enabled !== false;
+    const areaEnabled = strictOptIn ? servingAreas.enabled === true : servingAreas.enabled !== false;
     const [newLocationInput, setNewLocationInput] = useState('');
     const [visibleTestimonials, setVisibleTestimonials] = useState([]);
     const [loadingTestimonials, setLoadingTestimonials] = useState(false);
@@ -232,7 +237,7 @@ export default function EcomV2HomepageReviewsSeoTab({
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                     <strong style={{ fontSize: 13.5, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <Eye size={15} color="#6338f5" />
+                        <Eye size={15} color="var(--exec-accent-muted)" />
                         <span>Live Storefront Preview (Mobile Width)</span>
                     </strong>
                     <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
@@ -265,19 +270,19 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 Trusted in Mumbai (Reviews Carousel)
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                                Displays verified Google/customer reviews horizontally near the bottom of the homepage.
+                                Displays verified Google/customer reviews horizontally on the {entityLabel.toLowerCase()}.
                             </p>
                         </div>
                     </div>
 
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: trustedReviews.enabled ? '#10b981' : '#ef4444' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: revEnabled ? '#10b981' : '#ef4444' }}>
                         <input
                             type="checkbox"
-                            checked={trustedReviews.enabled !== false}
+                            checked={revEnabled}
                             onChange={(e) => updateRevField('enabled', e.target.checked)}
                             style={{ accentColor: '#10b981', width: 16, height: 16 }}
                         />
-                        <span>{trustedReviews.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
+                        <span>{revEnabled ? `Visible on ${entityLabel}` : 'Hidden'}</span>
                     </label>
                 </div>
 
@@ -285,8 +290,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                     slug={trustedReviews.slug || ''}
                     title={trustedReviews.title || 'Trusted in Mumbai'}
                     fallbackId="reviews"
+                    basePath={basePath}
                     onChangeSlug={(nextSlug) => updateRevField('slug', nextSlug)}
-                    subtitle="Auto-scrolls directly to customer reviews on homepage"
+                    subtitle={`Auto-scrolls directly to customer reviews on ${entityLabel.toLowerCase()}`}
                     aliasHint="Also works with ?section=reviews."
                 />
 
@@ -382,7 +388,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border-primary)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                                    Auto-Scroll Speed: <strong style={{ color: '#6338f5' }}>{trustedReviews.autoScrollSpeed || 4} / 10 ({getSpeedLabel(trustedReviews.autoScrollSpeed)})</strong>
+                                    Auto-Scroll Speed: <strong style={{ color: 'var(--exec-accent-ink)' }}>{trustedReviews.autoScrollSpeed || 4} / 10 ({getSpeedLabel(trustedReviews.autoScrollSpeed)})</strong>
                                 </span>
                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                     {[
@@ -399,13 +405,13 @@ export default function EcomV2HomepageReviewsSeoTab({
                                                 padding: '4px 10px',
                                                 borderRadius: 999,
                                                 border: (trustedReviews.autoScrollSpeed || 4) === p.val
-                                                    ? '1px solid #6338f5'
+                                                    ? '1px solid var(--exec-accent-border)'
                                                     : '1px solid var(--border-primary)',
                                                 backgroundColor: (trustedReviews.autoScrollSpeed || 4) === p.val
-                                                    ? 'rgba(99,56,245,0.12)'
+                                                    ? 'var(--exec-accent-bg)'
                                                     : 'var(--bg-elevated)',
                                                 color: (trustedReviews.autoScrollSpeed || 4) === p.val
-                                                    ? '#6338f5'
+                                                    ? 'var(--exec-accent-text)'
                                                     : 'var(--text-secondary)',
                                                 fontSize: 11.5,
                                                 fontWeight: 700,
@@ -424,7 +430,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 step={1}
                                 value={trustedReviews.autoScrollSpeed || 4}
                                 onChange={(e) => updateRevField('autoScrollSpeed', Number(e.target.value))}
-                                style={{ width: '100%', accentColor: '#6338f5', cursor: 'pointer' }}
+                                style={{ width: '100%', accentColor: 'var(--exec-accent-muted)', cursor: 'pointer' }}
                             />
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-secondary)' }}>
                                 <span>1 (Gentle Slow)</span>
@@ -440,8 +446,8 @@ export default function EcomV2HomepageReviewsSeoTab({
                     <div style={{
                         padding: '10px 14px',
                         borderRadius: 10,
-                        border: '1px dashed rgba(99,56,245,0.4)',
-                        backgroundColor: 'rgba(99,56,245,0.05)',
+                        border: '1px dashed var(--exec-accent-subtle-border)',
+                        backgroundColor: 'var(--exec-accent-subtle-bg)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -457,9 +463,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                             style={{
                                 padding: '6px 12px',
                                 borderRadius: 8,
-                                border: '1px solid #6338f5',
-                                backgroundColor: '#6338f5',
-                                color: '#ffffff',
+                                border: '1px solid var(--exec-accent-border)',
+                                backgroundColor: 'var(--exec-accent-bg)',
+                                color: 'var(--exec-accent-text)',
                                 fontSize: 12,
                                 fontWeight: 700,
                                 cursor: 'pointer'
@@ -475,8 +481,8 @@ export default function EcomV2HomepageReviewsSeoTab({
                     <div style={{
                         padding: 14,
                         borderRadius: 12,
-                        border: '1px solid rgba(99,56,245,0.35)',
-                        backgroundColor: 'rgba(99,56,245,0.03)',
+                        border: '1px solid var(--exec-accent-subtle-border)',
+                        backgroundColor: 'var(--exec-accent-subtle-bg)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: 12
@@ -487,7 +493,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                                     Visible Customer Testimonials ({selectedIds.length} selected of {visibleTestimonials.length} visible)
                                 </strong>
                                 <p style={{ margin: '2px 0 0', fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                    Lists reviews toggled visible in <strong>Ecom V2 &rarr; Customer Testimonials</strong>. Checked reviews appear on <code>/v2</code> in your chosen order.
+                                    Lists reviews toggled visible in <strong>Ecom V2 &rarr; Customer Testimonials</strong>. Checked reviews appear on the storefront in your chosen order.
                                 </p>
                             </div>
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -503,7 +509,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                                     <button
                                         type="button"
                                         onClick={selectAllVisibleTestimonials}
-                                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(99,56,245,0.4)', backgroundColor: 'rgba(99,56,245,0.08)', color: '#6338f5', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--exec-accent-subtle-border)', backgroundColor: 'var(--exec-accent-soft)', color: 'var(--exec-accent-ink)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                                     >
                                         Select All
                                     </button>
@@ -523,8 +529,8 @@ export default function EcomV2HomepageReviewsSeoTab({
                         {/* Selected display order strip */}
                         {selectedTestimonialObjects.length > 0 && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-primary)' }}>
-                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6338f5' }}>
-                                    Homepage Display Order ({selectedTestimonialObjects.length})
+                                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--exec-accent-ink)' }}>
+                                    {entityLabel} Display Order ({selectedTestimonialObjects.length})
                                 </span>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                     {selectedTestimonialObjects.map((row, idx) => (
@@ -597,8 +603,8 @@ export default function EcomV2HomepageReviewsSeoTab({
                                                 gap: 10,
                                                 padding: '9px 11px',
                                                 borderRadius: 9,
-                                                border: checked ? '1px solid #6338f5' : '1px solid var(--border-primary)',
-                                                backgroundColor: checked ? 'rgba(99,56,245,0.08)' : 'var(--bg-elevated)',
+                                                border: checked ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                                backgroundColor: checked ? 'var(--exec-accent-soft)' : 'var(--bg-elevated)',
                                                 cursor: 'pointer'
                                             }}
                                         >
@@ -606,7 +612,7 @@ export default function EcomV2HomepageReviewsSeoTab({
                                                 type="checkbox"
                                                 checked={checked}
                                                 onChange={() => toggleTestimonialId(row.id)}
-                                                style={{ accentColor: '#6338f5', width: 16, height: 16, marginTop: 2, flexShrink: 0 }}
+                                                style={{ accentColor: 'var(--exec-accent-muted)', width: 16, height: 16, marginTop: 2, flexShrink: 0 }}
                                             />
                                             <div style={{ minWidth: 0, flex: 1 }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -648,9 +654,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 gap: 5,
                                 padding: '6px 12px',
                                 borderRadius: 8,
-                                border: '1px solid rgba(99,56,245,0.4)',
-                                backgroundColor: 'rgba(99,56,245,0.08)',
-                                color: '#6338f5',
+                                border: '1px solid var(--exec-accent-subtle-border)',
+                                backgroundColor: 'var(--exec-accent-soft)',
+                                color: 'var(--exec-accent-ink)',
                                 fontSize: 12,
                                 fontWeight: 700,
                                 cursor: 'pointer'
@@ -742,25 +748,25 @@ export default function EcomV2HomepageReviewsSeoTab({
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--border-primary)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <MapPin size={17} color="#6338f5" />
+                        <MapPin size={17} color="var(--exec-accent-muted)" />
                         <div>
                             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
                                 Serving Across Mumbai (SEO Locations)
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                                Non-clickable service area pills displayed on the homepage for Google local SEO.
+                                Non-clickable service area pills displayed on the {entityLabel.toLowerCase()} for Google local SEO.
                             </p>
                         </div>
                     </div>
 
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: servingAreas.enabled ? '#10b981' : '#ef4444' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: areaEnabled ? '#10b981' : '#ef4444' }}>
                         <input
                             type="checkbox"
-                            checked={servingAreas.enabled !== false}
+                            checked={areaEnabled}
                             onChange={(e) => updateAreaField('enabled', e.target.checked)}
                             style={{ accentColor: '#10b981', width: 16, height: 16 }}
                         />
-                        <span>{servingAreas.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
+                        <span>{areaEnabled ? `Visible on ${entityLabel}` : 'Hidden'}</span>
                     </label>
                 </div>
 
@@ -768,8 +774,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                     slug={servingAreas.slug || ''}
                     title={servingAreas.title || 'Serving Across Mumbai'}
                     fallbackId="locations"
+                    basePath={basePath}
                     onChangeSlug={(nextSlug) => updateAreaField('slug', nextSlug)}
-                    subtitle="Auto-scrolls directly to SEO serving locations on homepage"
+                    subtitle={`Auto-scrolls directly to SEO serving locations on ${entityLabel.toLowerCase()}`}
                     aliasHint="Also works with ?section=locations or ?section=seo-locations."
                 />
 
@@ -820,9 +827,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 type="checkbox"
                                 checked={servingAreas.highlightFirst !== false}
                                 onChange={(e) => updateAreaField('highlightFirst', e.target.checked)}
-                                style={{ accentColor: '#6338f5', width: 15, height: 15 }}
+                                style={{ accentColor: 'var(--exec-accent-muted)', width: 15, height: 15 }}
                             />
-                            <span>Highlight first location pill in purple</span>
+                            <span>Highlight first location pill in brand accent</span>
                         </label>
                     </div>
                 </div>
@@ -860,9 +867,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                             gap: 5,
                             padding: '8px 14px',
                             borderRadius: 8,
-                            border: 'none',
-                            backgroundColor: '#6338f5',
-                            color: '#ffffff',
+                            border: '1px solid var(--exec-accent-border)',
+                            backgroundColor: 'var(--exec-accent-bg)',
+                            color: 'var(--exec-accent-text)',
                             fontSize: 12.5,
                             fontWeight: 700,
                             cursor: 'pointer'
@@ -879,9 +886,9 @@ export default function EcomV2HomepageReviewsSeoTab({
                             gap: 5,
                             padding: '8px 12px',
                             borderRadius: 8,
-                            border: '1px solid rgba(99,56,245,0.35)',
-                            backgroundColor: 'rgba(99,56,245,0.08)',
-                            color: '#6338f5',
+                            border: '1px solid var(--exec-accent-subtle-border)',
+                            backgroundColor: 'var(--exec-accent-soft)',
+                            color: 'var(--exec-accent-ink)',
                             fontSize: 12,
                             fontWeight: 700,
                             cursor: 'pointer'
@@ -903,10 +910,10 @@ export default function EcomV2HomepageReviewsSeoTab({
                                 padding: '5px 8px 5px 12px',
                                 borderRadius: 999,
                                 border: servingAreas.highlightFirst && idx === 0
-                                    ? '1px solid #6338f5'
+                                    ? '1px solid var(--exec-accent-border)'
                                     : '1px solid var(--border-primary)',
                                 backgroundColor: servingAreas.highlightFirst && idx === 0
-                                    ? 'rgba(99,56,245,0.14)'
+                                    ? 'var(--exec-accent-soft-strong)'
                                     : 'var(--bg-primary)',
                                 color: 'var(--text-primary)',
                                 fontSize: 12.5,

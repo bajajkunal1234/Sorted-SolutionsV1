@@ -191,15 +191,36 @@ function LayoutSchematic({ layoutId }) {
     }
 }
 
-export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange }) {
+export default function EcomV2HomepageSectionsBuilder({
+    sections = [],
+    onChange,
+    entityLabel = 'Homepage',
+    basePath = '/',
+    defaultCategorySlug = 'all',
+    emptyDescription = ''
+}) {
     const [activeIdx, setActiveIdx] = useState(0);
     const [webServices, setWebServices] = useState([]);
     const [loadingServices, setLoadingServices] = useState(true);
     const [serviceQuery, setServiceQuery] = useState('');
-    const [serviceCategoryFilter, setServiceCategoryFilter] = useState('all');
+    const [serviceCategoryFilter, setServiceCategoryFilter] = useState(defaultCategorySlug || 'all');
     const [previewDevice, setPreviewDevice] = useState('mobile');
     const [uploadingKey, setUploadingKey] = useState(null); // 'banner' | `item-${idx}`
     const [copiedSectionKey, setCopiedSectionKey] = useState(null);
+
+    const cleanBase = basePath && basePath !== '/' ? basePath.replace(/\/$/, '') : '';
+    const formatSectionPath = (sec, idx) => {
+        const raw = buildHomepageSectionSitelinkPath(sec, idx);
+        return cleanBase ? raw.replace(/^\/\?/, `${cleanBase}?`) : raw;
+    };
+    const formatSectionUrl = (sec, idx) => {
+        const raw = buildHomepageSectionSitelinkUrl(sec, idx);
+        return cleanBase ? raw.replace(/(\.in|\.com)\/\?/, `$1${cleanBase}?`) : raw;
+    };
+
+    useEffect(() => {
+        setServiceCategoryFilter(defaultCategorySlug || 'all');
+    }, [defaultCategorySlug]);
 
     const copySectionSitelink = async (url, key) => {
         try {
@@ -264,7 +285,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                 : `Seasonal Offer`,
             description: '',
             ctaText: type.includes('carousel') ? 'View all' : '',
-            ctaLink: '/services',
+            ctaLink: cleanBase || '/services',
             mediaType: type === 'video_banner' ? 'video' : 'image',
             mediaUrl: type === 'media_banner' ? '/images/banners/banner_speed_90_mins.png' : '',
             items: []
@@ -479,8 +500,8 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                     <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <Layers size={15} color="#6338f5" />
-                        <span>Add Homepage Section</span>
+                        <Layers size={15} color="var(--exec-accent-muted)" />
+                        <span>Add {entityLabel} Section</span>
                     </span>
                     <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                         Click Save Changes above after editing
@@ -500,9 +521,9 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                 gap: 5,
                                 padding: '8px 10px',
                                 borderRadius: 8,
-                                border: '1px solid rgba(99,56,245,0.35)',
-                                backgroundColor: 'rgba(99,56,245,0.08)',
-                                color: '#6338f5',
+                                border: '1px solid var(--exec-accent-subtle-border)',
+                                backgroundColor: 'var(--exec-accent-subtle-bg)',
+                                color: 'var(--exec-accent-ink)',
                                 fontSize: 12,
                                 fontWeight: 700,
                                 cursor: 'pointer',
@@ -524,17 +545,17 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                     textAlign: 'center',
                     color: 'var(--text-secondary)'
                 }}>
-                    <Sparkles size={32} color="#6338f5" style={{ margin: '0 auto 10px' }} />
+                    <Sparkles size={32} color="var(--exec-accent-muted)" style={{ margin: '0 auto 10px' }} />
                     <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>
-                        No Custom Homepage Sections Added Yet
+                        No Custom {entityLabel} Sections Added Yet
                     </h3>
                     <p style={{ margin: '0 auto 18px', maxWidth: 500, fontSize: 13 }}>
-                        Right now the homepage shows the default &quot;Most Booked Packages&quot; grid below the category tiles. Add your first Horizontal Carousel, Vertical Carousel, Banner, or Video section above to build a custom homepage!
+                        {emptyDescription || 'Right now this page shows the default grid. Add your first Horizontal Carousel, Vertical Carousel, Image / GIF Banner, or Video section above to customize the page.'}
                     </p>
                 </div>
             ) : (
                 <div className="ecom-v2-sidebar-grid">
-                    {/* Left Sidebar: Ordered Homepage Stack */}
+                    {/* Left Sidebar: Ordered Stack */}
                     <div style={{
                         background: 'var(--bg-elevated)',
                         border: '1px solid var(--border-primary)',
@@ -545,7 +566,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                         gap: 8
                     }}>
                         <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', padding: '2px 4px 6px' }}>
-                            Page Order ({sections.length} {sections.length === 1 ? 'Section' : 'Sections'})
+                            Sections Order ({sections.length} {sections.length === 1 ? 'Section' : 'Sections'})
                         </div>
 
                         {sections.map((sec, idx) => {
@@ -559,14 +580,14 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                     style={{
                                         padding: '10px 11px',
                                         borderRadius: 10,
-                                        border: isActive ? '2px solid #6338f5' : '1px solid var(--border-primary)',
-                                        background: isActive ? 'rgba(99,56,245,0.08)' : 'var(--bg-primary)',
+                                        border: isActive ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                        background: isActive ? 'var(--exec-accent-soft)' : 'var(--bg-primary)',
                                         cursor: 'pointer',
                                         opacity: sec.enabled === false ? 0.55 : 1
                                     }}
                                 >
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                                        <span style={{ fontSize: 10.5, fontWeight: 800, color: '#6338f5', textTransform: 'uppercase' }}>
+                                        <span style={{ fontSize: 10.5, fontWeight: 800, color: isActive ? 'var(--exec-accent-ink)' : 'var(--exec-accent-muted)', textTransform: 'uppercase' }}>
                                             #{idx + 1} · {typeInfo?.shortLabel}
                                         </span>
                                         {sec.enabled === false && (
@@ -586,13 +607,13 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 6, padding: '4px 7px', borderRadius: 6, background: 'var(--bg-elevated)', border: '1px solid var(--border-primary)' }}
                                         onClick={(e) => e.stopPropagation()}
                                     >
-                                        <span style={{ fontSize: 10.5, fontFamily: 'monospace', color: '#818cf8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {buildHomepageSectionSitelinkPath(sec, idx)}
+                                        <span style={{ fontSize: 10.5, fontFamily: 'monospace', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            {formatSectionPath(sec, idx)}
                                         </span>
                                         <button
                                             type="button"
                                             title="Copy Google Ads Sitelink URL"
-                                            onClick={() => copySectionSitelink(buildHomepageSectionSitelinkUrl(sec, idx), `side-${sec.id || idx}`)}
+                                            onClick={() => copySectionSitelink(formatSectionUrl(sec, idx), `side-${sec.id || idx}`)}
                                             style={{ border: 'none', background: 'transparent', color: copiedSectionKey === `side-${sec.id || idx}` ? '#10b981' : 'var(--text-secondary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, padding: 0, flexShrink: 0 }}
                                         >
                                             {copiedSectionKey === `side-${sec.id || idx}` ? <Check size={11} /> : <Copy size={11} />}
@@ -672,7 +693,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                 onChange={(e) => updateCurrentSection({ enabled: e.target.checked })}
                                                 style={{ accentColor: '#10b981' }}
                                             />
-                                            <span>{currentSection.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
+                                            <span>{currentSection.enabled !== false ? `Visible on ${entityLabel}` : 'Hidden'}</span>
                                         </label>
                                     </div>
                                 </div>
@@ -791,13 +812,15 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                     slug={currentSection.slug || ''}
                                     title={currentSection.title || ''}
                                     fallbackId={currentSection.id || `section-${safeIdx + 1}`}
+                                    basePath={basePath}
+                                    subtitle={`Auto-scrolls directly to this section on ${entityLabel.toLowerCase()}`}
                                     onChangeSlug={(nextSlug) => updateCurrentSection({ slug: nextSlug })}
                                 />
 
                                 {/* Layout Picker Grid */}
                                 <div>
                                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
-                                        <Layout size={15} color="#6338f5" />
+                                        <Layout size={15} color="var(--exec-accent-muted)" />
                                         <span>Choose Layout Style ({availableLayouts.length} options available)</span>
                                     </label>
                                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 8 }}>
@@ -811,9 +834,9 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                     style={{
                                                         padding: 10,
                                                         borderRadius: 10,
-                                                        border: selected ? '2px solid #6338f5' : '1px solid var(--border-primary)',
-                                                        background: selected ? 'rgba(99,56,245,0.08)' : 'var(--bg-primary)',
-                                                        color: selected ? '#6338f5' : 'var(--text-primary)',
+                                                        border: selected ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                                        background: selected ? 'var(--exec-accent-soft)' : 'var(--bg-primary)',
+                                                        color: selected ? 'var(--exec-accent-ink)' : 'var(--text-primary)',
                                                         textAlign: 'left',
                                                         cursor: 'pointer',
                                                         display: 'flex',
@@ -822,10 +845,10 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                     }}
                                                 >
                                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                                                        <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: selected ? '#6338f5' : 'rgba(100,116,139,0.16)', color: selected ? '#fff' : 'var(--text-secondary)' }}>
+                                                        <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: selected ? 'var(--exec-accent-bg)' : 'rgba(100,116,139,0.16)', color: selected ? 'var(--exec-accent-text)' : 'var(--text-secondary)' }}>
                                                             {lay.badge}
                                                         </span>
-                                                        {selected && <Check size={13} color="#6338f5" />}
+                                                        {selected && <Check size={13} color="var(--exec-accent-ink)" />}
                                                     </div>
                                                     <LayoutSchematic layoutId={lay.id} />
                                                     <div>
@@ -843,13 +866,13 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                     <div style={{
                                         padding: '12px 14px',
                                         borderRadius: 10,
-                                        background: 'rgba(99,56,245,0.06)',
-                                        border: '1px solid rgba(99,56,245,0.22)',
+                                        background: 'var(--exec-accent-subtle-bg)',
+                                        border: '1px solid var(--exec-accent-subtle-border)',
                                         fontSize: 12,
                                         lineHeight: 1.5
                                     }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#6338f5', marginBottom: 4 }}>
-                                            <Info size={14} />
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
+                                            <Info size={14} color="var(--exec-accent-muted)" />
                                             <span>Image / GIF / Video Upload Guide for &quot;{currentLayoutMeta.name}&quot;</span>
                                         </div>
                                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, color: 'var(--text-secondary)', fontSize: 11.5 }}>
@@ -865,7 +888,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                     <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border-primary)', background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', gap: 12 }}>
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                                             <strong style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                {currentSection.type === 'video_banner' ? <Video size={15} color="#6338f5" /> : <ImageIcon size={15} color="#6338f5" />}
+                                                {currentSection.type === 'video_banner' ? <Video size={15} color="var(--exec-accent-muted)" /> : <ImageIcon size={15} color="var(--exec-accent-muted)" />}
                                                 <span>{currentSection.type === 'video_banner' ? 'Upload Section Video (MP4 / WebM)' : 'Upload Section Image or Animated GIF'}</span>
                                             </strong>
 
@@ -879,9 +902,9 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                     gap: 6,
                                                     padding: '8px 14px',
                                                     borderRadius: 8,
-                                                    border: 'none',
-                                                    background: '#6338f5',
-                                                    color: '#fff',
+                                                    border: '1px solid var(--exec-accent-border)',
+                                                    background: 'var(--exec-accent-bg)',
+                                                    color: 'var(--exec-accent-text)',
                                                     fontSize: 12.5,
                                                     fontWeight: 700,
                                                     cursor: 'pointer'
@@ -1028,7 +1051,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                                         {formatINR(svc.price)} · {svc.categoryName}
                                                                     </div>
                                                                 </div>
-                                                                <span style={{ fontSize: 10.5, fontWeight: 800, color: isAdded ? '#10b981' : '#6338f5' }}>
+                                                                <span style={{ fontSize: 10.5, fontWeight: 800, color: isAdded ? '#10b981' : 'var(--exec-accent-ink)' }}>
                                                                     {isAdded ? '✓ Added' : '+ Add'}
                                                                 </span>
                                                             </button>
@@ -1112,9 +1135,9 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                                         gap: 5,
                                                                         padding: '6px 10px',
                                                                         borderRadius: 6,
-                                                                        border: 'none',
-                                                                        background: '#6338f5',
-                                                                        color: '#fff',
+                                                                        border: '1px solid var(--exec-accent-border)',
+                                                                        background: 'var(--exec-accent-bg)',
+                                                                        color: 'var(--exec-accent-text)',
                                                                         fontSize: 11.5,
                                                                         fontWeight: 700,
                                                                         cursor: 'pointer'
@@ -1159,7 +1182,7 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                                        <Eye size={16} color="#6338f5" />
+                                        <Eye size={16} color="var(--exec-accent-muted)" />
                                         <span>Live Section Preview</span>
                                     </div>
                                     <div style={{ display: 'flex', gap: 4 }}>
@@ -1172,9 +1195,9 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                 gap: 4,
                                                 padding: '5px 10px',
                                                 borderRadius: 6,
-                                                border: previewDevice === 'mobile' ? '1px solid #6338f5' : '1px solid var(--border-primary)',
-                                                background: previewDevice === 'mobile' ? 'rgba(99,56,245,0.1)' : 'transparent',
-                                                color: previewDevice === 'mobile' ? '#6338f5' : 'var(--text-secondary)',
+                                                border: previewDevice === 'mobile' ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                                background: previewDevice === 'mobile' ? 'var(--exec-accent-bg)' : 'transparent',
+                                                color: previewDevice === 'mobile' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                                 fontSize: 11.5,
                                                 fontWeight: 600,
                                                 cursor: 'pointer'
@@ -1191,9 +1214,9 @@ export default function EcomV2HomepageSectionsBuilder({ sections = [], onChange 
                                                 gap: 4,
                                                 padding: '5px 10px',
                                                 borderRadius: 6,
-                                                border: previewDevice === 'desktop' ? '1px solid #6338f5' : '1px solid var(--border-primary)',
-                                                background: previewDevice === 'desktop' ? 'rgba(99,56,245,0.1)' : 'transparent',
-                                                color: previewDevice === 'desktop' ? '#6338f5' : 'var(--text-secondary)',
+                                                border: previewDevice === 'desktop' ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                                background: previewDevice === 'desktop' ? 'var(--exec-accent-bg)' : 'transparent',
+                                                color: previewDevice === 'desktop' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                                 fontSize: 11.5,
                                                 fontWeight: 600,
                                                 cursor: 'pointer'

@@ -420,11 +420,11 @@ export default function EcomV2HomepageSettings({ onBack }) {
                             gap: 6,
                             padding: '7px 14px',
                             borderRadius: 8,
-                            backgroundColor: saveSuccess ? '#10b981' : '#3b82f6',
-                            color: '#ffffff',
+                            backgroundColor: saveSuccess ? '#059669' : 'var(--exec-accent-bg)',
+                            color: saveSuccess ? '#ffffff' : 'var(--exec-accent-text)',
                             fontSize: 12.5,
                             fontWeight: 700,
-                            border: 'none',
+                            border: saveSuccess ? '1px solid #059669' : '1px solid var(--exec-accent-border)',
                             cursor: (saving || loading) ? 'not-allowed' : 'pointer',
                             opacity: (saving || loading) ? 0.7 : 1,
                             whiteSpace: 'nowrap'
@@ -502,10 +502,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
                         justifyContent: 'center',
                         gap: 5,
                         padding: '8px 6px',
-                        border: 'none',
+                        border: activeSection === 'sections' ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
                         borderRadius: 7,
-                        backgroundColor: activeSection === 'sections' ? '#3b82f6' : 'transparent',
-                        color: activeSection === 'sections' ? '#ffffff' : 'var(--text-secondary)',
+                        backgroundColor: activeSection === 'sections' ? 'var(--exec-accent-bg)' : 'transparent',
+                        color: activeSection === 'sections' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                         fontSize: 12,
                         fontWeight: activeSection === 'sections' ? 700 : 600,
                         cursor: 'pointer',
@@ -528,10 +528,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
                         justifyContent: 'center',
                         gap: 5,
                         padding: '8px 6px',
-                        border: 'none',
+                        border: activeSection === 'call-assist' ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
                         borderRadius: 7,
-                        backgroundColor: activeSection === 'call-assist' ? '#3b82f6' : 'transparent',
-                        color: activeSection === 'call-assist' ? '#ffffff' : 'var(--text-secondary)',
+                        backgroundColor: activeSection === 'call-assist' ? 'var(--exec-accent-bg)' : 'transparent',
+                        color: activeSection === 'call-assist' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                         fontSize: 12,
                         fontWeight: activeSection === 'call-assist' ? 700 : 600,
                         cursor: 'pointer',
@@ -554,10 +554,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
                         justifyContent: 'center',
                         gap: 5,
                         padding: '8px 6px',
-                        border: 'none',
+                        border: activeSection === 'reviews-seo' ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
                         borderRadius: 7,
-                        backgroundColor: activeSection === 'reviews-seo' ? '#3b82f6' : 'transparent',
-                        color: activeSection === 'reviews-seo' ? '#ffffff' : 'var(--text-secondary)',
+                        backgroundColor: activeSection === 'reviews-seo' ? 'var(--exec-accent-bg)' : 'transparent',
+                        color: activeSection === 'reviews-seo' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                         fontSize: 12,
                         fontWeight: activeSection === 'reviews-seo' ? 700 : 600,
                         cursor: 'pointer',
@@ -580,10 +580,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
                         justifyContent: 'center',
                         gap: 5,
                         padding: '8px 6px',
-                        border: 'none',
+                        border: activeSection === 'faqs' ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
                         borderRadius: 7,
-                        backgroundColor: activeSection === 'faqs' ? '#3b82f6' : 'transparent',
-                        color: activeSection === 'faqs' ? '#ffffff' : 'var(--text-secondary)',
+                        backgroundColor: activeSection === 'faqs' ? 'var(--exec-accent-bg)' : 'transparent',
+                        color: activeSection === 'faqs' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                         fontSize: 12,
                         fontWeight: activeSection === 'faqs' ? 700 : 600,
                         cursor: 'pointer',
@@ -606,10 +606,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
                         justifyContent: 'center',
                         gap: 5,
                         padding: '8px 6px',
-                        border: 'none',
+                        border: activeSection === 'logos' ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
                         borderRadius: 7,
-                        backgroundColor: activeSection === 'logos' ? '#3b82f6' : 'transparent',
-                        color: activeSection === 'logos' ? '#ffffff' : 'var(--text-secondary)',
+                        backgroundColor: activeSection === 'logos' ? 'var(--exec-accent-bg)' : 'transparent',
+                        color: activeSection === 'logos' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                         fontSize: 12,
                         fontWeight: activeSection === 'logos' ? 700 : 600,
                         cursor: 'pointer',
@@ -632,10 +632,10 @@ export default function EcomV2HomepageSettings({ onBack }) {
                         justifyContent: 'center',
                         gap: 5,
                         padding: '8px 6px',
-                        border: 'none',
+                        border: activeSection === 'thumbnails' ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
                         borderRadius: 7,
-                        backgroundColor: activeSection === 'thumbnails' ? '#3b82f6' : 'transparent',
-                        color: activeSection === 'thumbnails' ? '#ffffff' : 'var(--text-secondary)',
+                        backgroundColor: activeSection === 'thumbnails' ? 'var(--exec-accent-bg)' : 'transparent',
+                        color: activeSection === 'thumbnails' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                         fontSize: 12,
                         fontWeight: activeSection === 'thumbnails' ? 700 : 600,
                         cursor: 'pointer',
@@ -684,7 +684,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                             <strong style={{ fontSize: 13.5, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                <Eye size={15} color="#6338f5" />
+                                <Eye size={15} color="var(--exec-accent-muted)" />
                                 <span>Live Storefront Preview</span>
                             </strong>
                             <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
@@ -808,7 +808,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                             type="checkbox"
                                             checked={callAssist.shakeEnabled !== false}
                                             onChange={(e) => setCallAssist(prev => ({ ...prev, shakeEnabled: e.target.checked }))}
-                                            style={{ accentColor: '#6338f5' }}
+                                            style={{ accentColor: 'var(--exec-accent-muted)' }}
                                         />
                                         <span>Shake Call Button</span>
                                     </label>
@@ -1068,11 +1068,11 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         style={{
                                             padding: '8px 14px',
                                             borderRadius: 'var(--radius-md)',
-                                            backgroundColor: '#3b82f6',
-                                            color: '#ffffff',
+                                            backgroundColor: 'var(--exec-accent-bg)',
+                                            color: 'var(--exec-accent-text)',
                                             fontSize: 'var(--font-size-xs)',
                                             fontWeight: 700,
-                                            border: 'none',
+                                            border: '1px solid var(--exec-accent-border)',
                                             cursor: 'pointer',
                                             display: 'inline-flex',
                                             alignItems: 'center',
@@ -1090,7 +1090,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                 </div>
 
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ fontSize: 11, color: '#3b82f6', fontWeight: 600 }}>
+                                    <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>
                                         Supports PNG (transparency preserved) • SVG • WebP • JPG
                                     </span>
                                     <button
@@ -1099,7 +1099,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         style={{
                                             background: 'none',
                                             border: 'none',
-                                            color: '#6338f5',
+                                            color: 'var(--exec-accent-ink)',
                                             fontSize: 11,
                                             cursor: 'pointer',
                                             padding: 0
@@ -1127,8 +1127,8 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         width: 32,
                                         height: 32,
                                         borderRadius: '50%',
-                                        backgroundColor: '#311b6b',
-                                        color: '#c4b5fd',
+                                        backgroundColor: 'var(--exec-accent-soft)',
+                                        color: 'var(--exec-accent-ink)',
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center'
@@ -1252,11 +1252,11 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         style={{
                                             padding: '8px 14px',
                                             borderRadius: 'var(--radius-md)',
-                                            backgroundColor: '#6338f5',
-                                            color: '#ffffff',
+                                            backgroundColor: 'var(--exec-accent-bg)',
+                                            color: 'var(--exec-accent-text)',
                                             fontSize: 'var(--font-size-xs)',
                                             fontWeight: 700,
-                                            border: 'none',
+                                            border: '1px solid var(--exec-accent-border)',
                                             cursor: 'pointer',
                                             display: 'inline-flex',
                                             alignItems: 'center',
@@ -1274,7 +1274,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                 </div>
 
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ fontSize: 11, color: '#a78bfa', fontWeight: 600 }}>
+                                    <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>
                                         Supports PNG (transparency preserved) • SVG • WebP • JPG
                                     </span>
                                     <button
@@ -1283,7 +1283,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         style={{
                                             background: 'none',
                                             border: 'none',
-                                            color: '#6338f5',
+                                            color: 'var(--exec-accent-ink)',
                                             fontSize: 11,
                                             cursor: 'pointer',
                                             padding: 0
@@ -1305,7 +1305,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Sparkles size={18} color="#6338f5" />
+                                <Sparkles size={18} color="var(--exec-accent-muted)" />
                                 <strong style={{ fontSize: 15, color: 'var(--text-primary)' }}>
                                     Live Storefront UI Simulation
                                 </strong>
@@ -1452,9 +1452,9 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         gap: 10,
                                         padding: '10px 16px',
                                         borderRadius: 'var(--radius-lg)',
-                                        border: isSelected ? '2px solid #3b82f6' : '1px solid var(--border-primary)',
-                                        backgroundColor: isSelected ? 'rgba(59,130,246,0.1)' : 'var(--bg-elevated)',
-                                        color: isSelected ? '#3b82f6' : 'var(--text-primary)',
+                                        border: isSelected ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                        backgroundColor: isSelected ? 'var(--exec-accent-soft)' : 'var(--bg-elevated)',
+                                        color: isSelected ? 'var(--exec-accent-ink)' : 'var(--text-primary)',
                                         cursor: 'pointer',
                                         whiteSpace: 'nowrap',
                                         transition: 'all 0.15s ease',
@@ -1478,8 +1478,8 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         fontSize: 11,
                                         padding: '2px 6px',
                                         borderRadius: 999,
-                                        backgroundColor: isSelected ? '#3b82f6' : 'rgba(148,163,184,0.2)',
-                                        color: isSelected ? '#ffffff' : 'var(--text-tertiary)',
+                                        backgroundColor: isSelected ? 'var(--exec-accent-bg)' : 'rgba(148,163,184,0.2)',
+                                        color: isSelected ? 'var(--exec-accent-text)' : 'var(--text-tertiary)',
                                         fontWeight: 600
                                     }}>
                                         {slideCount} slides
@@ -1559,7 +1559,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                             <label style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--text-secondary)' }}>
                                                 Slide Duration
                                             </label>
-                                            <span style={{ fontSize: 'var(--font-size-xs)', color: '#3b82f6', fontWeight: 700 }}>
+                                            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--exec-accent-ink)', fontWeight: 700 }}>
                                                 {((currentCatConfig.interval || 3500) / 1000).toFixed(1)}s
                                             </span>
                                         </div>
@@ -1594,11 +1594,11 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                             gap: 6,
                                             padding: '6px 12px',
                                             borderRadius: 'var(--radius-md)',
-                                            backgroundColor: 'rgba(59,130,246,0.12)',
-                                            color: '#3b82f6',
+                                            backgroundColor: 'var(--exec-accent-soft)',
+                                            color: 'var(--exec-accent-ink)',
                                             fontSize: 'var(--font-size-xs)',
                                             fontWeight: 700,
-                                            border: 'none',
+                                            border: '1px solid var(--exec-accent-subtle-border)',
                                             cursor: 'pointer'
                                         }}
                                     >
@@ -1627,8 +1627,8 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                                     width: 24,
                                                     height: 24,
                                                     borderRadius: '50%',
-                                                    backgroundColor: '#3b82f6',
-                                                    color: '#ffffff',
+                                                    backgroundColor: 'var(--exec-accent-bg)',
+                                                    color: 'var(--exec-accent-text)',
                                                     fontSize: 12,
                                                     fontWeight: 800,
                                                     display: 'flex',
@@ -1776,7 +1776,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <Sparkles size={18} color="#6338f5" />
+                                        <Sparkles size={18} color="#475569" />
                                         <strong style={{ fontSize: 15, color: '#0f172a' }}>Live Storefront Card</strong>
                                     </div>
                                     <button
@@ -1866,7 +1866,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
                                         <span style={{ color: '#64748b', fontWeight: 600 }}>Active Direction:</span>
                                         <span style={{
                                             fontWeight: 700,
-                                            color: '#3b82f6',
+                                            color: '#334155',
                                             textTransform: 'uppercase',
                                             letterSpacing: '0.04em'
                                         }}>
@@ -1883,7 +1883,7 @@ export default function EcomV2HomepageSettings({ onBack }) {
 
                                 {/* Instructions note */}
                                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', color: '#64748b', fontSize: 12, lineHeight: 1.4 }}>
-                                    <Info size={16} color="#3b82f6" style={{ flexShrink: 0, marginTop: 1 }} />
+                                    <Info size={16} color="#475569" style={{ flexShrink: 0, marginTop: 1 }} />
                                     <span>
                                         When you add 3 images, the tile on the live homepage will cycle through them automatically. Each transition slides in from a different side (Top, Right, Bottom, Left).
                                     </span>

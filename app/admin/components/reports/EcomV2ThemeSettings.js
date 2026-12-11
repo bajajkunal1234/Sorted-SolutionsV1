@@ -238,17 +238,17 @@ export default function EcomV2ThemeSettings({ onBack }) {
                             ? 'rgba(16, 185, 129, 0.14)'
                             : statusMsg.type === 'error'
                                 ? 'rgba(239, 68, 68, 0.14)'
-                                : 'rgba(59, 130, 246, 0.14)',
+                                : 'var(--exec-accent-subtle-bg)',
                     border: `1px solid ${
                         statusMsg.type === 'success'
                             ? 'rgba(16, 185, 129, 0.4)'
                             : statusMsg.type === 'error'
                                 ? 'rgba(239, 68, 68, 0.4)'
-                                : 'rgba(59, 130, 246, 0.4)'
+                                : 'var(--exec-accent-subtle-border)'
                     }`,
                     color: 'var(--text-primary)',
                 }}>
-                    {statusMsg.type === 'success' ? <CheckCircle2 size={18} style={{ color: '#10b981' }} /> : <AlertCircle size={18} style={{ color: statusMsg.type === 'error' ? '#ef4444' : '#3b82f6' }} />}
+                    {statusMsg.type === 'success' ? <CheckCircle2 size={18} style={{ color: '#10b981' }} /> : <AlertCircle size={18} style={{ color: statusMsg.type === 'error' ? '#ef4444' : 'var(--exec-accent-muted)' }} />}
                     <span>{statusMsg.text}</span>
                 </div>
             )}
@@ -302,7 +302,7 @@ export default function EcomV2ThemeSettings({ onBack }) {
                                                 padding: '12px',
                                                 borderRadius: '10px',
                                                 border: isActive ? `2px solid ${preset.colors.brand}` : '1px solid var(--border-primary)',
-                                                background: isActive ? 'rgba(99, 102, 241, 0.08)' : 'var(--bg-secondary)',
+                                                background: isActive ? 'var(--exec-accent-soft)' : 'var(--bg-secondary)',
                                                 cursor: 'pointer',
                                                 color: 'var(--text-primary)',
                                                 transition: 'all 0.16s ease',

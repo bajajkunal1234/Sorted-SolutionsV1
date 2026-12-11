@@ -42,13 +42,67 @@ import {
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
+import {
+    sanitizeCategoryBlockOrder,
+    sanitizeWhyChooseUsSection,
+    sanitizeCategoryFaqs,
+    sanitizeCategoryTrustedReviews,
+    sanitizeCategoryServingAreas,
+    sanitizeCategorySections
+} from '@/lib/v2/homepageSectionsConfig';
 import EcomV2RateCardEditor from './EcomV2RateCardEditor';
+import EcomV2HomepageSectionsBuilder from './EcomV2HomepageSectionsBuilder';
+import EcomV2HomepageFaqsTab from './EcomV2HomepageFaqsTab';
+import EcomV2HomepageReviewsSeoTab from './EcomV2HomepageReviewsSeoTab';
+import EcomV2CategoryWhyChooseUsTab from './EcomV2CategoryWhyChooseUsTab';
 
-const SECTION_LABELS = {
-    hero: '🎬 Top Media & Hero',
-    applianceType: '📱 Subcategories (Appliance Types)',
-    services: '📦 Horizontal Services Carousel',
-    rateCard: '📋 Rate Card'
+const CATEGORY_TABS = [
+    { id: 'hero', label: 'Top Media & Hero', icon: Film },
+    { id: 'applianceType', label: 'Subcategories', icon: Smartphone },
+    { id: 'services', label: 'Services Carousel', icon: Wrench },
+    { id: 'sections', label: 'Page Sections', icon: Layers },
+    { id: 'whyChooseUs', label: 'Why Choose Us', icon: ShieldCheck },
+    { id: 'faqs', label: 'FAQs', icon: HelpCircle },
+    { id: 'reviews', label: 'Reviews & Areas', icon: Star },
+    { id: 'rateCard', label: 'Rate Card', icon: FileText }
+];
+
+const MODULAR_BLOCK_META = {
+    sections: {
+        label: 'Custom Content Sections (Images, GIFs, Videos & Carousels)',
+        desc: 'Any Image / GIF banners, video spotlights, or extra service carousels built below.',
+        targetTab: null
+    },
+    whyChooseUs: {
+        label: 'Why Choose Us',
+        desc: 'Trust cards highlighting verified technicians, warranty & upfront pricing.',
+        targetTab: 'whyChooseUs'
+    },
+    process: {
+        label: 'Our Process (How It Works)',
+        desc: 'Step-by-step repair timeline powered by your Process Templates.',
+        targetTab: null
+    },
+    coverPromise: {
+        label: 'Sorted Cover Promise',
+        desc: 'Full-width service guarantee & up to ₹10,000 damage protection strip.',
+        targetTab: null
+    },
+    trustedReviews: {
+        label: 'Customer Reviews Carousel (Trusted in Mumbai)',
+        desc: 'Verified Google & customer testimonials horizontally scrolled on the page.',
+        targetTab: 'reviews'
+    },
+    servingAreas: {
+        label: 'Service Areas (Serving Across Mumbai)',
+        desc: 'Local SEO area badges shown near the bottom of the category page.',
+        targetTab: 'reviews'
+    },
+    faqs: {
+        label: 'FAQs Section',
+        desc: 'Expandable category questions with Google FAQPage schema.',
+        targetTab: 'faqs'
+    }
 };
 
 export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates }) {
@@ -164,7 +218,21 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
 
                 setPageConfig({
                     ...json.data,
-                    subcategories: loadedSubcats
+                    subcategories: loadedSubcats,
+                    sections: sanitizeCategorySections(json.data.sections),
+                    whyChooseUs: sanitizeWhyChooseUsSection(json.data.whyChooseUs),
+                    faqs: sanitizeCategoryFaqs(json.data.faqs, null, page.categoryName),
+                    trustedReviews: sanitizeCategoryTrustedReviews(json.data.trustedReviews, json.data.reviews, page.categoryName),
+                    servingAreas: sanitizeCategoryServingAreas(json.data.servingAreas),
+                    blockOrder: sanitizeCategoryBlockOrder(json.data.blockOrder),
+                    process: {
+                        ...(json.data.process || {}),
+                        showOnCategory: json.data.process?.showOnCategory === true
+                    },
+                    coverPromise: {
+                        ...(json.data.coverPromise || {}),
+                        showOnCategory: json.data.coverPromise?.showOnCategory === true
+                    }
                 });
             } else {
                 setErrorMessage(json.error || 'Failed to load category page config');
@@ -610,15 +678,16 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                             gap: 8,
                             flexWrap: 'wrap'
                         }}>
-                            <span>{activePage ? `${activePage.categoryName} Page Designer` : 'Category Pages (Urban Company UI)'}</span>
+                            <span>{activePage ? `${activePage.categoryName} Page Designer` : 'Category Pages (Storefront UI)'}</span>
                             <span style={{
                                 fontSize: 11,
                                 fontWeight: 700,
                                 textTransform: 'uppercase',
                                 padding: '3px 8px',
                                 borderRadius: 6,
-                                backgroundColor: 'rgba(6,182,212,0.15)',
-                                color: '#06b6d4'
+                                backgroundColor: 'var(--exec-accent-soft)',
+                                color: 'var(--exec-accent-muted)',
+                                border: '1px solid var(--border-primary)'
                             }}>
                                 6 Categories
                             </span>
@@ -663,13 +732,12 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                 gap: 8,
                                 padding: '9px 20px',
                                 borderRadius: 'var(--radius-md)',
-                                backgroundColor: '#6338f5',
-                                color: '#ffffff',
+                                backgroundColor: saveSuccess ? '#059669' : 'var(--exec-accent-bg)',
+                                color: saveSuccess ? '#ffffff' : 'var(--exec-accent-text)',
                                 fontSize: 'var(--font-size-sm)',
                                 fontWeight: 700,
-                                border: 'none',
+                                border: saveSuccess ? '1px solid #059669' : '1px solid var(--exec-accent-border)',
                                 cursor: (saving || loadingConfig) ? 'not-allowed' : 'pointer',
-                                boxShadow: '0 4px 14px rgba(99,56,245,0.35)',
                                 opacity: (saving || loadingConfig) ? 0.7 : 1
                             }}
                         >
@@ -792,8 +860,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                     textTransform: 'uppercase',
                                                     padding: '3px 8px',
                                                     borderRadius: 4,
-                                                    backgroundColor: 'rgba(99,56,245,0.12)',
-                                                    color: '#6338f5'
+                                                    backgroundColor: 'var(--exec-accent-soft)',
+                                                    color: 'var(--exec-accent-ink)',
+                                                    border: '1px solid var(--border-primary)'
                                                 }}>
                                                     {page.categorySlug}
                                                 </span>
@@ -836,7 +905,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                     <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                         {catMeta?.tagline || `Expert ${page.categoryName} repair services`}
                                                     </div>
-                                                    <div style={{ fontSize: 11, color: '#6338f5', marginTop: 4, fontWeight: 600 }}>
+                                                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, fontWeight: 600 }}>
                                                         Includes {page.subcategoriesCount || catMeta?.subcategories?.length || 3} subcategories
                                                     </div>
                                                 </div>
@@ -851,9 +920,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                     flex: 1,
                                                     padding: '8px 12px',
                                                     borderRadius: 'var(--radius-md)',
-                                                    backgroundColor: '#6338f5',
-                                                    color: '#ffffff',
-                                                    border: 'none',
+                                                    backgroundColor: 'var(--exec-accent-bg)',
+                                                    color: 'var(--exec-accent-text)',
+                                                    border: '1px solid var(--exec-accent-border)',
                                                     fontSize: 'var(--font-size-xs)',
                                                     fontWeight: 700,
                                                     cursor: 'pointer',
@@ -903,39 +972,71 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                     {/* Tabs Navigation */}
                     <div style={{
                         display: 'flex',
-                        gap: 6,
+                        gap: 8,
                         overflowX: 'auto',
-                        paddingBottom: 8,
+                        padding: 6,
                         marginBottom: 20,
-                        borderBottom: '2px solid var(--border-primary)',
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderRadius: 'var(--radius-lg)',
+                        border: '1px solid var(--border-primary)',
                         scrollbarWidth: 'none'
                     }}>
-                        {Object.entries(SECTION_LABELS).map(([tabKey, tabLabel]) => {
-                            const isSelected = activeTab === tabKey;
+                        {CATEGORY_TABS.map((tab) => {
+                            const IconComp = tab.icon;
+                            const isSelected = activeTab === tab.id;
+                            const badgeCount =
+                                tab.id === 'sections' ? (pageConfig.sections || []).length
+                                : tab.id === 'faqs' ? (pageConfig.faqs?.items || []).length
+                                : null;
+                            const isLiveBadge =
+                                (tab.id === 'whyChooseUs' && pageConfig.whyChooseUs?.enabled === true) ||
+                                (tab.id === 'faqs' && pageConfig.faqs?.enabled === true) ||
+                                (tab.id === 'reviews' && (pageConfig.trustedReviews?.enabled === true || pageConfig.servingAreas?.enabled === true));
                             return (
                                 <button
-                                    key={tabKey}
+                                    key={tab.id}
                                     type="button"
-                                    onClick={() => setActiveTab(tabKey)}
+                                    onClick={() => setActiveTab(tab.id)}
                                     style={{
                                         display: 'inline-flex',
                                         alignItems: 'center',
-                                        gap: 6,
-                                        padding: '9px 15px',
-                                        border: 'none',
-                                        borderBottom: isSelected ? '3px solid #6338f5' : '3px solid transparent',
-                                        backgroundColor: isSelected ? 'rgba(99,56,245,0.08)' : 'transparent',
-                                        color: isSelected ? '#6338f5' : 'var(--text-secondary)',
-                                        fontSize: 'var(--font-size-xs)',
-                                        fontWeight: isSelected ? 800 : 600,
+                                        gap: 7,
+                                        padding: '8px 14px',
+                                        border: isSelected ? '1px solid var(--exec-accent-border)' : '1px solid transparent',
+                                        backgroundColor: isSelected ? 'var(--exec-accent-bg)' : 'transparent',
+                                        color: isSelected ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
+                                        fontSize: 12.5,
+                                        fontWeight: isSelected ? 700 : 600,
                                         cursor: 'pointer',
                                         whiteSpace: 'nowrap',
                                         flexShrink: 0,
-                                        borderRadius: 'var(--radius-sm) var(--radius-sm) 0 0',
-                                        marginBottom: -2
+                                        borderRadius: 'var(--radius-md)',
+                                        transition: 'all 0.15s ease'
                                     }}
                                 >
-                                    {tabLabel}
+                                    <IconComp size={14} />
+                                    <span>{tab.label}</span>
+                                    {badgeCount !== null && (
+                                        <span style={{
+                                            fontSize: 10.5,
+                                            fontWeight: 700,
+                                            padding: '1px 6px',
+                                            borderRadius: 999,
+                                            backgroundColor: isSelected ? 'rgba(15,23,42,0.14)' : 'var(--bg-secondary)',
+                                            color: isSelected ? 'var(--exec-accent-text)' : 'var(--text-secondary)'
+                                        }}>
+                                            {badgeCount}
+                                        </span>
+                                    )}
+                                    {isLiveBadge && (
+                                        <span style={{
+                                            width: 6,
+                                            height: 6,
+                                            borderRadius: '50%',
+                                            backgroundColor: '#10b981',
+                                            flexShrink: 0
+                                        }} title="Enabled on live page" />
+                                    )}
                                 </button>
                             );
                         })}
@@ -1067,7 +1168,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                     ...prev,
                                                     hero: { ...prev.hero, enableVideoAdvance: e.target.checked }
                                                 }))}
-                                                style={{ accentColor: '#6338f5' }}
+                                                style={{ accentColor: 'var(--exec-accent-muted)' }}
                                             />
                                             <span>Advance after video ends</span>
                                         </label>
@@ -1098,11 +1199,11 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                             }));
                                         }}
                                         style={{
-                                            padding: '5px 12px',
+                                            padding: '6px 12px',
                                             borderRadius: 6,
-                                            backgroundColor: '#6338f5',
-                                            color: '#fff',
-                                            border: 'none',
+                                            backgroundColor: 'var(--exec-accent-bg)',
+                                            color: 'var(--exec-accent-text)',
+                                            border: '1px solid var(--exec-accent-border)',
                                             fontSize: 11.5,
                                             fontWeight: 700,
                                             cursor: 'pointer',
@@ -1118,12 +1219,12 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                 <div style={{
                                     padding: '10px 14px',
                                     borderRadius: 10,
-                                    backgroundColor: 'rgba(99,56,245,0.08)',
-                                    border: '1px solid rgba(99,56,245,0.28)',
+                                    backgroundColor: 'var(--exec-accent-subtle-bg)',
+                                    border: '1px solid var(--exec-accent-subtle-border)',
                                     marginBottom: 14
                                 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#6338f5', fontSize: 12, marginBottom: 4 }}>
-                                        <Info size={14} />
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--text-primary)', fontSize: 12, marginBottom: 4 }}>
+                                        <Info size={14} color="var(--exec-accent-muted)" />
                                         <span>Category Top Media &amp; GIF Banner Guidelines</span>
                                     </div>
                                     <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text-secondary)', fontSize: 11.5, lineHeight: 1.5 }}>
@@ -1182,14 +1283,14 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                 padding: 12,
                                                 borderRadius: 10,
                                                 backgroundColor: 'var(--bg-elevated)',
-                                                border: '1px solid rgba(99,56,245,0.28)',
+                                                border: '1px solid var(--border-primary)',
                                                 display: 'flex',
                                                 flexDirection: 'column',
                                                 gap: 8
                                             }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#6338f5' }}>
-                                                        <Smartphone size={14} /> Mobile Hero Media
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                                                        <Smartphone size={14} color="var(--exec-accent-muted)" /> Mobile Hero Media
                                                     </span>
                                                     <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                                                         1200 × 800 px (3:2) • Keep top ~24% clean for floating header
@@ -1257,9 +1358,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         style={{
                                                             padding: '7px 13px',
                                                             borderRadius: 6,
-                                                            border: '1px solid #6338f5',
-                                                            backgroundColor: '#6338f5',
-                                                            color: '#ffffff',
+                                                            border: '1px solid var(--exec-accent-border)',
+                                                            backgroundColor: 'var(--exec-accent-bg)',
+                                                            color: 'var(--exec-accent-text)',
                                                             cursor: uploading ? 'not-allowed' : 'pointer',
                                                             fontSize: 11.5,
                                                             fontWeight: 700,
@@ -1326,8 +1427,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                 gap: 8
                                             }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#0284c7' }}>
-                                                        <Monitor size={14} /> Desktop Hero Media (Optional — defaults to Mobile)
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                                                        <Monitor size={14} color="var(--exec-accent-muted)" /> Desktop Hero Media (Optional — defaults to Mobile)
                                                     </span>
                                                     <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                                                         1600 × 800 px (2:1) or 1280 × 720 px • No top padding needed
@@ -1413,9 +1514,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         style={{
                                                             padding: '7px 13px',
                                                             borderRadius: 6,
-                                                            border: '1px solid #0284c7',
-                                                            backgroundColor: '#0284c7',
-                                                            color: '#ffffff',
+                                                            border: '1px solid var(--exec-accent-border)',
+                                                            backgroundColor: 'var(--exec-accent-bg)',
+                                                            color: 'var(--exec-accent-text)',
                                                             cursor: uploading ? 'not-allowed' : 'pointer',
                                                             fontSize: 11.5,
                                                             fontWeight: 700,
@@ -1556,8 +1657,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                 </div>
                             </div>
 
-                            <div style={{ padding: 14, borderRadius: 10, backgroundColor: 'rgba(99,56,245,0.08)', border: '1px solid rgba(99,56,245,0.2)', fontSize: 12.5, color: '#6338f5' }}>
-                                💡 <strong>Dynamic Service Loading:</strong> Services are pulled automatically from your <strong>Inventory Tab</strong> where Item Subtype = 'Web' and Category matches '{activePage.categoryName}'. Each card includes price, rating, duration and an <strong>Add</strong> button that links directly to the customer checkout cart.
+                            <div style={{ padding: 14, borderRadius: 10, backgroundColor: 'var(--exec-accent-subtle-bg)', border: '1px solid var(--exec-accent-subtle-border)', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                                <strong style={{ color: 'var(--text-primary)' }}>Dynamic Service Loading:</strong> Services are pulled automatically from your <strong>Inventory Tab</strong> where Item Subtype = 'Web' and Category matches '{activePage.categoryName}'. Each card includes price, rating, duration and an <strong>Add</strong> button that links directly to the customer checkout cart.
                             </div>
                         </div>
                     )}
@@ -1636,7 +1737,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                     <div>
                                         <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
                                             <span>Subcategories / Appliance Types</span>
-                                            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, backgroundColor: '#6338f5', color: '#ffffff', fontWeight: 700 }}>
+                                            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, backgroundColor: 'var(--exec-accent-soft)', color: 'var(--exec-accent-ink)', border: '1px solid var(--border-primary)', fontWeight: 700 }}>
                                                 {(pageConfig.subcategories || []).length} Types
                                             </span>
                                         </div>
@@ -1654,9 +1755,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                             gap: 6,
                                             padding: '8px 14px',
                                             borderRadius: 'var(--radius-md)',
-                                            backgroundColor: isAddingSubcategory ? 'var(--bg-elevated)' : '#6338f5',
-                                            color: isAddingSubcategory ? 'var(--text-primary)' : '#ffffff',
-                                            border: isAddingSubcategory ? '1px solid var(--border-primary)' : 'none',
+                                            backgroundColor: isAddingSubcategory ? 'var(--bg-elevated)' : 'var(--exec-accent-bg)',
+                                            color: isAddingSubcategory ? 'var(--text-primary)' : 'var(--exec-accent-text)',
+                                            border: isAddingSubcategory ? '1px solid var(--border-primary)' : '1px solid var(--exec-accent-border)',
                                             fontSize: 12,
                                             fontWeight: 700,
                                             cursor: 'pointer',
@@ -1673,13 +1774,13 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                     <div style={{
                                         padding: 20,
                                         borderRadius: 'var(--radius-lg)',
-                                        backgroundColor: 'rgba(99, 56, 245, 0.05)',
-                                        border: '2px solid #6338f5',
+                                        backgroundColor: 'var(--exec-accent-subtle-bg)',
+                                        border: '1.5px solid var(--exec-accent-border)',
                                         marginBottom: 24
                                     }}>
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                                            <h3 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#6338f5', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                <Plus size={16} /> Add New Subcategory to {activePage.categoryName}
+                                            <h3 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <Plus size={16} color="var(--exec-accent-muted)" /> Add New Subcategory to {activePage.categoryName}
                                             </h3>
                                             <button
                                                 type="button"
@@ -1770,7 +1871,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         setSubcatUploadTarget({ subIdx: 'new' });
                                                         if (subcatFileInputRef.current) subcatFileInputRef.current.click();
                                                     }}
-                                                    style={{ padding: '8px 14px', borderRadius: 'var(--radius-md)', backgroundColor: '#6338f5', color: '#ffffff', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                                                    style={{ padding: '8px 14px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--exec-accent-bg)', color: 'var(--exec-accent-text)', border: '1px solid var(--exec-accent-border)', cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
                                                 >
                                                     <Upload size={13} /> Upload Image
                                                 </button>
@@ -1792,7 +1893,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                     <button
                                                         type="button"
                                                         onClick={handleAddSlideToNewSubcat}
-                                                        style={{ padding: '5px 10px', borderRadius: 6, backgroundColor: '#6338f5', color: '#ffffff', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                                        style={{ padding: '5px 10px', borderRadius: 6, backgroundColor: 'var(--exec-accent-bg)', color: 'var(--exec-accent-text)', border: '1px solid var(--exec-accent-border)', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                                                     >
                                                         <Plus size={11} /> Add Slide ({3 - (newSubcatForm.thumbnailSlides || []).length} left)
                                                     </button>
@@ -1807,7 +1908,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                                     {newSubcatForm.thumbnailSlides.map((slide, sIdx) => (
                                                         <div key={sIdx} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                                            <span style={{ fontSize: 11, fontWeight: 800, color: '#6338f5', width: 55, flexShrink: 0 }}>
+                                                            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--exec-accent-ink)', width: 55, flexShrink: 0 }}>
                                                                 Slide #{sIdx + 1}
                                                             </span>
                                                             <div style={{ width: 34, height: 34, borderRadius: 6, backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
@@ -1861,7 +1962,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                             <button
                                                 type="button"
                                                 onClick={handleAddSubcategorySubmit}
-                                                style={{ padding: '8px 18px', borderRadius: 'var(--radius-md)', backgroundColor: '#6338f5', color: '#ffffff', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                                style={{ padding: '8px 18px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--exec-accent-bg)', color: 'var(--exec-accent-text)', border: '1px solid var(--exec-accent-border)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                             >
                                                 <Check size={14} /> Add Subcategory
                                             </button>
@@ -1876,7 +1977,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                         <button
                                             type="button"
                                             onClick={() => setIsAddingSubcategory(true)}
-                                            style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', backgroundColor: '#6338f5', color: '#ffffff', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                            style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--exec-accent-bg)', color: 'var(--exec-accent-text)', border: '1px solid var(--exec-accent-border)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                         >
                                             <Plus size={14} /> Add First Subcategory
                                         </button>
@@ -1960,8 +2061,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                                 fontFamily: 'monospace',
                                                                 padding: '2px 8px',
                                                                 borderRadius: 6,
-                                                                backgroundColor: 'rgba(99, 56, 245, 0.1)',
-                                                                color: '#8b5cf6',
+                                                                backgroundColor: 'var(--exec-accent-soft)',
+                                                                color: 'var(--text-secondary)',
                                                                 fontWeight: 700
                                                             }}>
                                                                 /{sub.slug}
@@ -2058,7 +2159,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                                 alignItems: 'center',
                                                                 gap: 6
                                                             }}>
-                                                                <Info size={13} color="#6338f5" style={{ flexShrink: 0 }} />
+                                                                <Info size={13} color="var(--exec-accent-muted)" style={{ flexShrink: 0 }} />
                                                                 <span>
                                                                     Services created in <strong>Inventory</strong> with Subcategory <strong>"{sub.slug}"</strong> automatically filter under this card on the website.
                                                                 </span>
@@ -2075,7 +2176,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                                                                 <div>
                                                                     <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                                        <ImageIcon size={14} color="#6338f5" />
+                                                                        <ImageIcon size={14} color="var(--exec-accent-muted)" />
                                                                         <span>Thumbnails & 3-Slide Animation</span>
                                                                     </div>
                                                                     <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
@@ -2090,9 +2191,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                                         style={{
                                                                             padding: '4px 10px',
                                                                             borderRadius: 6,
-                                                                            backgroundColor: '#6338f5',
-                                                                            color: '#ffffff',
-                                                                            border: 'none',
+                                                                            backgroundColor: 'var(--exec-accent-bg)',
+                                                                            color: 'var(--exec-accent-text)',
+                                                                            border: '1px solid var(--exec-accent-border)',
                                                                             fontSize: 11,
                                                                             fontWeight: 700,
                                                                             cursor: 'pointer',
@@ -2148,7 +2249,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                                                                     {slides.map((slide, sIdx) => (
                                                                         <div key={sIdx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                                            <span style={{ fontSize: 10, fontWeight: 800, color: '#6338f5', width: 48, flexShrink: 0 }}>
+                                                                            <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--exec-accent-ink)', width: 48, flexShrink: 0 }}>
                                                                                 #{sIdx + 1}
                                                                             </span>
                                                                             <input
@@ -2178,7 +2279,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                                                     padding: '5px 8px',
                                                                                     borderRadius: 6,
                                                                                     backgroundColor: 'var(--bg-secondary)',
-                                                                                    color: uploading && subcatUploadTarget?.subIdx === idx && subcatUploadTarget?.slideIdx === sIdx ? '#6338f5' : 'var(--text-secondary)',
+                                                                                    color: uploading && subcatUploadTarget?.subIdx === idx && subcatUploadTarget?.slideIdx === sIdx ? 'var(--exec-accent-ink)' : 'var(--text-secondary)',
                                                                                     border: '1px solid var(--border-primary)',
                                                                                     fontSize: 11,
                                                                                     cursor: uploading ? 'not-allowed' : 'pointer',
@@ -2227,7 +2328,265 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                         </div>
                     )}
 
-                    {/* TAB 4: RATE CARD */}
+                    {/* TAB 4: PAGE SECTIONS (CUSTOM BANNERS / VIDEOS / CAROUSELS + BLOCK ORDERING) */}
+                    {activeTab === 'sections' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                            {/* Category Page Flow & Structured Blocks Control */}
+                            <div style={{
+                                padding: 18,
+                                borderRadius: 14,
+                                backgroundColor: 'var(--bg-elevated)',
+                                border: '1px solid var(--border-primary)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 12
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                    <div>
+                                        <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                                            <Layout size={16} color="var(--exec-accent-muted)" />
+                                            <span>Modular Sections &amp; Display Sequence</span>
+                                        </h2>
+                                        <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                                            Enable, configure, and reorder optional trust blocks shown below the booking grid on <code>/services/{activePage.categorySlug}</code>.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {sanitizeCategoryBlockOrder(pageConfig.blockOrder).map((blockKey, bIdx, arr) => {
+                                        const meta = MODULAR_BLOCK_META[blockKey];
+                                        if (!meta) return null;
+
+                                        const moveBlock = (toIdx) => {
+                                            if (toIdx < 0 || toIdx >= arr.length) return;
+                                            const next = [...arr];
+                                            const [moved] = next.splice(bIdx, 1);
+                                            next.splice(toIdx, 0, moved);
+                                            setPageConfig(prev => ({ ...prev, blockOrder: next }));
+                                        };
+
+                                        const isBlockEnabled =
+                                            blockKey === 'sections' ? (pageConfig.sections || []).some(s => s && s.enabled !== false)
+                                            : blockKey === 'whyChooseUs' ? pageConfig.whyChooseUs?.enabled === true
+                                            : blockKey === 'process' ? pageConfig.process?.showOnCategory === true
+                                            : blockKey === 'coverPromise' ? pageConfig.coverPromise?.showOnCategory === true
+                                            : blockKey === 'trustedReviews' ? pageConfig.trustedReviews?.enabled === true
+                                            : blockKey === 'servingAreas' ? pageConfig.servingAreas?.enabled === true
+                                            : blockKey === 'faqs' ? pageConfig.faqs?.enabled === true
+                                            : false;
+
+                                        const toggleBlock = (checked) => {
+                                            setPageConfig(prev => {
+                                                if (blockKey === 'whyChooseUs') return { ...prev, whyChooseUs: { ...(prev.whyChooseUs || {}), enabled: checked } };
+                                                if (blockKey === 'process') return { ...prev, process: { ...(prev.process || {}), showOnCategory: checked } };
+                                                if (blockKey === 'coverPromise') return { ...prev, coverPromise: { ...(prev.coverPromise || {}), showOnCategory: checked } };
+                                                if (blockKey === 'trustedReviews') return { ...prev, trustedReviews: { ...(prev.trustedReviews || {}), enabled: checked } };
+                                                if (blockKey === 'servingAreas') return { ...prev, servingAreas: { ...(prev.servingAreas || {}), enabled: checked } };
+                                                if (blockKey === 'faqs') return { ...prev, faqs: { ...(prev.faqs || {}), enabled: checked } };
+                                                return prev;
+                                            });
+                                        };
+
+                                        return (
+                                            <div
+                                                key={blockKey}
+                                                style={{
+                                                    padding: '11px 14px',
+                                                    borderRadius: 10,
+                                                    border: isBlockEnabled ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                                    backgroundColor: isBlockEnabled ? 'var(--exec-accent-subtle-bg)' : 'var(--bg-primary)',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: 8
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                                                    <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                            <span style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-secondary)', padding: '2px 7px', borderRadius: 4, backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-primary)' }}>
+                                                                #{bIdx + 1}
+                                                            </span>
+                                                            <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>
+                                                                {meta.label}
+                                                            </strong>
+                                                            <span style={{
+                                                                fontSize: 10,
+                                                                fontWeight: 700,
+                                                                padding: '2px 7px',
+                                                                borderRadius: 999,
+                                                                backgroundColor: isBlockEnabled ? 'rgba(16,185,129,0.14)' : 'var(--bg-elevated)',
+                                                                color: isBlockEnabled ? '#10b981' : 'var(--text-tertiary)'
+                                                            }}>
+                                                                {blockKey === 'sections'
+                                                                    ? `${(pageConfig.sections || []).length} Added`
+                                                                    : (isBlockEnabled ? 'Visible' : 'Hidden')}
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+                                                            {meta.desc}
+                                                        </div>
+                                                    </div>
+
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                        {blockKey !== 'sections' && (
+                                                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, cursor: 'pointer', color: isBlockEnabled ? '#10b981' : 'var(--text-secondary)' }}>
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={isBlockEnabled}
+                                                                    onChange={(e) => toggleBlock(e.target.checked)}
+                                                                    style={{ accentColor: '#10b981', width: 15, height: 15 }}
+                                                                />
+                                                                <span>{isBlockEnabled ? 'On' : 'Off'}</span>
+                                                            </label>
+                                                        )}
+
+                                                        {meta.targetTab && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setActiveTab(meta.targetTab)}
+                                                                style={{
+                                                                    padding: '5px 10px',
+                                                                    borderRadius: 7,
+                                                                    border: '1px solid var(--border-primary)',
+                                                                    backgroundColor: 'var(--bg-elevated)',
+                                                                    color: 'var(--text-primary)',
+                                                                    fontSize: 11.5,
+                                                                    fontWeight: 600,
+                                                                    cursor: 'pointer'
+                                                                }}
+                                                            >
+                                                                Configure &rarr;
+                                                            </button>
+                                                        )}
+
+                                                        <button
+                                                            type="button"
+                                                            title="Move section up"
+                                                            disabled={bIdx === 0}
+                                                            onClick={() => moveBlock(bIdx - 1)}
+                                                            style={{ padding: 5, borderRadius: 6, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', cursor: bIdx === 0 ? 'not-allowed' : 'pointer', opacity: bIdx === 0 ? 0.4 : 1 }}
+                                                        >
+                                                            <ArrowUp size={12} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            title="Move section down"
+                                                            disabled={bIdx === arr.length - 1}
+                                                            onClick={() => moveBlock(bIdx + 1)}
+                                                            style={{ padding: 5, borderRadius: 6, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', cursor: bIdx === arr.length - 1 ? 'not-allowed' : 'pointer', opacity: bIdx === arr.length - 1 ? 0.4 : 1 }}
+                                                        >
+                                                            <ArrowDown size={12} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* Inline template selector for Our Process */}
+                                                {blockKey === 'process' && isBlockEnabled && (
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--border-primary)' }}>
+                                                        <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                                                            Process Template:
+                                                        </span>
+                                                        <select
+                                                            value={pageConfig.process?.templateId || ''}
+                                                            onChange={(e) => setPageConfig(prev => ({
+                                                                ...prev,
+                                                                process: { ...(prev.process || {}), templateId: e.target.value, enabled: true, showOnCategory: true }
+                                                            }))}
+                                                            style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 12 }}
+                                                        >
+                                                            {loadingProcessTemplates && <option value="">Loading templates...</option>}
+                                                            {processTemplates.map(t => (
+                                                                <option key={t.id} value={t.id}>{t.name || t.title}</option>
+                                                            ))}
+                                                        </select>
+                                                        {onOpenProcessTemplates && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={onOpenProcessTemplates}
+                                                                style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid var(--border-primary)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                                                            >
+                                                                Edit Process Templates
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Inline editor for Sorted Cover Promise */}
+                                                {blockKey === 'coverPromise' && isBlockEnabled && (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border-primary)' }}>
+                                                        <div className="ecom-v2-form-grid-2col">
+                                                            <input
+                                                                type="text"
+                                                                value={pageConfig.coverPromise?.title || ''}
+                                                                onChange={(e) => setPageConfig(prev => ({ ...prev, coverPromise: { ...(prev.coverPromise || {}), title: e.target.value, showOnCategory: true } }))}
+                                                                placeholder="Promise Heading (e.g. Sorted Cover Promise)"
+                                                                style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 12 }}
+                                                            />
+                                                            <input
+                                                                type="text"
+                                                                value={pageConfig.coverPromise?.badge || ''}
+                                                                onChange={(e) => setPageConfig(prev => ({ ...prev, coverPromise: { ...(prev.coverPromise || {}), badge: e.target.value, showOnCategory: true } }))}
+                                                                placeholder="Badge (e.g. sorted cover)"
+                                                                style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid var(--border-primary)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 12 }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Custom Content Sections Builder (Images, GIFs, Videos, Carousels) */}
+                            <EcomV2HomepageSectionsBuilder
+                                sections={pageConfig.sections || []}
+                                onChange={(nextSections) => setPageConfig(prev => ({ ...prev, sections: nextSections }))}
+                                entityLabel={`${activePage.categoryName} Page`}
+                                basePath={`/services/${activePage.categorySlug}`}
+                                defaultCategorySlug={activePage.categorySlug}
+                                emptyDescription={`Add custom Image / GIF Banners, Video Showcases, or Service Carousels tailored for ${activePage.categoryName}. They appear on /services/${activePage.categorySlug} directly below the main booking grid.`}
+                            />
+                        </div>
+                    )}
+
+                    {/* TAB 5: WHY CHOOSE US */}
+                    {activeTab === 'whyChooseUs' && (
+                        <EcomV2CategoryWhyChooseUsTab
+                            whyChooseUs={pageConfig.whyChooseUs}
+                            onChange={(nextWcu) => setPageConfig(prev => ({ ...prev, whyChooseUs: nextWcu }))}
+                            categoryName={activePage.categoryName}
+                            basePath={`/services/${activePage.categorySlug}`}
+                        />
+                    )}
+
+                    {/* TAB 6: FAQS */}
+                    {activeTab === 'faqs' && (
+                        <EcomV2HomepageFaqsTab
+                            homepageFaqs={pageConfig.faqs}
+                            onChange={(nextFaqs) => setPageConfig(prev => ({ ...prev, faqs: nextFaqs }))}
+                            entityLabel={`${activePage.categoryName} Page`}
+                            basePath={`/services/${activePage.categorySlug}`}
+                            strictOptIn={true}
+                            descriptionText={`Displayed on /services/${activePage.categorySlug} in your configured section order with Google FAQPage SEO schema.`}
+                        />
+                    )}
+
+                    {/* TAB 7: REVIEWS & SERVICE AREAS */}
+                    {activeTab === 'reviews' && (
+                        <EcomV2HomepageReviewsSeoTab
+                            trustedReviews={pageConfig.trustedReviews}
+                            onChangeTrustedReviews={(nextRev) => setPageConfig(prev => ({ ...prev, trustedReviews: nextRev }))}
+                            servingAreas={pageConfig.servingAreas}
+                            onChangeServingAreas={(nextAreas) => setPageConfig(prev => ({ ...prev, servingAreas: nextAreas }))}
+                            entityLabel={`${activePage.categoryName} Page`}
+                            basePath={`/services/${activePage.categorySlug}`}
+                            strictOptIn={true}
+                        />
+                    )}
+
+                    {/* TAB 8: RATE CARD */}
                     {activeTab === 'rateCard' && (
                         <EcomV2RateCardEditor
                             categorySlug={activePage?.categorySlug}

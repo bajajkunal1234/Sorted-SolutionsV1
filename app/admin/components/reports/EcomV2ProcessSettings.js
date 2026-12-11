@@ -329,14 +329,13 @@ export default function EcomV2ProcessSettings({ onBack }) {
                             gap: 6,
                             padding: '9px 18px',
                             borderRadius: 'var(--radius-md)',
-                            border: 'none',
-                            backgroundColor: '#6338f5',
-                            color: '#ffffff',
+                            border: saveSuccess ? '1px solid #059669' : '1px solid var(--exec-accent-border)',
+                            backgroundColor: saveSuccess ? '#059669' : 'var(--exec-accent-bg)',
+                            color: saveSuccess ? '#ffffff' : 'var(--exec-accent-text)',
                             fontWeight: 700,
                             fontSize: 13,
                             cursor: saving ? 'wait' : 'pointer',
-                            opacity: saving ? 0.7 : 1,
-                            boxShadow: '0 4px 14px rgba(99,56,245,0.35)'
+                            opacity: saving ? 0.7 : 1
                         }}
                     >
                         {saving ? <RefreshCw size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
@@ -400,9 +399,9 @@ export default function EcomV2ProcessSettings({ onBack }) {
                     style={{
                         padding: '10px 16px',
                         border: 'none',
-                        borderBottom: activeView === 'templates' ? '3px solid #6338f5' : '3px solid transparent',
+                        borderBottom: activeView === 'templates' ? '3px solid var(--exec-accent-ink)' : '3px solid transparent',
                         background: 'transparent',
-                        color: activeView === 'templates' ? '#818cf8' : 'var(--text-secondary)',
+                        color: activeView === 'templates' ? 'var(--text-primary)' : 'var(--text-secondary)',
                         fontWeight: 700,
                         fontSize: 13.5,
                         cursor: 'pointer',
@@ -420,9 +419,9 @@ export default function EcomV2ProcessSettings({ onBack }) {
                     style={{
                         padding: '10px 16px',
                         border: 'none',
-                        borderBottom: activeView === 'assignments' ? '3px solid #6338f5' : '3px solid transparent',
+                        borderBottom: activeView === 'assignments' ? '3px solid var(--exec-accent-ink)' : '3px solid transparent',
                         background: 'transparent',
-                        color: activeView === 'assignments' ? '#818cf8' : 'var(--text-secondary)',
+                        color: activeView === 'assignments' ? 'var(--text-primary)' : 'var(--text-secondary)',
                         fontWeight: 700,
                         fontSize: 13.5,
                         cursor: 'pointer',
@@ -458,8 +457,8 @@ export default function EcomV2ProcessSettings({ onBack }) {
                                     style={{
                                         padding: 14,
                                         borderRadius: 12,
-                                        border: isSelected ? '2px solid #6338f5' : '1px solid var(--border-primary)',
-                                        backgroundColor: isSelected ? 'rgba(99,56,245,0.10)' : 'var(--bg-elevated)',
+                                        border: isSelected ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                        backgroundColor: isSelected ? 'var(--exec-accent-soft)' : 'var(--bg-elevated)',
                                         cursor: 'pointer',
                                         transition: 'all 0.15s ease'
                                     }}
@@ -524,7 +523,7 @@ export default function EcomV2ProcessSettings({ onBack }) {
                                     gap: 6,
                                     fontSize: 11,
                                     fontWeight: 800,
-                                    color: '#6338f5',
+                                    color: '#475569',
                                     textTransform: 'uppercase',
                                     letterSpacing: '0.04em',
                                     marginBottom: 12
@@ -695,9 +694,9 @@ export default function EcomV2ProcessSettings({ onBack }) {
                                         gap: 5,
                                         padding: '7px 14px',
                                         borderRadius: 8,
-                                        backgroundColor: '#6338f5',
-                                        color: '#ffffff',
-                                        border: 'none',
+                                        backgroundColor: 'var(--exec-accent-bg)',
+                                        color: 'var(--exec-accent-text)',
+                                        border: '1px solid var(--exec-accent-border)',
                                         fontSize: 12.5,
                                         fontWeight: 700,
                                         cursor: 'pointer'
@@ -739,8 +738,8 @@ export default function EcomV2ProcessSettings({ onBack }) {
                                                     width: 26,
                                                     height: 26,
                                                     borderRadius: '50%',
-                                                    backgroundColor: '#6338f5',
-                                                    color: '#fff',
+                                                    backgroundColor: 'var(--exec-accent-bg)',
+                                                    color: 'var(--exec-accent-text)',
                                                     fontSize: 12,
                                                     fontWeight: 800,
                                                     display: 'flex',
@@ -912,7 +911,7 @@ export default function EcomV2ProcessSettings({ onBack }) {
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <div style={{ padding: 8, borderRadius: 10, backgroundColor: 'rgba(59,130,246,0.15)', color: '#3b82f6' }}>
+                                <div style={{ padding: 8, borderRadius: 10, backgroundColor: 'var(--exec-accent-soft)', color: 'var(--exec-accent-ink)' }}>
                                     <Home size={20} />
                                 </div>
                                 <div>
@@ -972,7 +971,7 @@ export default function EcomV2ProcessSettings({ onBack }) {
                         border: '1px solid var(--border-primary)'
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-                            <div style={{ padding: 8, borderRadius: 10, backgroundColor: 'rgba(6,182,212,0.15)', color: '#06b6d4' }}>
+                            <div style={{ padding: 8, borderRadius: 10, backgroundColor: 'var(--exec-accent-soft)', color: 'var(--exec-accent-ink)' }}>
                                 <Layout size={20} />
                             </div>
                             <div>

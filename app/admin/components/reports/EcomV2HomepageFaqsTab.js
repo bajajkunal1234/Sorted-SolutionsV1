@@ -27,9 +27,14 @@ const FAQ_THEMES = [
 
 export default function EcomV2HomepageFaqsTab({
     homepageFaqs = DEFAULT_HOMEPAGE_FAQS,
-    onChange
+    onChange,
+    entityLabel = 'Homepage',
+    basePath = '/',
+    strictOptIn = false,
+    descriptionText = ''
 }) {
     const [previewDevice, setPreviewDevice] = useState('mobile');
+    const isEnabled = strictOptIn ? homepageFaqs.enabled === true : homepageFaqs.enabled !== false;
 
     const updateField = (field, value) => {
         onChange({ ...homepageFaqs, [field]: value });
@@ -80,8 +85,8 @@ export default function EcomV2HomepageFaqsTab({
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                     <strong style={{ fontSize: 13.5, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <Eye size={15} color="#6338f5" />
-                        <span>Live Homepage FAQs Preview</span>
+                        <Eye size={15} color="var(--exec-accent-muted)" />
+                        <span>Live {entityLabel} FAQs Preview</span>
                     </strong>
                     <div style={{ display: 'inline-flex', gap: 6 }}>
                         <button
@@ -93,9 +98,9 @@ export default function EcomV2HomepageFaqsTab({
                                 gap: 4,
                                 padding: '5px 10px',
                                 borderRadius: 7,
-                                border: previewDevice === 'mobile' ? '1px solid #6338f5' : '1px solid var(--border-primary)',
-                                backgroundColor: previewDevice === 'mobile' ? 'rgba(99,56,245,0.12)' : 'transparent',
-                                color: previewDevice === 'mobile' ? '#6338f5' : 'var(--text-secondary)',
+                                border: previewDevice === 'mobile' ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                backgroundColor: previewDevice === 'mobile' ? 'var(--exec-accent-bg)' : 'transparent',
+                                color: previewDevice === 'mobile' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                 fontSize: 11.5,
                                 fontWeight: 700,
                                 cursor: 'pointer'
@@ -112,9 +117,9 @@ export default function EcomV2HomepageFaqsTab({
                                 gap: 4,
                                 padding: '5px 10px',
                                 borderRadius: 7,
-                                border: previewDevice === 'desktop' ? '1px solid #6338f5' : '1px solid var(--border-primary)',
-                                backgroundColor: previewDevice === 'desktop' ? 'rgba(99,56,245,0.12)' : 'transparent',
-                                color: previewDevice === 'desktop' ? '#6338f5' : 'var(--text-secondary)',
+                                border: previewDevice === 'desktop' ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                backgroundColor: previewDevice === 'desktop' ? 'var(--exec-accent-bg)' : 'transparent',
+                                color: previewDevice === 'desktop' ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                 fontSize: 11.5,
                                 fontWeight: 700,
                                 cursor: 'pointer'
@@ -150,25 +155,25 @@ export default function EcomV2HomepageFaqsTab({
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--border-primary)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <HelpCircle size={18} color="#6338f5" />
+                        <HelpCircle size={18} color="var(--exec-accent-muted)" />
                         <div>
                             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
-                                Homepage FAQs Section
+                                {entityLabel} FAQs Section
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                                Displayed directly after <strong>Serving Across Mumbai</strong> on the homepage with FAQPage SEO schema.
+                                {descriptionText || `Displayed on the ${entityLabel.toLowerCase()} with FAQPage SEO schema.`}
                             </p>
                         </div>
                     </div>
 
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: homepageFaqs.enabled !== false ? '#10b981' : '#ef4444' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: isEnabled ? '#10b981' : '#ef4444' }}>
                         <input
                             type="checkbox"
-                            checked={homepageFaqs.enabled !== false}
+                            checked={isEnabled}
                             onChange={(e) => updateField('enabled', e.target.checked)}
                             style={{ accentColor: '#10b981', width: 16, height: 16 }}
                         />
-                        <span>{homepageFaqs.enabled !== false ? 'Visible on Homepage' : 'Hidden'}</span>
+                        <span>{isEnabled ? `Visible on ${entityLabel}` : 'Hidden'}</span>
                     </label>
                 </div>
 
@@ -177,8 +182,9 @@ export default function EcomV2HomepageFaqsTab({
                     slug={homepageFaqs.slug ?? 'faqs'}
                     title={homepageFaqs.title || 'Common Questions'}
                     fallbackId="faqs"
+                    basePath={basePath}
                     onChangeSlug={(nextSlug) => updateField('slug', nextSlug)}
-                    subtitle="Auto-scrolls directly to Homepage FAQs section"
+                    subtitle={`Auto-scrolls directly to ${entityLabel} FAQs section`}
                     aliasHint="Also works with ?section=faqs, ?section=faq, or ?section=common-questions."
                 />
 
@@ -226,7 +232,7 @@ export default function EcomV2HomepageFaqsTab({
                 {/* Layout Options Picker */}
                 <div>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
-                        <Layout size={15} color="#6338f5" />
+                        <Layout size={15} color="var(--exec-accent-muted)" />
                         <span>Choose FAQ Layout Style ({HOMEPAGE_FAQ_LAYOUTS.length} options)</span>
                     </label>
 
@@ -242,8 +248,8 @@ export default function EcomV2HomepageFaqsTab({
                                         textAlign: 'left',
                                         padding: '11px 13px',
                                         borderRadius: 10,
-                                        border: selected ? '1.5px solid #6338f5' : '1px solid var(--border-primary)',
-                                        backgroundColor: selected ? 'rgba(99,56,245,0.1)' : 'var(--bg-primary)',
+                                        border: selected ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                        backgroundColor: selected ? 'var(--exec-accent-soft)' : 'var(--bg-primary)',
                                         cursor: 'pointer',
                                         display: 'flex',
                                         flexDirection: 'column',
@@ -251,7 +257,7 @@ export default function EcomV2HomepageFaqsTab({
                                     }}
                                 >
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                                        <strong style={{ fontSize: 12.5, color: selected ? '#6338f5' : 'var(--text-primary)' }}>
+                                        <strong style={{ fontSize: 12.5, color: selected ? 'var(--exec-accent-ink)' : 'var(--text-primary)' }}>
                                             {layout.name}
                                         </strong>
                                         <span style={{
@@ -259,8 +265,8 @@ export default function EcomV2HomepageFaqsTab({
                                             fontWeight: 700,
                                             padding: '2px 7px',
                                             borderRadius: 999,
-                                            backgroundColor: selected ? '#6338f5' : 'var(--bg-elevated)',
-                                            color: selected ? '#ffffff' : 'var(--text-secondary)'
+                                            backgroundColor: selected ? 'var(--exec-accent-bg)' : 'var(--bg-elevated)',
+                                            color: selected ? 'var(--exec-accent-text)' : 'var(--text-secondary)'
                                         }}>
                                             {layout.badge}
                                         </span>
@@ -288,9 +294,9 @@ export default function EcomV2HomepageFaqsTab({
                                     style={{
                                         padding: '5px 11px',
                                         borderRadius: 999,
-                                        border: active ? '1px solid #6338f5' : '1px solid var(--border-primary)',
-                                        backgroundColor: active ? 'rgba(99,56,245,0.12)' : 'var(--bg-primary)',
-                                        color: active ? '#6338f5' : 'var(--text-secondary)',
+                                        border: active ? '1px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                        backgroundColor: active ? 'var(--exec-accent-bg)' : 'var(--bg-primary)',
+                                        color: active ? 'var(--exec-accent-text)' : 'var(--text-secondary)',
                                         fontSize: 11.5,
                                         fontWeight: 700,
                                         cursor: 'pointer'
@@ -308,7 +314,7 @@ export default function EcomV2HomepageFaqsTab({
                                 type="checkbox"
                                 checked={homepageFaqs.expandFirst !== false}
                                 onChange={(e) => updateField('expandFirst', e.target.checked)}
-                                style={{ accentColor: '#6338f5', width: 15, height: 15 }}
+                                style={{ accentColor: 'var(--exec-accent-muted)', width: 15, height: 15 }}
                             />
                             <span>Expand 1st FAQ by default</span>
                         </label>
@@ -318,7 +324,7 @@ export default function EcomV2HomepageFaqsTab({
                                 type="checkbox"
                                 checked={Boolean(homepageFaqs.allowMultiple)}
                                 onChange={(e) => updateField('allowMultiple', e.target.checked)}
-                                style={{ accentColor: '#6338f5', width: 15, height: 15 }}
+                                style={{ accentColor: 'var(--exec-accent-muted)', width: 15, height: 15 }}
                             />
                             <span>Allow multiple open</span>
                         </label>
@@ -364,9 +370,9 @@ export default function EcomV2HomepageFaqsTab({
                             gap: 5,
                             padding: '7px 14px',
                             borderRadius: 8,
-                            border: 'none',
-                            backgroundColor: '#6338f5',
-                            color: '#ffffff',
+                            border: '1px solid var(--exec-accent-border)',
+                            backgroundColor: 'var(--exec-accent-bg)',
+                            color: 'var(--exec-accent-text)',
                             fontSize: 12.5,
                             fontWeight: 700,
                             cursor: 'pointer'
@@ -397,7 +403,7 @@ export default function EcomV2HomepageFaqsTab({
                         >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                                    <span style={{ fontSize: 11.5, fontWeight: 800, color: '#6338f5', padding: '2px 8px', borderRadius: 999, backgroundColor: 'rgba(99,56,245,0.1)' }}>
+                                    <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--exec-accent-ink)', padding: '2px 8px', borderRadius: 999, backgroundColor: 'var(--exec-accent-soft)' }}>
                                         Q{idx + 1}
                                     </span>
                                     <input

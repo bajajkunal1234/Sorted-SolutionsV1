@@ -265,8 +265,9 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                 textTransform: 'uppercase',
                                 padding: '3px 8px',
                                 borderRadius: 6,
-                                backgroundColor: 'rgba(59,130,246,0.15)',
-                                color: '#3b82f6'
+                                backgroundColor: 'var(--exec-accent-soft)',
+                                color: 'var(--exec-accent-ink)',
+                                border: '1px solid var(--border-primary)'
                             }}>
                                 Homepage Category Tiles
                             </span>
@@ -308,13 +309,12 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                             gap: 8,
                             padding: '9px 20px',
                             borderRadius: 'var(--radius-md)',
-                            backgroundColor: '#3b82f6',
-                            color: '#ffffff',
+                            backgroundColor: saveSuccess ? '#059669' : 'var(--exec-accent-bg)',
+                            color: saveSuccess ? '#ffffff' : 'var(--exec-accent-text)',
                             fontSize: 'var(--font-size-sm)',
                             fontWeight: 700,
-                            border: 'none',
+                            border: saveSuccess ? '1px solid #059669' : '1px solid var(--exec-accent-border)',
                             cursor: (saving || loading) ? 'not-allowed' : 'pointer',
-                            boxShadow: '0 4px 14px rgba(59,130,246,0.3)',
                             opacity: (saving || loading) ? 0.7 : 1
                         }}
                     >
@@ -397,9 +397,9 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                 gap: 10,
                                 padding: '10px 16px',
                                 borderRadius: 'var(--radius-lg)',
-                                border: isSelected ? '2px solid #3b82f6' : '1px solid var(--border-primary)',
-                                backgroundColor: isSelected ? 'rgba(59,130,246,0.1)' : 'var(--bg-elevated)',
-                                color: isSelected ? '#3b82f6' : 'var(--text-primary)',
+                                border: isSelected ? '1.5px solid var(--exec-accent-border)' : '1px solid var(--border-primary)',
+                                backgroundColor: isSelected ? 'var(--exec-accent-soft)' : 'var(--bg-elevated)',
+                                color: isSelected ? 'var(--exec-accent-ink)' : 'var(--text-primary)',
                                 cursor: 'pointer',
                                 flexShrink: 0,
                                 whiteSpace: 'nowrap',
@@ -424,8 +424,8 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                 fontSize: 11,
                                 padding: '2px 6px',
                                 borderRadius: 999,
-                                backgroundColor: isSelected ? '#3b82f6' : 'rgba(148,163,184,0.2)',
-                                color: isSelected ? '#ffffff' : 'var(--text-tertiary)',
+                                backgroundColor: isSelected ? 'var(--exec-accent-bg)' : 'rgba(148,163,184,0.2)',
+                                color: isSelected ? 'var(--exec-accent-text)' : 'var(--text-tertiary)',
                                 fontWeight: 600
                             }}>
                                 {slideCount} slides
@@ -505,7 +505,7 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                     <label style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--text-secondary)' }}>
                                         Slide Duration
                                     </label>
-                                    <span style={{ fontSize: 'var(--font-size-xs)', color: '#3b82f6', fontWeight: 700 }}>
+                                    <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--exec-accent-ink)', fontWeight: 700 }}>
                                         {((currentCatConfig.interval || 3500) / 1000).toFixed(1)}s
                                     </span>
                                 </div>
@@ -540,11 +540,11 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                     gap: 6,
                                     padding: '6px 12px',
                                     borderRadius: 'var(--radius-md)',
-                                    backgroundColor: 'rgba(59,130,246,0.12)',
-                                    color: '#3b82f6',
+                                    backgroundColor: 'var(--exec-accent-soft)',
+                                    color: 'var(--exec-accent-ink)',
                                     fontSize: 'var(--font-size-xs)',
                                     fontWeight: 700,
-                                    border: 'none',
+                                    border: '1px solid var(--exec-accent-subtle-border)',
                                     cursor: 'pointer'
                                 }}
                             >
@@ -573,8 +573,8 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                             width: 24,
                                             height: 24,
                                             borderRadius: '50%',
-                                            backgroundColor: '#3b82f6',
-                                            color: '#ffffff',
+                                            backgroundColor: 'var(--exec-accent-bg)',
+                                            color: 'var(--exec-accent-text)',
                                             fontSize: 12,
                                             fontWeight: 800,
                                             display: 'flex',
@@ -722,7 +722,7 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Sparkles size={18} color="#6338f5" />
+                                <Sparkles size={18} color="#475569" />
                                 <strong style={{ fontSize: 15, color: '#0f172a' }}>Live Storefront Card</strong>
                             </div>
                             <button
@@ -812,7 +812,7 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
                                 <span style={{ color: '#64748b', fontWeight: 600 }}>Active Direction:</span>
                                 <span style={{
                                     fontWeight: 700,
-                                    color: '#3b82f6',
+                                    color: '#334155',
                                     textTransform: 'uppercase',
                                     letterSpacing: '0.04em'
                                 }}>
@@ -829,7 +829,7 @@ export default function EcomV2ThumbnailsSettings({ onBack }) {
 
                         {/* Instructions note */}
                         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', color: '#64748b', fontSize: 12, lineHeight: 1.4 }}>
-                            <Info size={16} color="#3b82f6" style={{ flexShrink: 0, marginTop: 1 }} />
+                            <Info size={16} color="#475569" style={{ flexShrink: 0, marginTop: 1 }} />
                             <span>
                                 When you add 3 images, the tile on the live homepage will cycle through them automatically. Each transition slides in from a different side (Top, Right, Bottom, Left).
                             </span>

@@ -29,6 +29,18 @@ import SlidingThumbnail from './SlidingThumbnail';
 import WebServiceModal from './WebServiceModal';
 import HeroTopHeaderBar from './HeroTopHeaderBar';
 import CallAssistStrip from './CallAssistStrip';
+import HomepageSections, { HomepageSectionDeepLinkHandler } from './HomepageSections';
+import {
+    TrustedInMumbaiSection,
+    ServingAcrossMumbaiSection,
+    HomepageFaqSection
+} from './TrustedAndAreasSections';
+import {
+    V2WhyChooseUsSection,
+    V2CategoryProcessSection,
+    V2CategoryCoverPromiseSection
+} from './CategoryModularSections';
+import { sanitizeCategoryBlockOrder } from '@/lib/v2/homepageSectionsConfig';
 
 function findServiceByToken(list = [], token = '') {
     const raw = String(token || '').trim();
@@ -1578,6 +1590,98 @@ export default function CategoryStorefront({
                         </div>
                     </aside>
             </div>
+
+            {/* ══════════════ MODULAR CATEGORY SECTIONS (ADMIN CONFIGURABLE) ══════════════ */}
+            {(() => {
+                const customSections = Array.isArray(pageConfig?.sections)
+                    ? pageConfig.sections.filter(s => s && s.enabled !== false)
+                    : [];
+                const combinedSectionServices = Array.isArray(pageConfig?.extraSectionServices) && pageConfig.extraSectionServices.length > 0
+                    ? [...services, ...pageConfig.extraSectionServices]
+                    : services;
+                const blockOrder = sanitizeCategoryBlockOrder(pageConfig?.blockOrder);
+                const hasAnyModular =
+                    customSections.length > 0 ||
+                    pageConfig?.whyChooseUs?.enabled === true ||
+                    pageConfig?.process?.showOnCategory === true ||
+                    pageConfig?.coverPromise?.showOnCategory === true ||
+                    pageConfig?.trustedReviews?.enabled === true ||
+                    pageConfig?.servingAreas?.enabled === true ||
+                    pageConfig?.faqs?.enabled === true;
+
+                if (!hasAnyModular) return null;
+
+                const renderBlock = (blockKey) => {
+                    switch (blockKey) {
+                        case 'sections':
+                            return customSections.length > 0 ? (
+                                <HomepageSections
+                                    key="cat-custom-sections"
+                                    sections={customSections}
+                                    services={combinedSectionServices}
+                                />
+                            ) : null;
+                        case 'whyChooseUs':
+                            return pageConfig?.whyChooseUs?.enabled === true ? (
+                                <V2WhyChooseUsSection
+                                    key="cat-why-choose-us"
+                                    config={pageConfig.whyChooseUs}
+                                />
+                            ) : null;
+                        case 'process':
+                            return pageConfig?.process?.showOnCategory === true ? (
+                                <V2CategoryProcessSection
+                                    key="cat-process"
+                                    process={pageConfig.process}
+                                />
+                            ) : null;
+                        case 'coverPromise':
+                            return pageConfig?.coverPromise?.showOnCategory === true ? (
+                                <V2CategoryCoverPromiseSection
+                                    key="cat-cover-promise"
+                                    coverPromise={pageConfig.coverPromise}
+                                />
+                            ) : null;
+                        case 'trustedReviews':
+                            return pageConfig?.trustedReviews?.enabled === true ? (
+                                <TrustedInMumbaiSection
+                                    key="cat-trusted-reviews"
+                                    config={pageConfig.trustedReviews}
+                                    reviews={pageConfig.trustedReviews.resolvedReviews}
+                                />
+                            ) : null;
+                        case 'servingAreas':
+                            return pageConfig?.servingAreas?.enabled === true ? (
+                                <ServingAcrossMumbaiSection
+                                    key="cat-serving-areas"
+                                    config={pageConfig.servingAreas}
+                                />
+                            ) : null;
+                        case 'faqs':
+                            return pageConfig?.faqs?.enabled === true ? (
+                                <HomepageFaqSection
+                                    key="cat-faqs"
+                                    config={pageConfig.faqs}
+                                />
+                            ) : null;
+                        default:
+                            return null;
+                    }
+                };
+
+                return (
+                    <div className="v2-cat-modular-stack" style={{ paddingTop: 4, paddingBottom: 16 }}>
+                        <HomepageSectionDeepLinkHandler
+                            sections={customSections}
+                            trustedReviews={pageConfig?.trustedReviews}
+                            servingAreas={pageConfig?.servingAreas}
+                            homepageFaqs={pageConfig?.faqs}
+                            whyChooseUs={pageConfig?.whyChooseUs}
+                        />
+                        {blockOrder.map(renderBlock)}
+                    </div>
+                );
+            })()}
 
             {/* ══════════════ SERVICE DETAIL POPUP MODAL ══════════════ */}
             {selectedServiceModal && (() => {

@@ -244,11 +244,11 @@ export default function EcomV2RateCardEditor({
                                     gap: 6,
                                     padding: '7px 14px',
                                     borderRadius: 'var(--radius-md)',
-                                    backgroundColor: '#6338f5',
-                                    color: '#ffffff',
+                                    backgroundColor: 'var(--exec-accent-bg)',
+                                    color: 'var(--exec-accent-text)',
                                     fontSize: 12,
                                     fontWeight: 700,
-                                    border: 'none',
+                                    border: '1px solid var(--exec-accent-border)',
                                     cursor: saving ? 'not-allowed' : 'pointer',
                                     opacity: saving ? 0.7 : 1
                                 }}
@@ -313,7 +313,7 @@ export default function EcomV2RateCardEditor({
                 border: '1px solid var(--border-primary)'
             }}>
                 <h3 style={{ margin: '0 0 12px 0', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Plus size={16} color="#6338f5" /> Add New Rate Card Item
+                    <Plus size={16} color="var(--exec-accent-muted)" /> Add New Rate Card Item
                 </h3>
 
                 {formError && (
@@ -390,7 +390,7 @@ export default function EcomV2RateCardEditor({
                                     marginTop: 6,
                                     padding: '7px 10px',
                                     borderRadius: 'var(--radius-md)',
-                                    border: '1px solid #6338f5',
+                                    border: '1px solid var(--exec-accent-border)',
                                     backgroundColor: 'var(--bg-secondary)',
                                     color: 'var(--text-primary)',
                                     fontSize: 12.5
@@ -565,7 +565,7 @@ export default function EcomV2RateCardEditor({
                                             key={item.id || `${idx}-${item.name}`}
                                             style={{
                                                 borderBottom: '1px solid var(--border-primary)',
-                                                backgroundColor: isEditing ? 'rgba(99,56,245,0.06)' : 'transparent'
+                                                backgroundColor: isEditing ? 'var(--exec-accent-subtle-bg)' : 'transparent'
                                             }}
                                         >
                                             <td style={{ padding: '9px 12px', color: 'var(--text-tertiary)', fontSize: 12 }}>
@@ -586,7 +586,7 @@ export default function EcomV2RateCardEditor({
                                                             width: '100%',
                                                             padding: '6px 8px',
                                                             borderRadius: 6,
-                                                            border: '1px solid #6338f5',
+                                                            border: '1px solid var(--exec-accent-border)',
                                                             backgroundColor: 'var(--bg-secondary)',
                                                             color: 'var(--text-primary)',
                                                             fontSize: 13
@@ -607,7 +607,7 @@ export default function EcomV2RateCardEditor({
                                                                 width: '100%',
                                                                 padding: '6px 8px',
                                                                 borderRadius: 6,
-                                                                border: '1px solid #6338f5',
+                                                                border: '1px solid var(--exec-accent-border)',
                                                                 backgroundColor: 'var(--bg-secondary)',
                                                                 color: 'var(--text-primary)',
                                                                 fontSize: 12.5
@@ -628,7 +628,7 @@ export default function EcomV2RateCardEditor({
                                                                     width: '100%',
                                                                     padding: '5px 8px',
                                                                     borderRadius: 6,
-                                                                    border: '1px solid #6338f5',
+                                                                    border: '1px solid var(--exec-accent-border)',
                                                                     backgroundColor: 'var(--bg-secondary)',
                                                                     color: 'var(--text-primary)',
                                                                     fontSize: 12
@@ -666,7 +666,7 @@ export default function EcomV2RateCardEditor({
                                                             width: '100%',
                                                             padding: '6px 8px',
                                                             borderRadius: 6,
-                                                            border: '1px solid #6338f5',
+                                                            border: '1px solid var(--exec-accent-border)',
                                                             backgroundColor: 'var(--bg-secondary)',
                                                             color: 'var(--text-primary)',
                                                             fontSize: 13
@@ -693,7 +693,7 @@ export default function EcomV2RateCardEditor({
                                                             width: '100%',
                                                             padding: '6px 8px',
                                                             borderRadius: 6,
-                                                            border: '1px solid #6338f5',
+                                                            border: '1px solid var(--exec-accent-border)',
                                                             backgroundColor: 'var(--bg-secondary)',
                                                             color: 'var(--text-primary)',
                                                             fontSize: 13

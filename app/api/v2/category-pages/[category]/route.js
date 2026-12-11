@@ -6,6 +6,14 @@ import { getCategoryDefaultConfig } from '@/lib/v2/categoryPageDefaults';
 import { getRateCardDefaultConfig } from '@/lib/v2/rateCardDefaults';
 import { getDefaultTemplateIdForCategory } from '@/lib/v2/processTemplates';
 import { invalidateServerCatalogCache } from '@/lib/v2/serverCatalog';
+import {
+    sanitizeCategorySections,
+    sanitizeWhyChooseUsSection,
+    sanitizeCategoryFaqs,
+    sanitizeCategoryTrustedReviews,
+    sanitizeCategoryServingAreas,
+    sanitizeCategoryBlockOrder
+} from '@/lib/v2/homepageSectionsConfig';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,14 +80,28 @@ export async function GET(request, { params }) {
             applianceType: { ...defaultConfig.applianceType, ...(savedConfig.applianceType || {}) },
             process: {
                 enabled: savedConfig.process?.enabled !== false,
+                showOnCategory: savedConfig.process?.showOnCategory === true,
                 templateId: savedConfig.process?.templateId || defaultTemplateId
             },
             technicians: { ...defaultConfig.technicians, ...(savedConfig.technicians || {}) },
             brands: { ...defaultConfig.brands, ...(savedConfig.brands || {}) },
-            coverPromise: { ...defaultConfig.coverPromise, ...(savedConfig.coverPromise || {}) },
+            coverPromise: {
+                ...defaultConfig.coverPromise,
+                ...(savedConfig.coverPromise || {}),
+                showOnCategory: savedConfig.coverPromise?.showOnCategory === true
+            },
             notIncluded: { ...defaultConfig.notIncluded, ...(savedConfig.notIncluded || {}) },
-            faqs: { ...defaultConfig.faqs, ...(savedConfig.faqs || {}) },
+            faqs: sanitizeCategoryFaqs(savedConfig.faqs, defaultConfig.faqs, categoryName),
             reviews: { ...defaultConfig.reviews, ...(savedConfig.reviews || {}) },
+            trustedReviews: sanitizeCategoryTrustedReviews(
+                savedConfig.trustedReviews,
+                savedConfig.reviews || defaultConfig.reviews,
+                categoryName
+            ),
+            servingAreas: sanitizeCategoryServingAreas(savedConfig.servingAreas),
+            whyChooseUs: sanitizeWhyChooseUsSection(savedConfig.whyChooseUs),
+            sections: sanitizeCategorySections(savedConfig.sections),
+            blockOrder: sanitizeCategoryBlockOrder(savedConfig.blockOrder),
             desktopStickyPromise: { ...defaultConfig.desktopStickyPromise, ...(savedConfig.desktopStickyPromise || {}) },
             rateCard: resolvedRateCard,
         } : {
@@ -87,8 +109,19 @@ export async function GET(request, { params }) {
             subcategories: defaultSubcategories,
             process: {
                 enabled: true,
+                showOnCategory: false,
                 templateId: defaultTemplateId
             },
+            coverPromise: {
+                ...defaultConfig.coverPromise,
+                showOnCategory: false
+            },
+            faqs: sanitizeCategoryFaqs({}, defaultConfig.faqs, categoryName),
+            trustedReviews: sanitizeCategoryTrustedReviews({}, defaultConfig.reviews, categoryName),
+            servingAreas: sanitizeCategoryServingAreas({}),
+            whyChooseUs: sanitizeWhyChooseUsSection({}),
+            sections: [],
+            blockOrder: sanitizeCategoryBlockOrder(),
             rateCard: resolvedRateCard,
         };
 
@@ -129,10 +162,20 @@ async function handleSave(request, params) {
             return NextResponse.json({ success: false, error: 'Database connection failed' }, { status: 500 });
         }
 
+        const sanitizedBody = {
+            ...body,
+            ...(body.sections !== undefined ? { sections: sanitizeCategorySections(body.sections) } : {}),
+            ...(body.whyChooseUs !== undefined ? { whyChooseUs: sanitizeWhyChooseUsSection(body.whyChooseUs) } : {}),
+            ...(body.faqs !== undefined ? { faqs: sanitizeCategoryFaqs(body.faqs, null, categoryName) } : {}),
+            ...(body.trustedReviews !== undefined ? { trustedReviews: sanitizeCategoryTrustedReviews(body.trustedReviews, null, categoryName) } : {}),
+            ...(body.servingAreas !== undefined ? { servingAreas: sanitizeCategoryServingAreas(body.servingAreas) } : {}),
+            ...(body.blockOrder !== undefined ? { blockOrder: sanitizeCategoryBlockOrder(body.blockOrder) } : {}),
+        };
+
         const payload = {
             section_id: sectionId,
             extra_config: {
-                ...body,
+                ...sanitizedBody,
                 page_slug: `v2/services/${categorySlug}`,
                 categorySlug,
                 categoryName

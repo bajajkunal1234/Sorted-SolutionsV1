@@ -1038,7 +1038,7 @@ function VideoBannerSection({ section, isDark }) {
     );
 }
 
-export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews = null, servingAreas = null, homepageFaqs = null }) {
+export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews = null, servingAreas = null, homepageFaqs = null, whyChooseUs = null }) {
     const searchParams = useSearchParams();
     const lastTrackedRef = useRef('');
 
@@ -1123,6 +1123,20 @@ export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews =
             });
         }
 
+        if (whyChooseUs?.enabled === true) {
+            const wcuDomId = slugifyHomepageSection(whyChooseUs.slug || 'why-choose-us') || 'why-choose-us';
+            targets.push({
+                domId: wcuDomId,
+                title: whyChooseUs.title || 'Why Choose Us',
+                type: 'why_choose_us',
+                aliases: [
+                    wcuDomId,
+                    slugifyHomepageSection(whyChooseUs.title),
+                    'why-choose-us'
+                ].filter(Boolean)
+            });
+        }
+
         const matched = targets.find(t => t.aliases.includes(normTarget) || t.aliases.includes(rawLower));
         if (!matched) return;
 
@@ -1152,7 +1166,7 @@ export function HomepageSectionDeepLinkHandler({ sections = [], trustedReviews =
             clearTimeout(t1);
             clearTimeout(t2);
         };
-    }, [sections, trustedReviews, servingAreas, homepageFaqs, searchParams]);
+    }, [sections, trustedReviews, servingAreas, homepageFaqs, whyChooseUs, searchParams]);
 
     return null;
 }
