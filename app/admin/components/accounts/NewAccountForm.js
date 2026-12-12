@@ -223,12 +223,39 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
         }
     }, [ledgers]);
 
-    const selectedGroupName = (groups.find(g => g.id === formData.under)?.name || formData.under || '').toLowerCase();
-    const accountVoucherType = (selectedGroupName.includes('customer') || selectedGroupName.includes('debtor'))
+    const groupAncestors = (() => {
+        const list = [];
+        let currentId = formData.under;
+        const visited = new Set();
+        while (currentId && !visited.has(currentId)) {
+            visited.add(currentId);
+            const grp = groups.find(g => g.id === currentId);
+            if (!grp) {
+                list.push({ id: currentId, name: currentId });
+                break;
+            }
+            list.push(grp);
+            currentId = grp.parent;
+        }
+        return list;
+    })();
+
+    const matchesGroupToken = (tokens) => groupAncestors.some(g => {
+        const idLow = (g.id || '').toLowerCase();
+        const nameLow = (g.name || '').toLowerCase();
+        return tokens.some(t => idLow.includes(t) || nameLow.includes(t));
+    });
+
+    const isServicePartnerGroup = matchesGroupToken(['service-partner', 'service partner']);
+    const isSupplierGroup = !isServicePartnerGroup && matchesGroupToken(['creditor', 'supplier', 'vendor']);
+
+    const accountVoucherType = matchesGroupToken(['customer', 'debtor'])
         ? 'account_customer'
-        : (selectedGroupName.includes('supplier') || selectedGroupName.includes('vendor') || selectedGroupName.includes('creditor'))
-            ? 'account_supplier'
-            : 'account_general';
+        : isServicePartnerGroup
+            ? 'account_service_partner'
+            : matchesGroupToken(['supplier', 'vendor', 'creditor'])
+                ? 'account_supplier'
+                : 'account_general';
     const previewAccountSKU = useVoucherPreview(initialData?.id ? null : accountVoucherType, initialData?.sku, '');
 
     // Update 'under' if preselectedType or groups change
@@ -548,11 +575,12 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
             }
         }
 
-        const isSupplierGroup = formData.under?.includes('creditor') || formData.under?.includes('supplier');
         if (showField('customerDescription') && !formData.customerDescription?.trim()) {
-            validationErrors.customerDescription = isSupplierGroup
-                ? 'Supplier Address / Notes is required'
-                : 'Customer Description is required';
+            validationErrors.customerDescription = isServicePartnerGroup
+                ? 'Service Partner Address / Notes is required'
+                : isSupplierGroup
+                    ? 'Supplier Address / Notes is required'
+                    : 'Customer Description is required';
         }
 
         if (showField('acquisitionSource') && !formData.acquisitionSource) {
@@ -1381,11 +1409,15 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                         </div>
                                     )}
 
-                                    {/* Customer Description */}
+                                    {/* Customer / Supplier / Service Partner Description */}
                                     {showField('customerDescription') && (
                                         <div className="form-group" style={{ marginTop: 'var(--spacing-md)' }}>
                                             <label className="form-label">
-                                                {formData.under?.includes('creditor') || formData.under?.includes('supplier') ? 'Supplier Address / Notes *' : 'Customer Description *'}
+                                                {isServicePartnerGroup
+                                                    ? 'Service Partner Address / Notes *'
+                                                    : isSupplierGroup
+                                                        ? 'Supplier Address / Notes *'
+                                                        : 'Customer Description *'}
                                             </label>
                                             <textarea
                                                 className="form-input"
@@ -1397,9 +1429,26 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
                                                         setErrors(prev => { const { customerDescription: _, ...rest } = prev; return rest; });
                                                     }
                                                 }}
-                                                onBlur={() => { if (!formData.customerDescription?.trim()) setErrors(prev => ({ ...prev, customerDescription: (formData.under?.includes('creditor') || formData.under?.includes('supplier') ? 'Supplier Address / Notes is required' : 'Customer Description is required') })); else setErrors(prev => { const e = {...prev}; delete e.customerDescription; return e; }); }}
+                                                onBlur={() => {
+                                                    if (!formData.customerDescription?.trim()) {
+                                                        setErrors(prev => ({
+                                                            ...prev,
+                                                            customerDescription: isServicePartnerGroup
+                                                                ? 'Service Partner Address / Notes is required'
+                                                                : isSupplierGroup
+                                                                    ? 'Supplier Address / Notes is required'
+                                                                    : 'Customer Description is required'
+                                                        }));
+                                                    } else {
+                                                        setErrors(prev => { const e = {...prev}; delete e.customerDescription; return e; });
+                                                    }
+                                                }}
                                                 rows="3"
-                                                placeholder={formData.under?.includes('creditor') || formData.under?.includes('supplier') ? "Specific notes or address details about this supplier..." : "Specific notes or context about this customer..."}
+                                                placeholder={isServicePartnerGroup
+                                                    ? "Specific notes or address details about this service partner..."
+                                                    : isSupplierGroup
+                                                        ? "Specific notes or address details about this supplier..."
+                                                        : "Specific notes or context about this customer..."}
                                                 style={{ resize: 'vertical', borderColor: errors.customerDescription ? '#ef4444' : undefined }}
                                             />
                                             {errors.customerDescription && (

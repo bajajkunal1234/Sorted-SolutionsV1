@@ -28,6 +28,7 @@ function VoucherNumberingSettings() {
         job: { category: 'operations', color: '#3b82f6', label: 'Job Numbering', desc: 'Service jobs booked online or manually' },
         account_customer: { category: 'accounts', color: '#10b981', label: 'Customer Account Code', desc: 'Customer ledger SKU/code (e.g. C101212)' },
         account_supplier: { category: 'accounts', color: '#f59e0b', label: 'Supplier Account Code', desc: 'Supplier / Creditor ledger SKU/code' },
+        account_service_partner: { category: 'accounts', color: '#06b6d4', label: 'Service Partner Account Code', desc: 'Service Partner ledger SKU/code under Sundry Creditors (e.g. SP101)' },
         account_general: { category: 'accounts', color: '#64748b', label: 'General Account Code', desc: 'Banks, expenses, and general ledger codes' },
         inventory_product: { category: 'inventory', color: '#ec4899', label: 'Inventory Product SKU', desc: 'Physical parts and equipment stock' },
         inventory_service: { category: 'inventory', color: '#14b8a6', label: 'Inventory Service SKU', desc: 'Labor and service charge items' }
