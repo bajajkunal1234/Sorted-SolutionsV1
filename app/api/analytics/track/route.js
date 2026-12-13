@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
+import {
+    extractClientIp,
+    extractProxyGeo,
+    isCloudflareProxyIp,
+    isPrivateOrLoopbackIp,
+} from '@/lib/v2/ipLocation';
 
 // Owner/internal IP prefixes & addresses (tagged as is_internal in Analytics V2)
 const EXCLUDED_IPS = [
@@ -62,7 +68,7 @@ async function ensureSession(supabase, {
 
     const { data: existingSession } = await supabase
         .from('visitor_sessions')
-        .select('id, user_id, user_name, user_phone, user_role, app_area')
+        .select('id, ip_address, user_id, user_name, user_phone, user_role, app_area, is_internal')
         .eq('id', session_id)
         .maybeSingle();
 
@@ -92,8 +98,20 @@ async function ensureSession(supabase, {
                 last_seen_at: nowIso,
             });
     } else {
+        const shouldUpgradeIp =
+            ip_address &&
+            ip_address !== 'unknown' &&
+            !isPrivateOrLoopbackIp(ip_address) &&
+            !isCloudflareProxyIp(ip_address) &&
+            (!existingSession.ip_address ||
+                existingSession.ip_address === 'unknown' ||
+                isPrivateOrLoopbackIp(existingSession.ip_address) ||
+                isCloudflareProxyIp(existingSession.ip_address));
+
         const patch = {
             last_seen_at: nowIso,
+            ...(shouldUpgradeIp ? { ip_address } : {}),
+            ...(is_internal && !existingSession.is_internal ? { is_internal: true } : {}),
             ...(full_url || pathname ? { last_path: full_url || pathname } : {}),
             ...(app_area && (!existingSession.app_area || app_area !== 'Website') ? { app_area } : {}),
             ...(user_id && !existingSession.user_id ? { user_id } : {}),
@@ -135,12 +153,12 @@ export async function POST(request) {
         const supabase = createServerSupabase();
         if (!supabase) return NextResponse.json({ error: 'DB unavailable' }, { status: 503 });
 
-        const rawIp = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
-        const ip_address = rawIp.split(',')[0].trim();
+        const ip_address = extractClientIp(request);
+        const proxyGeo = extractProxyGeo(request);
         const user_agent = request.headers.get('user-agent') || 'unknown';
         const resolvedArea = app_area || classifyAppArea(pathname || '/');
         const is_bot = isBotUserAgent(user_agent);
-        const is_internal = isInternalIp(rawIp) || resolvedArea === 'Admin Portal' || resolvedArea === 'Technician App';
+        const is_internal = isInternalIp(ip_address) || resolvedArea === 'Admin Portal' || resolvedArea === 'Technician App';
         const device_type = detectDeviceType(user_agent);
 
         if (type === 'pageview') {
@@ -196,6 +214,7 @@ export async function POST(request) {
                             ...(utm_source ? { utm_source } : {}),
                             ...(utm_medium ? { utm_medium } : {}),
                             ...(utm_campaign ? { utm_campaign } : {}),
+                            ...(proxyGeo ? { ip_geo: proxyGeo } : {}),
                         },
                         user_id: user_id || null,
                         user_name: user_name || null,

@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { resolveCustomerDisplayName } from '@/lib/v2/customerNameResolver';
+import {
+    normalizeGeoEntry,
+    normalizeIp,
+    resolveLocationsForIps,
+} from '@/lib/v2/ipLocation';
 
 export const dynamic = 'force-dynamic';
 
@@ -204,6 +209,33 @@ export async function GET(request) {
             }
         }
 
+        // Collect proxy/header geo hints and resolve IP locations for non-filtered sessions
+        const sessionGeoHintById = new Map();
+        const hintsByIp = new Map();
+        const candidateIps = [];
+
+        for (const s of sessionsList) {
+            const isBot = Boolean(s.is_bot || isBotUa(s.user_agent));
+            const isInternal = Boolean(s.is_internal || isInternalIp(s.ip_address));
+            if (!includeBots && isBot) continue;
+            if (!includeInternal && isInternal) continue;
+
+            const normIp = normalizeIp(s.ip_address);
+            if (normIp) candidateIps.push(normIp);
+
+            const evs = eventsBySession.get(s.id) || [];
+            const geoHintRaw = evs.find(e => e?.metadata?.ip_geo)?.metadata?.ip_geo;
+            const geoHint = geoHintRaw ? normalizeGeoEntry(geoHintRaw) : null;
+            if (geoHint) {
+                sessionGeoHintById.set(s.id, geoHint);
+                if (normIp && !hintsByIp.has(normIp)) {
+                    hintsByIp.set(normIp, geoHint);
+                }
+            }
+        }
+
+        const geoByIp = await resolveLocationsForIps(candidateIps, { supabase, hintsByIp });
+
         const enrichedSessions = [];
         const allFeedEvents = [];
         const pageVisitTally = new Map();
@@ -399,6 +431,10 @@ export async function GET(request) {
 
             const isPaidAd = Boolean(session.gclid || (session.utm_medium || '').toLowerCase() === 'cpc');
             const sourceLabel = formatSource(session);
+            const ipLocation =
+                sessionGeoHintById.get(session.id) ||
+                geoByIp.get(normalizeIp(session.ip_address)) ||
+                null;
 
             // Apply optional request filters
             if (appAreaFilter !== 'all' && !appAreas.includes(appAreaFilter)) continue;
@@ -415,6 +451,12 @@ export async function GET(request) {
                     session.id,
                     session.visitor_id,
                     session.ip_address,
+                    ipLocation?.shortLabel,
+                    ipLocation?.label,
+                    ipLocation?.city,
+                    ipLocation?.region,
+                    ipLocation?.country,
+                    ipLocation?.isp,
                     rawPhone,
                     resolvedName,
                     resolvedRole,
@@ -446,6 +488,8 @@ export async function GET(request) {
                 id: session.id,
                 visitorId: session.visitor_id || session.id,
                 ipAddress: session.ip_address || 'unknown',
+                ipLocation,
+                locationLabel: ipLocation?.shortLabel || '',
                 deviceType: session.device_type || detectDevice(session.user_agent),
                 userAgent: session.user_agent || '',
                 isBot,
@@ -484,6 +528,8 @@ export async function GET(request) {
                     visitorName: enriched.userName,
                     visitorRole: enriched.userRole,
                     ipAddress: enriched.ipAddress,
+                    ipLocation: enriched.ipLocation,
+                    locationLabel: enriched.locationLabel,
                     sourceLabel: enriched.sourceLabel,
                     deviceType: enriched.deviceType,
                 });

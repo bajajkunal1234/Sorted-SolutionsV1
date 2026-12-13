@@ -26,6 +26,7 @@ import {
     Users,
     Activity,
     Clock,
+    MapPin,
 } from 'lucide-react';
 
 const DATE_RANGES = [
@@ -348,6 +349,7 @@ export default function EcomV2Analytics({ onBack }) {
             'Role',
             'Device',
             'IP Address',
+            'IP Location',
             'Apps Visited',
             'Entry URL',
             'Last URL',
@@ -372,6 +374,7 @@ export default function EcomV2Analytics({ onBack }) {
                     s.userRole || 'visitor',
                     s.deviceType || '',
                     s.ipAddress || '',
+                    s.ipLocation?.label || s.locationLabel || '',
                     (s.appAreas || []).join(' | '),
                     s.landingUrl || '/',
                     s.lastPath || '/',
@@ -674,7 +677,7 @@ export default function EcomV2Analytics({ onBack }) {
                         type="text"
                         value={search}
                         onChange={e => setSearch(e.target.value)}
-                        placeholder="Search phone, name, URL, section, IP, service, campaign..."
+                        placeholder="Search phone, name, city, URL, section, IP, campaign..."
                         style={{
                             width: '100%',
                             padding: '8px 10px 8px 32px',
@@ -914,6 +917,28 @@ export default function EcomV2Analytics({ onBack }) {
                                                             </span>
                                                         )}
                                                     </div>
+                                                    {session.ipLocation?.shortLabel && !session.ipLocation?.isPrivate && (
+                                                        <div
+                                                            title={`${session.ipLocation.label || session.ipLocation.shortLabel}${session.ipLocation.isp ? ` · ${session.ipLocation.isp}` : ''}`}
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                marginTop: '4px',
+                                                                padding: '2px 7px',
+                                                                borderRadius: '999px',
+                                                                fontSize: '11px',
+                                                                fontWeight: 500,
+                                                                backgroundColor: session.ipLocation.isProxy
+                                                                    ? 'rgba(245, 158, 11, 0.12)'
+                                                                    : 'rgba(20, 184, 166, 0.14)',
+                                                                color: session.ipLocation.isProxy ? '#fbbf24' : '#2dd4bf',
+                                                            }}
+                                                        >
+                                                            <MapPin size={11} />
+                                                            <span>{session.ipLocation.shortLabel}</span>
+                                                        </div>
+                                                    )}
                                                 </td>
 
                                                 <td style={{ padding: '11px 12px', verticalAlign: 'top', maxWidth: '280px' }}>
@@ -1046,6 +1071,13 @@ export default function EcomV2Analytics({ onBack }) {
                                                             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                                                                 <strong style={{ color: 'var(--text-primary)' }}>Session ID:</strong>{' '}
                                                                 <span style={{ fontFamily: 'monospace' }}>{session.id}</span>
+                                                                {session.ipLocation?.label && (
+                                                                    <span style={{ marginLeft: '12px' }}>
+                                                                        <strong style={{ color: 'var(--text-primary)' }}>IP Location:</strong>{' '}
+                                                                        {session.ipLocation.label}
+                                                                        {session.ipLocation.isp ? ` (${session.ipLocation.isp})` : ''}
+                                                                    </span>
+                                                                )}
                                                                 {session.referrer && (
                                                                     <span style={{ marginLeft: '12px' }}>
                                                                         <strong style={{ color: 'var(--text-primary)' }}>Referrer:</strong> {session.referrer}
@@ -1214,7 +1246,8 @@ export default function EcomV2Analytics({ onBack }) {
                                                     {ev.visitorName || (ev.visitorPhone ? `+91 ${ev.visitorPhone}` : 'Anonymous')}
                                                 </div>
                                                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                                                    {ev.visitorPhone ? `+91 ${ev.visitorPhone}` : ev.ipAddress} · {ev.sourceLabel}
+                                                    {ev.visitorPhone ? `+91 ${ev.visitorPhone}` : ev.ipAddress}
+                                                    {ev.locationLabel ? ` (${ev.locationLabel})` : ''} · {ev.sourceLabel}
                                                 </div>
                                             </td>
                                             <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-primary)' }}>
