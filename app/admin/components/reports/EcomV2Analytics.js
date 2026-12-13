@@ -936,7 +936,11 @@ export default function EcomV2Analytics({ onBack }) {
                                                             }}
                                                         >
                                                             <MapPin size={11} />
-                                                            <span>{session.ipLocation.shortLabel}</span>
+                                                            <span>
+                                                                {session.ipLocation.isProxy && session.ipLocation.shortLabel !== 'Proxy IP (Cloudflare)'
+                                                                    ? `${session.ipLocation.shortLabel} (CF Proxy)`
+                                                                    : session.ipLocation.shortLabel}
+                                                            </span>
                                                         </div>
                                                     )}
                                                 </td>
