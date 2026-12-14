@@ -270,6 +270,7 @@ export async function POST(request) {
         }
 
         // ── Prevent Duplicate Mobile Numbers for Customers ──────────────────────
+        let adoptCustomerId = null;
         if (isCustomer && body.mobile) {
             const { data: existingAccountsByMobile } = await supabase
                 .from('accounts')
@@ -288,16 +289,39 @@ export async function POST(request) {
 
             const { data: existingCustomersByPhone } = await supabase
                 .from('customers')
-                .select('id, full_name, name')
-                .eq('phone', body.mobile)
-                .limit(1);
+                .select('id, full_name, name, ledger_id')
+                .or(`phone.eq.${body.mobile},phone.eq.+91${body.mobile}`)
+                .limit(5);
 
-            const existingCustomer = existingCustomersByPhone?.[0];
-            if (existingCustomer) {
-                return NextResponse.json({ 
-                    success: false, 
-                    error: `A customer with mobile number ${body.mobile} already exists (${existingCustomer.name || existingCustomer.full_name || 'Unknown'}). Please use the existing account.` 
-                }, { status: 409 });
+            if (existingCustomersByPhone?.length > 0) {
+                const linkedLedgerIds = [...new Set(existingCustomersByPhone.map(c => c.ledger_id).filter(Boolean))];
+                let activeLedgerMap = new Map();
+                if (linkedLedgerIds.length > 0) {
+                    const { data: linkedAccounts } = await supabase
+                        .from('accounts')
+                        .select('id, name, status')
+                        .in('id', linkedLedgerIds);
+                    for (const acc of linkedAccounts || []) {
+                        if (acc.status !== 'archived') {
+                            activeLedgerMap.set(acc.id, acc);
+                        }
+                    }
+                }
+
+                const blockingCustomer = existingCustomersByPhone.find(
+                    c => c.ledger_id && activeLedgerMap.has(c.ledger_id)
+                );
+
+                if (blockingCustomer) {
+                    const linkedAcc = activeLedgerMap.get(blockingCustomer.ledger_id);
+                    return NextResponse.json({
+                        success: false,
+                        error: `A customer with mobile number ${body.mobile} already exists (${linkedAcc?.name || blockingCustomer.name || blockingCustomer.full_name || 'Unknown'}). Please use the existing account.`
+                    }, { status: 409 });
+                }
+
+                // Adopt the unlinked/archived customer row in place
+                adoptCustomerId = existingCustomersByPhone[0].id;
             }
         }
 
@@ -337,8 +361,9 @@ export async function POST(request) {
             const formattedAddress = body.mailing_address 
                 ? (typeof body.mailing_address === 'string' ? { text: body.mailing_address } : body.mailing_address) 
                 : {};
-            const { error: customerError } = await supabase.from('customers').upsert({
+            const customerSyncPayload = {
                 name: body.name,
+                full_name: body.name,
                 phone: body.mobile || '',
                 alternate_mobile: body.alternate_mobile || '',
                 email: body.email || '',
@@ -347,7 +372,20 @@ export async function POST(request) {
                 properties: body.properties || [],
                 ...(imageUrl ? { image_url: imageUrl } : {}),
                 ledger_id: data.id
-            }, { onConflict: 'ledger_id' });
+            };
+
+            const { error: customerError } = adoptCustomerId
+                ? await supabase
+                    .from('customers')
+                    .update({
+                        ...customerSyncPayload,
+                        profile_complete: true,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', adoptCustomerId)
+                : await supabase
+                    .from('customers')
+                    .upsert(customerSyncPayload, { onConflict: 'ledger_id' });
 
             if (customerError) throw customerError;
 
