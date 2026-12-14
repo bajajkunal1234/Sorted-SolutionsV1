@@ -94,7 +94,17 @@ function getSubSlugFromPath(currentPath, catSlug) {
     return rest;
 }
 
+function parseHashState() {
+    if (typeof window === 'undefined') return new URLSearchParams();
+    const raw = (window.location.hash || '').replace(/^#/, '');
+    if (!raw || !raw.includes('=')) return new URLSearchParams();
+    return new URLSearchParams(raw);
+}
+
 function resolveInitialSubcategory({ typeParam, routeSubSlug, initialType, serviceParam, services, activeSubcategories }) {
+    if (typeParam === '__all__') {
+        return null;
+    }
     if (typeParam) {
         const norm = typeParam.toLowerCase();
         const found = activeSubcategories.find(s => String(s.slug || '').toLowerCase() === norm);
@@ -187,6 +197,8 @@ export default function CategoryStorefront({
         })
     );
     const [urlServiceParam, setUrlServiceParam] = useState(() => searchParams?.get('service') || null);
+    const [urlHashServiceParam, setUrlHashServiceParam] = useState(null);
+    const [dismissedQueryService, setDismissedQueryService] = useState(null);
     const [effectiveHighlightId, setEffectiveHighlightId] = useState(() => searchParams?.get('highlight') || highlightId || null);
 
     const servicesSectionRef = useRef(null);
@@ -198,13 +210,17 @@ export default function CategoryStorefront({
     const syncStateFromLocation = useCallback(() => {
         if (typeof window === 'undefined') return;
         const params = new URLSearchParams(window.location.search);
+        const hashParams = parseHashState();
         const currentPath = window.location.pathname;
-        const typeParam = params.get('type');
-        const svcParam = params.get('service');
-        const catParam = params.get('category');
-        const hlParam = params.get('highlight') || highlightId || null;
+        const typeParam = hashParams.has('type') ? hashParams.get('type') : params.get('type');
+        const hashSvcParam = hashParams.get('service');
+        const querySvcParam = params.get('service');
+        const svcParam = hashSvcParam || querySvcParam;
+        const catParam = hashParams.has('category') ? (hashParams.get('category') || null) : params.get('category');
+        const hlParam = hashParams.get('highlight') || params.get('highlight') || highlightId || null;
 
         setCategoryParamState(catParam);
+        setUrlHashServiceParam(hashSvcParam);
         setUrlServiceParam(svcParam);
         setEffectiveHighlightId(hlParam);
         setSelectedSubcategory(
@@ -225,7 +241,11 @@ export default function CategoryStorefront({
 
     useEffect(() => {
         window.addEventListener('popstate', syncStateFromLocation);
-        return () => window.removeEventListener('popstate', syncStateFromLocation);
+        window.addEventListener('hashchange', syncStateFromLocation);
+        return () => {
+            window.removeEventListener('popstate', syncStateFromLocation);
+            window.removeEventListener('hashchange', syncStateFromLocation);
+        };
     }, [syncStateFromLocation]);
 
     // Scroll to "Select a Service" smoothly AFTER React commits the filtered service cards
@@ -251,21 +271,21 @@ export default function CategoryStorefront({
         };
     }, [selectedSubcategory, scrollRequestTick]);
 
-    // Helper: update browser URL synchronously via History API (preserving gclid & utm_* params)
-    // without triggering a slow server RSC re-fetch
-    const updateUrl = useCallback((updates, method = 'replace', targetPath = null) => {
+    // Update UI state in location.hash while keeping pathname & query (?gclid, ?utm_*, ?service) untouched,
+    // so Clarity never resets/drops recording mid-scroll on replaceState/pushState.
+    const updateUrl = useCallback((updates, method = 'replace') => {
         if (typeof window === 'undefined') return;
-        const params = new URLSearchParams(window.location.search);
+        const hashParams = parseHashState();
         Object.entries(updates || {}).forEach(([key, value]) => {
             if (value === null || value === undefined || value === '') {
-                params.delete(key);
+                hashParams.delete(key);
             } else {
-                params.set(key, String(value));
+                hashParams.set(key, String(value));
             }
         });
-        const query = params.toString();
-        const base = targetPath || window.location.pathname;
-        const targetUrl = query ? `${base}?${query}` : base;
+        const hashStr = hashParams.toString();
+        const base = `${window.location.pathname}${window.location.search}`;
+        const targetUrl = hashStr ? `${base}#${hashStr}` : base;
         if (method === 'push') {
             window.history.pushState(null, '', targetUrl);
         } else {
@@ -280,17 +300,18 @@ export default function CategoryStorefront({
             setScrollRequestTick(t => t + 1);
         }
         setSelectedSubcategory(normalizedNext);
+        setUrlHashServiceParam(null);
         setUrlServiceParam(null);
+        setDismissedQueryService(null);
         setEffectiveHighlightId(null);
 
         const currentPath = typeof window !== 'undefined' ? window.location.pathname : pathname;
-        const isOnSubcategoryRoute = Boolean(category?.slug && initialType && currentPath?.startsWith(`/services/${category.slug}`));
-        if (isOnSubcategoryRoute) {
-            const target = normalizedNext ? `/services/${category.slug}/${normalizedNext}` : `/services/${category.slug}`;
-            updateUrl({ type: null, service: null, highlight: null }, 'replace', target);
-            return;
-        }
-        updateUrl({ type: normalizedNext, service: null, highlight: null }, 'replace');
+        const hasRouteSub = Boolean(getSubSlugFromPath(currentPath, category?.slug) || initialType);
+        updateUrl({
+            type: normalizedNext || (hasRouteSub ? '__all__' : null),
+            service: null,
+            highlight: null
+        }, 'replace');
     }, [category?.slug, initialType, pathname, updateUrl]);
 
     // Filter services based on selected category filter & appliance type
@@ -499,25 +520,35 @@ export default function CategoryStorefront({
         el.scrollBy({ left: amount, behavior: 'smooth' });
     };
 
-    // Modal state derived from URL (?service=<slug>) so deep-links & sitelinks auto-open
+    // Modal state derived from URL (?service=<slug> or #service=<slug>) so deep-links & sitelinks auto-open
+    const activeServiceToken = urlHashServiceParam || (urlServiceParam && urlServiceParam !== dismissedQueryService ? urlServiceParam : null);
     const selectedServiceModal = useMemo(() => {
-        if (!urlServiceParam) return null;
+        if (!activeServiceToken) return null;
         return (
-            findServiceByToken(displayedServices, urlServiceParam) ||
-            findServiceByToken(services, urlServiceParam) ||
+            findServiceByToken(displayedServices, activeServiceToken) ||
+            findServiceByToken(services, activeServiceToken) ||
             null
         );
-    }, [urlServiceParam, displayedServices, services]);
+    }, [activeServiceToken, displayedServices, services]);
 
     const handleOpenServiceModal = useCallback((service) => {
         if (!service) return;
         const token = service.slug || slugifyServiceName(service.name) || String(service.id);
+        setDismissedQueryService(null);
+        setUrlHashServiceParam(token);
         setUrlServiceParam(token);
         setEffectiveHighlightId(null);
         updateUrl({ service: token, highlight: null }, 'push');
     }, [updateUrl]);
 
     const handleCloseServiceModal = useCallback(() => {
+        const querySvc = typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('service')
+            : null;
+        if (querySvc) {
+            setDismissedQueryService(querySvc);
+        }
+        setUrlHashServiceParam(null);
         setUrlServiceParam(null);
         setEffectiveHighlightId(null);
         updateUrl({ service: null, highlight: null }, 'replace');
@@ -1116,7 +1147,9 @@ export default function CategoryStorefront({
                                     onClick={() => {
                                         setCategoryParamState(null);
                                         setSelectedSubcategory(null);
+                                        setUrlHashServiceParam(null);
                                         setUrlServiceParam(null);
+                                        setDismissedQueryService(null);
                                         setEffectiveHighlightId(null);
                                         updateUrl({ category: null, type: null, service: null, highlight: null }, 'replace');
                                     }}
@@ -1142,7 +1175,9 @@ export default function CategoryStorefront({
                                             onClick={() => {
                                                 setCategoryParamState(cat.slug);
                                                 setSelectedSubcategory(null);
+                                                setUrlHashServiceParam(null);
                                                 setUrlServiceParam(null);
+                                                setDismissedQueryService(null);
                                                 setEffectiveHighlightId(null);
                                                 updateUrl({ category: cat.slug, type: null, service: null, highlight: null }, 'replace');
                                             }}
@@ -1696,54 +1731,6 @@ export default function CategoryStorefront({
                     />
                 );
             })()}
-
-            {/* ══════════════ MOBILE STICKY BOTTOM CART FOOTER BAR ══════════════ */}
-            {totals.count > 0 && (
-                <div
-                    className="v2-mobile-bottom-cart-bar"
-                    style={{
-                        position: 'fixed',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        backgroundColor: '#ffffff',
-                        borderTop: '1px solid #e2e8f0',
-                        padding: '12px 16px',
-                        boxShadow: '0 -4px 16px rgba(0,0,0,0.1)',
-                        zIndex: 900,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between'
-                    }}
-                >
-                    <div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                            {totals.count} {totals.count === 1 ? 'item' : 'items'} added
-                        </div>
-                        <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                            {formatPrice(totals.total)}
-                        </div>
-                    </div>
-
-                    <Link
-                        href="/checkout"
-                        style={{
-                            padding: '10px 20px',
-                            borderRadius: 10,
-                            backgroundColor: 'var(--v2-brand)',
-                            color: '#ffffff',
-                            fontSize: 14,
-                            fontWeight: 700,
-                            textDecoration: 'none',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6
-                        }}
-                    >
-                        View Cart <ChevronRight size={16} />
-                    </Link>
-                </div>
-            )}
         </div>
     );
 }

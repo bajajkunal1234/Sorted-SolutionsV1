@@ -6,10 +6,13 @@ import { useRouter } from 'next/navigation';
 import { X, ChevronRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from './SlidingThumbnail';
+import { useModalScrollLock } from '@/lib/v2/modalScrollLock';
 
 export default function SubcategoryModal({ category = null, onClose = () => {} }) {
     const router = useRouter();
     const [activeCat, setActiveCat] = useState(category);
+
+    useModalScrollLock(Boolean(category));
 
     useEffect(() => {
         if (category) {
@@ -17,7 +20,7 @@ export default function SubcategoryModal({ category = null, onClose = () => {} }
         }
     }, [category]);
 
-    // Close on Escape key and lock background scroll
+    // Close on Escape key
     useEffect(() => {
         if (!category) return;
 
@@ -25,12 +28,8 @@ export default function SubcategoryModal({ category = null, onClose = () => {} }
             if (e.key === 'Escape') onClose();
         };
 
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
         window.addEventListener('keydown', handleKeyDown);
-
         return () => {
-            document.body.style.overflow = originalOverflow;
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, [category, onClose]);

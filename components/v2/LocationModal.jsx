@@ -5,6 +5,7 @@ import { X, MapPin, Check } from 'lucide-react';
 import LocalityCombobox from '@/components/common/LocalityCombobox';
 import { useV2Cart } from './CartContext';
 import { trackVisitorEvent } from '@/lib/v2/trackClick';
+import { useModalScrollLock } from '@/lib/v2/modalScrollLock';
 
 const POPULAR_MUMBAI_HUBS = [
     { locality: 'Powai', pincode: '400076' },
@@ -17,6 +18,7 @@ const POPULAR_MUMBAI_HUBS = [
 
 export default function LocationModal() {
     const { location, saveLocation, locationModalOpen, setLocationModalOpen } = useV2Cart();
+    useModalScrollLock(locationModalOpen);
     const [locality, setLocality] = useState(location.locality || '');
     const [pincode, setPincode] = useState(location.pincode || '');
     const [flat, setFlat] = useState(location.flat || '');

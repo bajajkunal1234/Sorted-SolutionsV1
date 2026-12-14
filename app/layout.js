@@ -109,7 +109,7 @@ export default async function RootLayout({ children }) {
         <html lang="en" className={outfit.variable} suppressHydrationWarning>
             {/* Keep <head> empty of custom React elements: Cloudflare Google Tag Gateway prepends scripts + whitespace text nodes inside <head>, which breaks React 18 head child hydration (#418/#423). Fonts & metadata are handled via next/font and generateMetadata(). */}
             <head />
-            <body style={{ overflowX: 'hidden', maxWidth: '100vw', ...themeCssVars }} suppressHydrationWarning>
+            <body style={themeCssVars} suppressHydrationWarning>
                 {/* GTM noscript iframe fallback — placed immediately after <body> opens as per Google specification */}
                 <GoogleTagsBodyNoscript config={googleConfig} />
                 <script

@@ -3,9 +3,11 @@
 import { X, ShoppingCart } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 import CartSummaryBody from './CartSummaryBody';
+import { useModalScrollLock } from '@/lib/v2/modalScrollLock';
 
 export default function CartDrawer() {
     const { cartOpen, setCartOpen, totals } = useV2Cart();
+    useModalScrollLock(cartOpen);
 
     if (!cartOpen) return null;
 

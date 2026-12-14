@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
     X,
     CheckCircle2,
@@ -13,11 +14,14 @@ import {
     ChevronDown,
     ChevronUp,
     Wrench,
-    Check
+    Check,
+    Phone,
+    ArrowRight
 } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 import { formatINR, slugifyServiceName } from '@/lib/v2/catalogConfig';
-import { pushDataLayerEvent, trackVisitorEvent } from '@/lib/v2/trackClick';
+import { pushDataLayerEvent, trackVisitorEvent, trackStorefrontClick } from '@/lib/v2/trackClick';
+import { useModalScrollLock } from '@/lib/v2/modalScrollLock';
 import { DEFAULT_WEB_DETAILS } from '@/app/admin/components/inventory/WebServiceDetailsEditor';
 
 // Module-level cache for brand logos
@@ -31,10 +35,12 @@ export default function WebServiceModal({
     selectedApplianceTypeSlug = '',
     onClose
 }) {
-    const { getItemQty, addItem, incrementItem, decrementItem } = useV2Cart();
+    const { getItemQty, addItem, incrementItem, decrementItem, callPhoneNumber } = useV2Cart();
     const [openFaqIndices, setOpenFaqIndices] = useState({ 0: true });
     const [visibleReviewCount, setVisibleReviewCount] = useState(5);
     const [brandLogosMap, setBrandLogosMap] = useState(() => brandLogosMapCache || {});
+
+    useModalScrollLock(Boolean(service));
 
     // Fetch brand logos if not yet cached
     useEffect(() => {
@@ -91,15 +97,6 @@ export default function WebServiceModal({
         });
     }, [service?.id, service?.slug, service?.name, service?.subcategory, service?.categorySlug, service?.sale_price, service?.selling_price, service?.price, category?.slug]);
 
-    // Lock body scroll while modal/sheet is open
-    useEffect(() => {
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        return () => {
-            document.body.style.overflow = originalOverflow;
-        };
-    }, []);
-
     useEffect(() => {
         const handleKeyDown = (e) => {
             if (e.key === 'Escape' && onClose) onClose();
@@ -114,6 +111,17 @@ export default function WebServiceModal({
     const price = Number(service.sale_price ?? service.selling_price ?? service.price ?? 299) || 299;
     const mrp = Number(service.retail_price ?? service.mrp ?? price) || price;
     const discount = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
+    const gstLabel = service.gst_applicable !== false && service.gstApplicable !== false ? '+ 18% GST' : 'Tax inclusive';
+    const cleanCallTel = String(callPhoneNumber || '+918928895590').replace(/[^+\d]/g, '');
+
+    const handleAddService = () => {
+        if (!addItem) return;
+        addItem({
+            ...service,
+            selectedApplianceType: selectedApplianceType || service.selectedApplianceType || service.subcategory || '',
+            selectedApplianceTypeSlug: selectedApplianceTypeSlug || service.selectedApplianceTypeSlug || '',
+        });
+    };
 
     // Merge service's web_details with defaults
     const webDetails = service.web_details || {};
@@ -202,15 +210,7 @@ export default function WebServiceModal({
                 </button>
 
                 {/* ── Scrollable Body containing Hero Image and Details ── */}
-                <div
-                    className="v2-service-modal-body"
-                    style={{
-                        overflowY: 'auto',
-                        flex: 1,
-                        width: '100%',
-                        WebkitOverflowScrolling: 'touch'
-                    }}
-                >
+                <div className="v2-service-modal-body">
                     {/* ── Header Image (2:1 Widescreen Ratio) ── */}
                     <div style={{ position: 'relative', width: '100%', aspectRatio: '2 / 1', backgroundColor: '#f8fafc', flexShrink: 0, overflow: 'hidden' }}>
                         <img
@@ -275,11 +275,7 @@ export default function WebServiceModal({
                                     <button
                                         type="button"
                                         className="v2-btn-add"
-                                        onClick={() => addItem && addItem({
-                                            ...service,
-                                            selectedApplianceType: selectedApplianceType || service.selectedApplianceType || service.subcategory || '',
-                                            selectedApplianceTypeSlug: selectedApplianceTypeSlug || service.selectedApplianceTypeSlug || '',
-                                        })}
+                                        onClick={handleAddService}
                                         style={{
                                             height: 36,
                                             minWidth: 88,
@@ -817,88 +813,105 @@ export default function WebServiceModal({
                     })()}
                     </div>
                 </div>
+
+                {/* ── Sticky Bottom CTA Bar (Always reachable while scrolling modal) ── */}
+                <div className="v2-service-modal-footer">
+                    <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', lineHeight: 1.1 }}>
+                                {formatINR(price)}
+                            </strong>
+                            {mrp > price && (
+                                <span style={{ fontSize: 12, color: '#94a3b8', textDecoration: 'line-through' }}>
+                                    {formatINR(mrp)}
+                                </span>
+                            )}
+                        </div>
+                        <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                            {gstLabel} · 30-day warranty
+                        </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        <a
+                            href={`tel:${cleanCallTel}`}
+                            aria-label="Call Sorted Solutions"
+                            onClick={() => trackStorefrontClick('call')}
+                            style={{
+                                height: 42,
+                                width: 42,
+                                borderRadius: 11,
+                                border: '1px solid #cbd5e1',
+                                backgroundColor: '#f8fafc',
+                                color: '#0f172a',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                textDecoration: 'none',
+                                flexShrink: 0,
+                            }}
+                        >
+                            <Phone size={17} />
+                        </a>
+
+                        {qty === 0 ? (
+                            <button
+                                type="button"
+                                className="v2-primary-btn"
+                                onClick={handleAddService}
+                                style={{
+                                    width: 'auto',
+                                    height: 42,
+                                    padding: '0 18px',
+                                    borderRadius: 11,
+                                    fontSize: 14,
+                                    fontWeight: 800,
+                                    whiteSpace: 'nowrap',
+                                }}
+                            >
+                                + Add &amp; Book
+                            </button>
+                        ) : (
+                            <>
+                                <div className="v2-qty-stepper" style={{ height: 42 }}>
+                                    <button
+                                        type="button"
+                                        aria-label={`Remove one ${service.name}`}
+                                        onClick={() => decrementItem && decrementItem(service.id)}
+                                    >
+                                        −
+                                    </button>
+                                    <span>{qty}</span>
+                                    <button
+                                        type="button"
+                                        aria-label={`Add one more ${service.name}`}
+                                        onClick={() => incrementItem && incrementItem(service.id)}
+                                    >
+                                        +
+                                    </button>
+                                </div>
+                                <Link
+                                    href="/checkout"
+                                    onClick={() => onClose && onClose()}
+                                    className="v2-primary-btn"
+                                    style={{
+                                        width: 'auto',
+                                        height: 42,
+                                        padding: '0 16px',
+                                        borderRadius: 11,
+                                        fontSize: 13.5,
+                                        fontWeight: 800,
+                                        whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    <span>Checkout</span>
+                                    <ArrowRight size={15} />
+                                </Link>
+                            </>
+                        )}
+                    </div>
+                </div>
             </div>
-
-            <style jsx global>{`
-                .v2-service-modal-overlay {
-                    position: fixed;
-                    inset: 0;
-                    background-color: rgba(15, 23, 42, 0.72);
-                    backdrop-filter: blur(6px);
-                    -webkit-backdrop-filter: blur(6px);
-                    z-index: 9999;
-                    display: flex;
-                    justify-content: center;
-                    align-items: flex-end;
-                    padding: 0;
-                    animation: v2BackdropFade 0.2s ease-out;
-                }
-
-                .v2-service-modal-container {
-                    position: relative;
-                    background-color: #ffffff;
-                    width: 100%;
-                    max-width: 100%;
-                    max-height: 90vh;
-                    max-height: calc(90vh - env(safe-area-inset-bottom, 0px));
-                    border-radius: 20px 20px 0 0;
-                    display: flex;
-                    flex-direction: column;
-                    overflow: hidden;
-                    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3);
-                    animation: v2ServiceSheetSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-                }
-
-                .v2-mobile-sheet-handle {
-                    position: absolute;
-                    top: 8px;
-                    left: 50%;
-                    transform: translateX(-50%);
-                    width: 38px;
-                    height: 4px;
-                    border-radius: 2px;
-                    background-color: rgba(255, 255, 255, 0.85);
-                    z-index: 20;
-                    pointer-events: none;
-                }
-
-                @keyframes v2ServiceSheetSlideUp {
-                    from {
-                        transform: translateY(100%);
-                    }
-                    to {
-                        transform: translateY(0);
-                    }
-                }
-
-                @media (min-width: 641px) {
-                    .v2-service-modal-overlay {
-                        align-items: center;
-                        padding: 16px;
-                    }
-                    .v2-service-modal-container {
-                        max-width: 580px;
-                        max-height: 92vh;
-                        border-radius: 20px;
-                        box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.3);
-                        animation: v2ModalIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-                    }
-                    .v2-mobile-sheet-handle {
-                        display: none !important;
-                    }
-                }
-
-                @keyframes v2ModalIn {
-                    from {
-                        opacity: 0;
-                        transform: scale(0.96) translateY(8px);
-                    }
-                    to {
-                        opacity: 1;
-                        transform: scale(1) translateY(0);
-                    }
-                }
-            `}</style>
         </div>
     );
 }

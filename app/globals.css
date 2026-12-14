@@ -142,13 +142,23 @@
   box-sizing: border-box;
 }
 
-html,
-body {
-  height: 100%;
+html {
+  height: auto;
+  min-height: 100%;
   overflow-x: hidden;
 }
 
+@supports (overflow: clip) {
+  html {
+    overflow-x: clip;
+  }
+}
+
 body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: visible;
+  overflow-y: visible;
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   line-height: 1.5;
