@@ -121,47 +121,48 @@ public class MainActivity extends BridgeActivity {
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager == null) return;
 
-            // Delete old v2 and v3 channels to force recreation with sound
+            // Delete legacy v2 and default channels only (never delete active v3 channels on every launch)
             try {
+                manager.deleteNotificationChannel("jobs");
                 manager.deleteNotificationChannel("jobs_v2");
                 manager.deleteNotificationChannel("alerta_breaking_bad_v2");
                 manager.deleteNotificationChannel("complete_v2");
                 manager.deleteNotificationChannel("lg_woodpecker_v2");
                 manager.deleteNotificationChannel("milomilo_v2");
                 manager.deleteNotificationChannel("money_v2");
-
-                manager.deleteNotificationChannel("jobs_v3");
-                manager.deleteNotificationChannel("alerta_breaking_bad_v3");
-                manager.deleteNotificationChannel("complete_v3");
-                manager.deleteNotificationChannel("lg_woodpecker_v3");
-                manager.deleteNotificationChannel("milomilo_v3");
-                manager.deleteNotificationChannel("money_v3");
             } catch (Exception e) {
                 e.printStackTrace();
             }
 
-            // 1. Create the default "jobs_v3" channel with High Importance
-            NotificationChannel jobsChannel = new NotificationChannel(
-                "jobs_v3",
-                "Default Ringtone",
-                NotificationManager.IMPORTANCE_HIGH
-            );
-            jobsChannel.setDescription("Default notification alerts");
-            jobsChannel.enableLights(true);
-            jobsChannel.enableVibration(true);
-            jobsChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
-            manager.createNotificationChannel(jobsChannel);
+            // 1. Create the default "jobs_v3" channel with High Importance if not yet registered
+            if (manager.getNotificationChannel("jobs_v3") == null) {
+                NotificationChannel jobsChannel = new NotificationChannel(
+                    "jobs_v3",
+                    "Default Ringtone",
+                    NotificationManager.IMPORTANCE_HIGH
+                );
+                jobsChannel.setDescription("Default notification alerts");
+                jobsChannel.enableLights(true);
+                jobsChannel.enableVibration(true);
+                jobsChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+                manager.createNotificationChannel(jobsChannel);
+            }
 
-            // 2. Define custom sound channels mapping to res/raw/ files
+            // 2. Define custom sound channels mapping to res/raw/ files (create only if missing)
             String[] sounds = {"alerta_breaking_bad", "complete", "lg_woodpecker", "milomilo", "money"};
             String[] channelNames = {"Alerta Breaking Bad", "Complete Chime", "Woodpecker Alert", "Milo Milo Ring", "Cash Register Money"};
 
             for (int i = 0; i < sounds.length; i++) {
                 String soundName = sounds[i];
                 String channelName = channelNames[i];
-                
+                String channelId = soundName + "_v3";
+
+                if (manager.getNotificationChannel(channelId) != null) {
+                    continue;
+                }
+
                 NotificationChannel channel = new NotificationChannel(
-                    soundName + "_v3",
+                    channelId,
                     channelName,
                     NotificationManager.IMPORTANCE_HIGH
                 );

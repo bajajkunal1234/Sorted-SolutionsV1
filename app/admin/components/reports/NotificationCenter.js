@@ -123,11 +123,14 @@ function SectionCard({ children, title, subtitle, action }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Channels Tab
 // ─────────────────────────────────────────────────────────────────────────────
-function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, onRefreshDevices }) {
+function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, adminDevices = [], onRefreshDevices }) {
     const [pushStatus, setPushStatus] = useState(() => (typeof window !== 'undefined' ? window.__sortedPushStatus : null));
     const [syncing, setSyncing] = useState(false);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState(null);
+    const [deletingId, setDeletingId] = useState(null);
+    const [pruning, setPruning] = useState(false);
+    const [deviceMsg, setDeviceMsg] = useState(null);
 
     useEffect(() => {
         const handler = (e) => setPushStatus(e.detail);
@@ -166,6 +169,52 @@ function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, onRef
             setTesting(false);
         }
     };
+
+    const handleDeleteDevice = async (deviceId) => {
+        setDeletingId(deviceId);
+        setDeviceMsg(null);
+        try {
+            const res = await fetch(`/api/notifications/channels?id=${encodeURIComponent(deviceId)}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json();
+            if (data.success) {
+                setDeviceMsg({ ok: true, text: 'Removed device token.' });
+                if (onRefreshDevices) onRefreshDevices();
+            } else {
+                setDeviceMsg({ ok: false, text: data.error || 'Failed to delete device token.' });
+            }
+        } catch (err) {
+            setDeviceMsg({ ok: false, text: err.message });
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
+    const handlePruneLegacy = async () => {
+        setPruning(true);
+        setDeviceMsg(null);
+        try {
+            const res = await fetch('/api/notifications/channels?mode=prune_legacy&days=14', {
+                method: 'DELETE',
+            });
+            const data = await res.json();
+            if (data.success) {
+                setDeviceMsg({ ok: true, text: `Cleaned ${data.deletedCount || 0} old unlabeled token(s).` });
+                if (onRefreshDevices) onRefreshDevices();
+            } else {
+                setDeviceMsg({ ok: false, text: data.error || 'Cleanup failed.' });
+            }
+        } catch (err) {
+            setDeviceMsg({ ok: false, text: err.message });
+        } finally {
+            setPruning(false);
+        }
+    };
+
+    const legacyDeviceCount = (adminDevices || []).filter(
+        d => !d.name || /^(admin|admin-id)$/i.test(String(d.name).trim())
+    ).length;
 
     const isNative = Boolean(pushStatus?.isNative || (typeof window !== 'undefined' && window.Capacitor));
     const perm = pushStatus?.permission || (typeof window !== 'undefined' && typeof window.Notification !== 'undefined' ? window.Notification.permission : 'unknown');
@@ -296,6 +345,105 @@ function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, onRef
                                 : `❌ ${testResult.error}`}
                         </div>
                     )}
+
+                    {/* Delivery Reliability Checklist */}
+                    <div style={{ padding: '12px 14px', borderRadius: '8px', backgroundColor: '#f59e0b10', border: '1px solid #f59e0b35', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                        <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '4px' }}>
+                            Why push notifications can miss a device &amp; how to keep alerts instant:
+                        </strong>
+                        <div>• <strong>Admin Web / Desktop:</strong> Stay signed into <code>/admin</code> and ensure browser notifications are Allowed. The persistent Alert Bell in the top bar stays active across all tabs.</div>
+                        <div>• <strong>Android APK:</strong> Long-press Sorted Admin/Partner app icon &gt; App Info &gt; Battery &gt; set to <strong>Unrestricted</strong> so Android doesn&apos;t pause background FCM delivery (<code>jobs_v3</code> / <code>money_v3</code>).</div>
+                    </div>
+
+                    {/* Registered Admin Device Tokens Table */}
+                    <div style={{ borderTop: '1px solid var(--border-primary)', paddingTop: '14px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                            <div>
+                                <div style={{ fontWeight: 700, fontSize: '13px' }}>Registered Admin Device Tokens ({adminDevices.length})</div>
+                                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                                    Each active device updates its platform label automatically when opening Admin. Remove stale browsers/phones below.
+                                </div>
+                            </div>
+                            {legacyDeviceCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handlePruneLegacy}
+                                    disabled={pruning}
+                                    className="btn btn-secondary"
+                                    style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 10px' }}
+                                >
+                                    {pruning ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                                    {pruning ? 'Cleaning...' : `Prune Old Unlabeled (>14d)`}
+                                </button>
+                            )}
+                        </div>
+
+                        {deviceMsg && (
+                            <div style={{
+                                marginBottom: '10px', padding: '8px 12px', borderRadius: '6px', fontSize: '12px',
+                                backgroundColor: deviceMsg.ok ? '#10b98115' : '#ef444415',
+                                color: deviceMsg.ok ? '#10b981' : '#ef4444',
+                            }}>
+                                {deviceMsg.text}
+                            </div>
+                        )}
+
+                        {adminDevices.length === 0 ? (
+                            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '12px', backgroundColor: 'var(--bg-secondary)', borderRadius: '8px' }}>
+                                No registered admin push tokens found yet. Click &ldquo;Enable / Refresh Push on This Device&rdquo; above.
+                            </div>
+                        ) : (
+                            <div style={{ display: 'grid', gap: '6px', maxHeight: '280px', overflowY: 'auto' }}>
+                                {adminDevices.map((dev) => {
+                                    const isLegacy = !dev.name || /^(admin|admin-id)$/i.test(String(dev.name).trim());
+                                    const dateStr = dev.created_at
+                                        ? new Date(dev.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                                        : 'Unknown';
+                                    return (
+                                        <div
+                                            key={dev.id}
+                                            style={{
+                                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+                                                padding: '8px 12px', borderRadius: '8px',
+                                                backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-primary)',
+                                                fontSize: '12px',
+                                            }}
+                                        >
+                                            <div style={{ minWidth: 0 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                    <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                                                        {isLegacy ? 'Unlabeled Legacy Device' : dev.name}
+                                                    </span>
+                                                    {isLegacy && (
+                                                        <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '99px', backgroundColor: '#f59e0b18', color: '#f59e0b', fontWeight: 700 }}>
+                                                            Legacy
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                                                    Added {dateStr} · Token <code>{dev.tokenPreview}</code>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteDevice(dev.id)}
+                                                disabled={deletingId === dev.id}
+                                                title="Remove this device token"
+                                                style={{
+                                                    border: '1px solid var(--border-primary)', background: 'var(--bg-elevated)',
+                                                    color: '#ef4444', borderRadius: '6px', padding: '5px 8px', cursor: 'pointer',
+                                                    display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', flexShrink: 0,
+                                                }}
+                                            >
+                                                {deletingId === dev.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                                                Remove
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 </div>
             </SectionCard>
         </div>
@@ -821,11 +969,13 @@ function AudienceTab() {
 function LogsTab() {
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [searchQuery, setSearchQuery] = useState('');
 
     const load = async () => {
         setLoading(true);
         try {
-            const res = await fetch('/api/notifications/logs?limit=50');
+            const res = await fetch('/api/notifications/logs?limit=100');
             const data = await res.json();
             if (data.success) setLogs(data.data);
         } finally { setLoading(false); }
@@ -839,21 +989,53 @@ function LogsTab() {
         return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     };
 
+    const filteredLogs = logs.filter((log) => {
+        if (statusFilter !== 'all' && log.status !== statusFilter) return false;
+        if (searchQuery.trim()) {
+            const q = searchQuery.trim().toLowerCase();
+            const hay = `${log.event_type || ''} ${log.recipient_name || ''} ${log.recipient_id || ''} ${log.error || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>Last 50 notification attempts</p>
-                <button onClick={load} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--bg-elevated)', cursor: 'pointer', fontSize: '13px' }}>
-                    <RefreshCw size={14} /> Refresh
-                </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+                <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
+                    Showing {filteredLogs.length} of {logs.length} recent notification attempts
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <input
+                        className="form-control"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Filter event, recipient, error..."
+                        style={{ width: '210px', padding: '6px 10px', fontSize: '12px' }}
+                    />
+                    <select
+                        className="form-control"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        style={{ width: 'auto', padding: '6px 10px', fontSize: '12px' }}
+                    >
+                        <option value="all">All Statuses</option>
+                        <option value="sent">Sent Only</option>
+                        <option value="failed">Failed Only</option>
+                        <option value="skipped">Skipped Only</option>
+                    </select>
+                    <button onClick={load} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--bg-elevated)', cursor: 'pointer', fontSize: '13px' }}>
+                        <RefreshCw size={14} /> Refresh
+                    </button>
+                </div>
             </div>
 
             {loading ? (
                 <div style={{ textAlign: 'center', padding: '40px' }}><Loader2 size={24} className="animate-spin" /></div>
-            ) : logs.length === 0 ? (
+            ) : filteredLogs.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)', border: '2px dashed var(--border-primary)', borderRadius: 'var(--radius-lg)' }}>
                     <Send size={32} style={{ opacity: 0.3, marginBottom: '12px' }} />
-                    <p>No notifications sent yet.</p>
+                    <p>{logs.length === 0 ? 'No notifications sent yet.' : 'No logs match the selected filter.'}</p>
                 </div>
             ) : (
                 <div style={{ overflowX: 'auto' }}>
@@ -866,7 +1048,7 @@ function LogsTab() {
                             </tr>
                         </thead>
                         <tbody>
-                            {logs.map(log => (
+                            {filteredLogs.map(log => (
                                 <tr key={log.id} style={{ borderBottom: '1px solid var(--border-primary)' }}>
                                     <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>{fmtTime(log.sent_at)}</td>
                                     <td style={{ padding: '10px 12px' }}>{(JOB_EVENTS.find(e => e.id === log.event_type)?.icon || '⚡') + ' ' + (log.event_type || '-')}</td>
@@ -1552,6 +1734,7 @@ export default function NotificationCenter() {
     const [activeTab, setActiveTab] = useState('channels');
     const [channelSettings, setChannelSettings] = useState({ push: true, whatsapp: true });
     const [adminDeviceCount, setAdminDeviceCount] = useState(0);
+    const [adminDevices, setAdminDevices] = useState([]);
 
     const loadChannelSettings = async () => {
         try {
@@ -1560,6 +1743,7 @@ export default function NotificationCenter() {
             if (data.success) {
                 if (data.channels) setChannelSettings(data.channels);
                 if (typeof data.adminDeviceCount === 'number') setAdminDeviceCount(data.adminDeviceCount);
+                if (Array.isArray(data.adminDevices)) setAdminDevices(data.adminDevices);
             }
         } catch (err) {
             console.warn('Failed to load channel settings:', err);
@@ -1617,6 +1801,7 @@ export default function NotificationCenter() {
                     channelSettings={channelSettings}
                     onToggleChannel={handleToggleChannel}
                     adminDeviceCount={adminDeviceCount}
+                    adminDevices={adminDevices}
                     onRefreshDevices={loadChannelSettings}
                 />
             )}

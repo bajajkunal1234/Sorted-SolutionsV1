@@ -4479,3 +4479,117 @@ html.v2-scroll-locked {
     }
 }
 
+/* ── Global Click & Navigation Loading Feedback ── */
+@keyframes v2NavSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes v2TapPulse {
+    0% {
+        transform: scale(0.975);
+        box-shadow: 0 0 0 0 rgba(var(--v2-brand-rgb), 0.35);
+    }
+    65% {
+        transform: scale(1);
+        box-shadow: 0 0 0 6px rgba(var(--v2-brand-rgb), 0);
+    }
+    100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(var(--v2-brand-rgb), 0);
+    }
+}
+
+#v2-nav-feedback-root {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 99999;
+}
+
+#v2-nav-progress-track {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3.5px;
+    background: transparent;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+    pointer-events: none;
+}
+
+#v2-nav-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--v2-brand) 0%, var(--v2-brand-end) 55%, #38bdf8 100%);
+    box-shadow: 0 0 10px rgba(var(--v2-brand-rgb), 0.55);
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#v2-nav-feedback-root[data-state="loading"] #v2-nav-progress-track,
+#v2-nav-feedback-root[data-state="done"] #v2-nav-progress-track {
+    opacity: 1;
+}
+
+#v2-nav-feedback-root[data-state="done"] #v2-nav-progress-bar {
+    transition: width 0.16s ease-out;
+}
+
+#v2-nav-pill {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 64px);
+    left: 50%;
+    transform: translate(-50%, -8px) scale(0.96);
+    opacity: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    pointer-events: none;
+    white-space: nowrap;
+    max-width: min(88vw, 340px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#v2-nav-feedback-root[data-state="loading"] #v2-nav-pill {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+}
+
+.v2-nav-pill-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.28);
+    border-top-color: #ffffff;
+    animation: v2NavSpin 0.65s linear infinite;
+    flex-shrink: 0;
+}
+
+[data-v2-busy="true"] {
+    cursor: progress !important;
+    opacity: 0.78 !important;
+    position: relative;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    transform: scale(0.985);
+}
+
+[data-v2-tapped="true"] {
+    animation: v2TapPulse 0.34s ease-out;
+}
+
+

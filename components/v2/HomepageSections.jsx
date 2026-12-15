@@ -26,6 +26,7 @@ import {
     slugifyHomepageSection,
 } from '@/lib/v2/homepageSectionsConfig';
 import { pushDataLayerEvent } from '@/lib/v2/trackClick';
+import { startNavigationFeedback } from '@/lib/v2/clickFeedback';
 import WebServiceModal from './WebServiceModal';
 
 const PreviewModeContext = createContext(false);
@@ -207,6 +208,7 @@ function HorizontalCarouselSection({ section, items, isDark, onOpenService }) {
         if (item.service) {
             onOpenService(item.service);
         } else if (item.href) {
+            startNavigationFeedback(item.title ? `Opening ${item.title}…` : '', item.href);
             router.push(item.href);
         }
     };
@@ -603,6 +605,7 @@ function VerticalCarouselSection({ section, items, isDark, onOpenService }) {
         if (item.service) {
             onOpenService(item.service);
         } else if (item.href) {
+            startNavigationFeedback(item.title ? `Opening ${item.title}…` : '', item.href);
             router.push(item.href);
         }
     };
@@ -845,7 +848,11 @@ function MediaBannerSection({ section, isDark }) {
     if (!section.mediaUrl && !section.title) return null;
 
     const handleClick = () => {
-        if (section.ctaLink) router.push(normalizeStorefrontHref(section.ctaLink, '/services'));
+        if (section.ctaLink) {
+            const href = normalizeStorefrontHref(section.ctaLink, '/services');
+            startNavigationFeedback(section.title ? `Opening ${section.title}…` : '', href);
+            router.push(href);
+        }
     };
 
     if (layout === 'full_bleed') {

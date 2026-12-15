@@ -48,6 +48,7 @@ const ACTIVITY_FILTERS = [
     { id: 'bookings', label: 'Checkout & Bookings' },
     { id: 'calls', label: 'Call & WhatsApp Clicks' },
     { id: 'google_ads', label: 'Google Ads Clicks' },
+    { id: 'errors', label: 'Client Errors / Crashes' },
 ];
 
 const EVENT_META = {
@@ -68,6 +69,7 @@ const EVENT_META = {
     call_click: { label: 'Call Click', bg: 'rgba(16, 185, 129, 0.18)', color: '#34d399' },
     whatsapp_click: { label: 'WhatsApp Click', bg: 'rgba(34, 197, 94, 0.18)', color: '#4ade80' },
     button_click: { label: 'Clicked Button', bg: 'rgba(148, 163, 184, 0.14)', color: '#94a3b8' },
+    client_error: { label: 'Client Error', bg: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' },
 };
 
 function formatIstDateTime(iso) {
@@ -750,6 +752,7 @@ export default function EcomV2Analytics({ onBack }) {
                             <option value="cart">Cart Actions</option>
                             <option value="service_view">Service Modal Views</option>
                             <option value="calls">Calls & WhatsApp</option>
+                            <option value="client_error">Client Errors & Crashes</option>
                         </select>
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                             <input

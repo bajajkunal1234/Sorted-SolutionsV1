@@ -376,14 +376,9 @@ export default function AdminApp() {
             case 'dashboard':
                 return (
                     <div className="dashboard-placeholder" style={{ position: 'relative' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: '600px', margin: '0 auto 20px auto', position: 'relative', zIndex: 9999 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: '600px', margin: '0 auto 20px auto', position: 'relative' }}>
                             <h2 style={{ margin: 0 }}>Dashboard</h2>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                                {adminId && (
-                                    <div style={{ transform: 'scale(1.2)' }}>
-                                        <NotificationBell recipientId={adminId} recipientType="admin" theme="dark" />
-                                    </div>
-                                )}
                                 <button
                                     onClick={handleAdminLogout}
                                     title="Log Out"
@@ -576,6 +571,31 @@ export default function AdminApp() {
                         >
                             ×
                         </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Persistent Admin Alert Bar across all tabs */}
+            {adminId && (
+                <div
+                    style={{
+                        flexShrink: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '6px 14px',
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderBottom: '1px solid var(--border-primary)',
+                        position: 'relative',
+                        zIndex: 400,
+                        minHeight: '40px',
+                    }}
+                >
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em' }}>
+                        Sorted Admin
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative' }}>
+                        <NotificationBell recipientId={adminId} recipientType="admin" theme="dark" />
                     </div>
                 </div>
             )}

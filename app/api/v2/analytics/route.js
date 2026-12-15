@@ -361,6 +361,7 @@ export async function GET(request) {
                 bookings: 0,
                 calls: 0,
                 whatsapp: 0,
+                clientErrors: 0,
             };
 
             const visitedAppsSet = new Set();
@@ -401,6 +402,8 @@ export async function GET(request) {
                     item.type === 'payment_success'
                 ) {
                     counts.bookings += 1;
+                } else if (item.type === 'client_error') {
+                    counts.clientErrors += 1;
                 } else {
                     counts.buttonClicks += 1;
                 }
@@ -445,6 +448,7 @@ export async function GET(request) {
             if (activityFilter === 'otp' && counts.otpEvents === 0 && counts.logins === 0) continue;
             if (activityFilter === 'calls' && counts.calls === 0 && counts.whatsapp === 0) continue;
             if (activityFilter === 'google_ads' && !isPaidAd) continue;
+            if (activityFilter === 'errors' && counts.clientErrors === 0) continue;
 
             if (searchQuery) {
                 const haystack = [

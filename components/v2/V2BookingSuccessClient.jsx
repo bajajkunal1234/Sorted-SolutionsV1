@@ -168,7 +168,11 @@ export default function V2BookingSuccessClient() {
                                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                                     <button
                                         type="button"
-                                        onClick={() => router.push(`/login?flow=signup&booking=${jobId || ''}`)}
+                                        onClick={(e) => {
+                                            const dest = `/login?flow=signup&booking=${jobId || ''}`;
+                                            import('@/lib/v2/clickFeedback').then((m) => m.startNavigationFeedback?.('Opening Account Setup…', dest, e.currentTarget)).catch(() => {});
+                                            router.push(dest);
+                                        }}
                                         style={{
                                             display: 'inline-flex',
                                             alignItems: 'center',

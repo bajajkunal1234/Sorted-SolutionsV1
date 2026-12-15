@@ -255,8 +255,6 @@ export default async function RootLayout({ children }) {
                 <GoogleTagsProvider config={googleConfig} />
                 {/* Global Print Engine injected via next/script to prevent hydration drop */}
                 <Script src="/scripts/_print_func_inject.js?v=20260516_1" strategy="beforeInteractive" />
-                {/* Manual ReCAPTCHA loading to ensure Firebase Auth identity verification */}
-                <Script src="https://www.google.com/recaptcha/api.js" strategy="afterInteractive" />
                 {children}
                 {/*
                     Both ClickTracker and FloatingCTA are client components that use

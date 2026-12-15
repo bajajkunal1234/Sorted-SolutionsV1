@@ -61,3 +61,49 @@ export async function PUT(request) {
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 }
+
+export async function DELETE(request) {
+    const supabase = createServerSupabase();
+    try {
+        const { searchParams } = new URL(request.url);
+        const id = searchParams.get('id');
+        const mode = searchParams.get('mode');
+
+        if (id) {
+            const { error } = await supabase
+                .from('admin_recipients')
+                .delete()
+                .eq('id', id);
+            if (error) throw error;
+            return NextResponse.json({ success: true, deletedId: id });
+        }
+
+        if (mode === 'prune_legacy') {
+            const days = Math.max(1, parseInt(searchParams.get('days') || '14', 10) || 14);
+            const cutoff = new Date(Date.now() - days * 86400 * 1000).toISOString();
+            const { data: candidates, error: fetchErr } = await supabase
+                .from('admin_recipients')
+                .select('id, name, created_at')
+                .lt('created_at', cutoff);
+            if (fetchErr) throw fetchErr;
+
+            const legacyIds = (candidates || [])
+                .filter(r => !r.name || /^(admin|admin-id)$/i.test(String(r.name).trim()))
+                .map(r => r.id);
+
+            if (legacyIds.length > 0) {
+                const { error: delErr } = await supabase
+                    .from('admin_recipients')
+                    .delete()
+                    .in('id', legacyIds);
+                if (delErr) throw delErr;
+            }
+
+            return NextResponse.json({ success: true, deletedCount: legacyIds.length });
+        }
+
+        return NextResponse.json({ success: false, error: 'id or mode=prune_legacy required' }, { status: 400 });
+    } catch (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+}

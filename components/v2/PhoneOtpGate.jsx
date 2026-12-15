@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Phone, ShieldCheck, Loader2, CheckCircle2, RotateCcw } from 'lucide-react';
-import { auth } from '@/lib/firebase';
-import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
+import { sendFirebasePhoneOtp, clearRecaptchaSlot } from '@/lib/v2/firebaseOtpRecaptcha';
 import { trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
 
 /**
- * Shared Firebase Phone OTP verification component used by /v2/checkout and /v2/customer.
+ * Shared Firebase Phone OTP verification component used by /checkout and /customer.
  */
 export default function PhoneOtpGate({
     phone = '',
@@ -24,8 +23,6 @@ export default function PhoneOtpGate({
     const [error, setError] = useState('');
     const [confirmationResult, setConfirmationResult] = useState(null);
     const [resendCooldown, setResendCooldown] = useState(0);
-    const verifierRef = useRef(null);
-    const setupPromiseRef = useRef(null);
 
     const rawPhone = String(phone || '').replace(/\D/g, '').slice(-10);
     const isVerified = verifiedPhone && rawPhone.length === 10 && verifiedPhone === rawPhone;
@@ -36,44 +33,11 @@ export default function PhoneOtpGate({
         return () => clearTimeout(timer);
     }, [resendCooldown]);
 
-    const setupRecaptcha = async () => {
-        if (verifierRef.current) return verifierRef.current;
-        if (setupPromiseRef.current) return setupPromiseRef.current;
-
-        setupPromiseRef.current = (async () => {
-            const container = document.getElementById(containerId);
-            if (!container) return null;
-            container.innerHTML = '';
-            const verifier = new RecaptchaVerifier(auth, containerId, {
-                size: 'invisible',
-                callback: () => setError(''),
-                'expired-callback': () => {
-                    verifierRef.current = null;
-                    setError('Security check expired. Please tap Verify OTP again.');
-                },
-            });
-            await verifier.render();
-            verifierRef.current = verifier;
-            return verifier;
-        })().finally(() => {
-            setupPromiseRef.current = null;
-        });
-
-        return setupPromiseRef.current;
-    };
-
-    // Pre-warm invisible reCAPTCHA on mount so tapping Verify OTP sends right away
     useEffect(() => {
-        if (isVerified) return;
-        setupRecaptcha().catch(() => {});
         return () => {
-            try {
-                verifierRef.current?.clear?.();
-            } catch (_) {}
-            verifierRef.current = null;
-            setupPromiseRef.current = null;
+            clearRecaptchaSlot(null, containerId);
         };
-    }, [isVerified, containerId]);
+    }, [containerId]);
 
     const handleSendOtp = async () => {
         setError('');
@@ -83,9 +47,12 @@ export default function PhoneOtpGate({
         }
         setLoading(true);
         try {
-            let verifier = await setupRecaptcha();
-            if (!verifier) throw new Error('Security verification could not initialize. Please retry.');
-            const result = await signInWithPhoneNumber(auth, `+91${rawPhone}`, verifier);
+            const result = await sendFirebasePhoneOtp({
+                phoneE164: `+91${rawPhone}`,
+                containerId,
+                size: 'invisible',
+                onExpired: () => setError('Security check expired. Please tap Verify OTP again.'),
+            });
             setConfirmationResult(result);
             setOtp(['', '', '', '', '', '']);
             setResendCooldown(30);
@@ -94,10 +61,6 @@ export default function PhoneOtpGate({
                 user: { phone: rawPhone, role: 'customer' },
             });
         } catch (err) {
-            try {
-                verifierRef.current?.clear?.();
-            } catch (_) {}
-            verifierRef.current = null;
             if (err.code === 'auth/too-many-requests') {
                 setError('Too many OTP attempts. Please wait a few minutes.');
             } else {

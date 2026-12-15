@@ -32,16 +32,12 @@ const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
 const STORAGE_KEY_SESSION = 'partnerSession';
 const STORAGE_KEY_DATA = 'partnerData';
 
-// Lazy Firebase Auth loader for safe SSR/WebView rendering
-let _fbAuthMod = null;
-let _fbAuthInst = null;
+import { sendFirebasePhoneOtp, clearRecaptchaSlot } from '@/lib/v2/firebaseOtpRecaptcha';
+
+// Lazy Firebase Auth loader (delegated to shared OTP helper)
 async function getFirebaseAuthClient() {
-    if (!_fbAuthMod || !_fbAuthInst) {
-        const [fb, fa] = await Promise.all([import('@/lib/firebase'), import('firebase/auth')]);
-        _fbAuthInst = fb.auth;
-        _fbAuthMod = fa;
-    }
-    return { auth: _fbAuthInst, ..._fbAuthMod };
+    const mod = await import('@/lib/v2/firebaseOtpRecaptcha');
+    return mod.getFirebaseAuthClient();
 }
 
 function getStatusBadgeMeta(canonicalStatus) {
@@ -290,20 +286,11 @@ export default function PartnerApp() {
         setAuthBusy(true);
         try {
             resetOtpRefs();
-            const { auth, RecaptchaVerifier, signInWithPhoneNumber } = await getFirebaseAuthClient();
-            const container = document.getElementById('partner-recaptcha-box');
-            let targetId = 'partner-recaptcha-box';
-            if (container) {
-                container.innerHTML = '';
-                const slot = document.createElement('div');
-                slot.id = `partner-recaptcha-slot-${Date.now()}`;
-                container.appendChild(slot);
-                targetId = slot.id;
-            }
-            const verifier = new RecaptchaVerifier(auth, targetId, { size: 'invisible' });
-            await verifier.render();
-            recaptchaVerifierRef.current = verifier;
-            const confirmation = await signInWithPhoneNumber(auth, `+91${phone10}`, verifier);
+            const confirmation = await sendFirebasePhoneOtp({
+                phoneE164: `+91${phone10}`,
+                containerId: 'partner-recaptcha-box',
+                size: 'invisible',
+            });
             confirmationResultRef.current = confirmation;
             setAuthOtpCode('');
             setConfirmOtherDevice(false);
@@ -312,6 +299,7 @@ export default function PartnerApp() {
         } catch (err) {
             console.error('[Partner OTP Send Error]:', err);
             resetOtpRefs();
+            clearRecaptchaSlot(null, 'partner-recaptcha-box');
             setAuthError(err.message || 'Could not send OTP. Please check your mobile number and try again.');
         } finally {
             setAuthBusy(false);

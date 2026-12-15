@@ -158,28 +158,18 @@ export default function Login() {
         if (cleaned.length < 10) return setError('Enter a valid 10-digit mobile number.')
         setLoading(true)
         try {
-            // Dynamically import Firebase to avoid SSR issues
-            const { getAuth, signInWithPhoneNumber, RecaptchaVerifier } = await import('firebase/auth')
-            const { app } = await import('@/lib/firebase')
-            const auth = getAuth(app)
-
-            // Set up invisible reCAPTCHA (only once)
-            if (!recaptchaWidgetRef.current) {
-                recaptchaWidgetRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-                    size: 'invisible',
-                    callback: () => { },
-                })
-            }
-
+            const { sendFirebasePhoneOtp } = await import('@/lib/v2/firebaseOtpRecaptcha')
             const formattedPhone = '+91' + cleaned // default India; can be made dynamic
-            const result = await signInWithPhoneNumber(auth, formattedPhone, recaptchaWidgetRef.current)
+            const result = await sendFirebasePhoneOtp({
+                phoneE164: formattedPhone,
+                containerId: 'recaptcha-container',
+                size: 'invisible',
+            })
             setConfirmationResult(result)
             setMode('signup-otp')
             setResendCountdown(30)
         } catch (e) {
             setError(e.message?.includes('TOO_SHORT') ? 'Invalid phone number.' : e.message || 'Failed to send OTP.')
-            // Reset reCAPTCHA on error
-            recaptchaWidgetRef.current = null
         } finally {
             setLoading(false)
         }

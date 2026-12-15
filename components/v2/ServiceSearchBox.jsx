@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, ArrowRight, Wrench } from 'lucide-react';
+import { Search, ArrowRight, Wrench, Loader2 } from 'lucide-react';
 import { V2_CATEGORIES, formatINR } from '@/lib/v2/catalogConfig';
 import { trackVisitorEvent } from '@/lib/v2/trackClick';
+import { startNavigationFeedback } from '@/lib/v2/clickFeedback';
 
 /**
  * Shared live search input for Desktop Header and Mobile Hero.
@@ -13,6 +14,7 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
     const router = useRouter();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
+    const [searching, setSearching] = useState(false);
     const [open, setOpen] = useState(false);
     const wrapRef = useRef(null);
 
@@ -30,8 +32,10 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
         const q = query.trim();
         if (!q) {
             setResults([]);
+            setSearching(false);
             return;
         }
+        setSearching(true);
         const timer = setTimeout(async () => {
             try {
                 const res = await fetch(`/api/v2/services?q=${encodeURIComponent(q)}`);
@@ -39,9 +43,15 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
                 if (json.success) {
                     setResults((json.services || []).slice(0, 6));
                 }
-            } catch (_) {}
+            } catch (_) {
+            } finally {
+                setSearching(false);
+            }
         }, 160);
-        return () => clearTimeout(timer);
+        return () => {
+            clearTimeout(timer);
+            setSearching(false);
+        };
     }, [query]);
 
     const matchingCats = query.trim()
@@ -51,13 +61,14 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
           )
         : [];
 
-    const handleSelect = (href) => {
+    const handleSelect = (href, label = '') => {
         if (query.trim()) {
             trackVisitorEvent('search', `Searched: ${query.trim()}`, {
                 query: query.trim(),
                 destination: href,
             });
         }
+        startNavigationFeedback(label ? `Opening ${label}…` : '', href);
         setOpen(false);
         setQuery('');
         router.push(href);
@@ -94,16 +105,25 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
                     placeholder={placeholder}
                     aria-label="Search appliance services"
                 />
+                {searching && (
+                    <Loader2 size={15} color="#6338f5" style={{ flexShrink: 0, animation: 'v2NavSpin 0.65s linear infinite' }} aria-label="Searching" />
+                )}
             </form>
 
-            {open && query.trim().length > 0 && (matchingCats.length > 0 || results.length > 0) && (
+            {open && query.trim().length > 0 && (matchingCats.length > 0 || results.length > 0 || searching) && (
                 <div className="v2-search-dropdown">
+                    {searching && matchingCats.length === 0 && results.length === 0 && (
+                        <div style={{ padding: '12px 14px', fontSize: 13, color: '#64748b', display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <Loader2 size={14} style={{ animation: 'v2NavSpin 0.65s linear infinite' }} />
+                            <span>Searching services…</span>
+                        </div>
+                    )}
                     {matchingCats.map(cat => (
                         <button
                             key={cat.slug}
                             type="button"
                             className="v2-search-result-btn"
-                            onClick={() => handleSelect(`/services/${cat.slug}`)}
+                            onClick={() => handleSelect(`/services/${cat.slug}`, cat.name)}
                         >
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                 <img
@@ -124,7 +144,7 @@ export default function ServiceSearchBox({ variant = 'desktop', placeholder = "S
                             key={svc.id}
                             type="button"
                             className="v2-search-result-btn"
-                            onClick={() => handleSelect(`/services/${svc.categorySlug}?highlight=${svc.id}`)}
+                            onClick={() => handleSelect(`/services/${svc.categorySlug}?highlight=${svc.id}`, svc.name)}
                         >
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                                 <Wrench size={16} color="var(--v2-brand)" style={{ flexShrink: 0 }} />

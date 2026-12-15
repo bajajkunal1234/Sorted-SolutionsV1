@@ -203,6 +203,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
             return;
         }
         if (isSlideClickable) {
+            import('@/lib/v2/clickFeedback').then((m) => m.startNavigationFeedback?.(currentSlide.ctaLabel || '', currentSlide.ctaLink)).catch(() => {});
             router.push(currentSlide.ctaLink);
         }
     };
@@ -235,6 +236,7 @@ export default function HeroCarousel({ initialSlides = null, floatingHeader = nu
                 onKeyDown={(e) => {
                     if ((e.key === 'Enter' || e.key === ' ') && isSlideClickable) {
                         e.preventDefault();
+                        import('@/lib/v2/clickFeedback').then((m) => m.startNavigationFeedback?.(currentSlide.ctaLabel || '', currentSlide.ctaLink)).catch(() => {});
                         router.push(currentSlide.ctaLink);
                     }
                 }}

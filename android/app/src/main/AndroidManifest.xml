@@ -12,7 +12,7 @@
         <!-- Default Firebase Notification Channel for heads-up alert sound -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="jobs" />
+            android:value="jobs_v3" />
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"

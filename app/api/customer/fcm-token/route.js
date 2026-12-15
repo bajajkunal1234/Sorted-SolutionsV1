@@ -56,6 +56,37 @@ export async function POST(request) {
  * Saves FCM token for an admin user into admin_recipients table.
  * Body: { fcm_token, name? }
  */
+function deriveAdminDeviceLabel(request, rawName = '') {
+    const trimmed = String(rawName || '').trim();
+    if (trimmed && !/^(admin|admin-id)$/i.test(trimmed)) {
+        return trimmed.slice(0, 80);
+    }
+    const ua = String(request?.headers?.get?.('user-agent') || '');
+    const modelMatch = ua.match(/\((?:Linux;\s*)?Android\s+[^;]+;\s*([^);]+?)(?:\s+Build\/[^);]+)?[);]/i);
+    const isAndroid = /Android/i.test(ua);
+    const isWebView = /;\s*wv\)|Capacitor/i.test(ua);
+
+    let os = 'Desktop';
+    if (isAndroid) os = modelMatch?.[1] ? modelMatch[1].trim() : 'Android';
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+    else if (/Windows NT/i.test(ua)) os = 'Windows';
+    else if (/Macintosh|Mac OS X/i.test(ua)) os = 'Mac';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+
+    if (isAndroid && isWebView) {
+        return `Admin APK (${os})`.slice(0, 80);
+    }
+
+    let browser = 'Browser';
+    if (/Edg\//i.test(ua)) browser = 'Edge';
+    else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+    else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+    else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+    else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+
+    return `Admin Web (${browser} · ${os})`.slice(0, 80);
+}
+
 export async function PUT(request) {
     const supabase = createServerSupabase();
     try {
@@ -64,9 +95,11 @@ export async function PUT(request) {
             return NextResponse.json({ success: false, error: 'fcm_token required' }, { status: 400 });
         }
 
+        const deviceLabel = deriveAdminDeviceLabel(request, name);
+
         const { error } = await supabase
             .from('admin_recipients')
-            .upsert({ fcm_token, name: name || 'Admin' }, { onConflict: 'fcm_token' });
+            .upsert({ fcm_token, name: deviceLabel }, { onConflict: 'fcm_token' });
 
         if (error) {
             if (error.code === 'PGRST205') {

@@ -6,8 +6,7 @@ import { Loader2, ChevronLeft, Phone, MapPin, Building, User, AlertCircle, Check
 import BookingSteps from './BookingSteps';
 import LocalityCombobox from '@/components/common/LocalityCombobox';
 import { getPincodeForLocality, getLocalityForPincode } from '@/lib/data/mumbaiLocalities';
-import { auth } from '@/lib/firebase';
-import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
+import { sendFirebasePhoneOtp, clearRecaptchaSlot } from '@/lib/v2/firebaseOtpRecaptcha';
 import './BookingWizard.css';
 
 // ─── OtpBoxes Component ────────────────────────────────────────────────────────
@@ -112,9 +111,13 @@ export default function BookingWizard({ initialMetadata = null }) {
 
     const [otp, setOtp] = useState(['', '', '', '', '', '']);
     const [confirmationResult, setConfirmationResult] = useState(null);
-    const recaptchaInitRef = useRef(false);
-    const recaptchaVerifierRef = useRef(null);
     const [isEditingPhone, setIsEditingPhone] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            clearRecaptchaSlot(null, 'wizard-recaptcha-container');
+        };
+    }, []);
 
     const isLogisticsAddressFilled = !!(formData.slotTime && formData.address?.trim() && formData.building_name?.trim());
     const logisticsButtonText = 'Confirm Booking';
@@ -185,28 +188,6 @@ export default function BookingWizard({ initialMetadata = null }) {
         wizardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    const initRecaptcha = async () => {
-        if (recaptchaInitRef.current && window.recaptchaVerifier) return window.recaptchaVerifier;
-        try {
-            recaptchaInitRef.current = true;
-            const container = document.getElementById('wizard-recaptcha-container');
-            if (!container) { recaptchaInitRef.current = false; return null; }
-            container.innerHTML = '';
-            const verifier = new RecaptchaVerifier(auth, 'wizard-recaptcha-container', {
-                size: 'invisible',
-                callback: () => setError(''),
-                'expired-callback': () => { setError('Security check expired. Please try again.'); recaptchaInitRef.current = false; }
-            });
-            await verifier.render();
-            window.recaptchaVerifier = verifier;
-            recaptchaVerifierRef.current = verifier;
-            return verifier;
-        } catch (e) {
-            recaptchaInitRef.current = false;
-            return null;
-        }
-    };
-
     const sendOtp = async () => {
         setError('');
         if (!formData.phone || formData.phone.replace(/\D/g, '').length !== 10) {
@@ -215,19 +196,19 @@ export default function BookingWizard({ initialMetadata = null }) {
         }
         setSubmitting(true);
         try {
-            let verifier = recaptchaVerifierRef.current || window.recaptchaVerifier;
-            if (!verifier) verifier = await initRecaptcha();
-            if (!verifier) throw new Error('Security check failed. Please refresh.');
-            
             const rawPhone = formData.phone.replace(/\D/g, '').slice(-10);
-            const result = await signInWithPhoneNumber(auth, `+91${rawPhone}`, verifier);
+            const result = await sendFirebasePhoneOtp({
+                phoneE164: `+91${rawPhone}`,
+                containerId: 'wizard-recaptcha-container',
+                size: 'invisible',
+                onExpired: () => setError('Security check expired. Please try again.'),
+            });
             setConfirmationResult(result);
             setOtp(['', '', '', '', '', '']);
             return true;
         } catch (err) {
             if (err.code === 'auth/too-many-requests') setError('Too many attempts. Please wait a while.');
             else setError(err.message || 'Failed to send OTP. Please try again.');
-            recaptchaInitRef.current = false;
             return false;
         } finally {
             setSubmitting(false);

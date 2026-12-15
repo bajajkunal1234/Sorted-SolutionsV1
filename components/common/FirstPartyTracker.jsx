@@ -46,6 +46,56 @@ export default function FirstPartyTracker() {
     const currentEventId = useRef(null);
     const startTime = useRef(null);
     const lastClickSigRef = useRef({ sig: '', at: 0 });
+    const lastTrackedUrlRef = useRef('');
+
+    // Capture unhandled browser errors & promise rejections into first-party telemetry
+    // and enable instant click/navigation loading feedback on public routes
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        let reportErrorFn = null;
+        import('@/lib/v2/trackClick')
+            .then((m) => { reportErrorFn = m.trackClientError; })
+            .catch(() => {});
+        import('@/lib/v2/clickFeedback')
+            .then((m) => { m.installGlobalClickFeedback?.(); })
+            .catch(() => {});
+
+        const handleWindowError = (event) => {
+            const err = event?.error || new Error(event?.message || 'Window script error');
+            const extra = {
+                filename: event?.filename ? String(event.filename).slice(0, 200) : null,
+                lineno: event?.lineno || null,
+                colno: event?.colno || null,
+            };
+            if (reportErrorFn) reportErrorFn(err, 'window_error', extra);
+            else import('@/lib/v2/trackClick').then((m) => m.trackClientError?.(err, 'window_error', extra)).catch(() => {});
+        };
+
+        const handleRejection = (event) => {
+            const reason = event?.reason;
+            const msg = String(reason?.message || reason || '');
+            // External recaptcha__en.js idle/unmounted widget timers reject with "reCAPTCHA Timeout (9)"
+            // outside app try/catch; suppress uncaught console error while logging a non-fatal signal.
+            if (/reCAPTCHA Timeout/i.test(msg)) {
+                try { event?.preventDefault?.(); } catch (_) {}
+                const err = reason instanceof Error ? reason : new Error(msg);
+                const extra = { non_fatal: true, category: 'recaptcha_background_timeout' };
+                if (reportErrorFn) reportErrorFn(err, 'recaptcha_background_timeout', extra);
+                else import('@/lib/v2/trackClick').then((m) => m.trackClientError?.(err, 'recaptcha_background_timeout', extra)).catch(() => {});
+                return;
+            }
+            const err = reason instanceof Error ? reason : new Error(typeof reason === 'string' ? reason : JSON.stringify(reason || 'Unhandled rejection'));
+            if (reportErrorFn) reportErrorFn(err, 'unhandled_rejection');
+            else import('@/lib/v2/trackClick').then((m) => m.trackClientError?.(err, 'unhandled_rejection')).catch(() => {});
+        };
+
+        window.addEventListener('error', handleWindowError);
+        window.addEventListener('unhandledrejection', handleRejection);
+        return () => {
+            window.removeEventListener('error', handleWindowError);
+            window.removeEventListener('unhandledrejection', handleRejection);
+        };
+    }, []);
 
     // Track every route / page / app visit + sections viewed across ALL URLs
     useEffect(() => {
@@ -55,6 +105,11 @@ export default function FirstPartyTracker() {
 
         const searchStr = searchParams ? searchParams.toString() : '';
         const full_url = searchStr ? `${pathname}?${searchStr}` : pathname;
+        import('@/lib/v2/clickFeedback')
+            .then((m) => m.syncRouteNavigationFeedback?.(full_url))
+            .catch(() => {});
+        if (lastTrackedUrlRef.current === full_url) return;
+        lastTrackedUrlRef.current = full_url;
         const referrer = document.referrer || '';
         const utm_source = searchParams?.get('utm_source') || null;
         const utm_medium = searchParams?.get('utm_medium') || null;

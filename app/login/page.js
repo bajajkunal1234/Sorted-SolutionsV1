@@ -8,24 +8,7 @@ import Header from '@/components/common/Header';
 import { requestNotificationPermission, saveFCMTokenToServer } from '@/lib/firebase-client';
 import { resolveAdminSession, saveAdminSession, clearAdminSession } from '@/lib/auth-helpers';
 import { trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
-
-// ─── Lazy Firebase Auth Loader ────────────────────────────────────────────────
-// Dynamically imported only when OTP is requested so the initial page
-// and admin login (password-based) do not evaluate Firebase on older WebViews.
-let _firebaseAuthModule = null;
-let _firebaseInstance = null;
-
-async function getFirebaseAuth() {
-    if (!_firebaseAuthModule || !_firebaseInstance) {
-        const [fbApp, fbAuth] = await Promise.all([
-            import('@/lib/firebase'),
-            import('firebase/auth')
-        ]);
-        _firebaseInstance = fbApp.auth;
-        _firebaseAuthModule = fbAuth;
-    }
-    return { auth: _firebaseInstance, ..._firebaseAuthModule };
-}
+import { sendFirebasePhoneOtp, clearRecaptchaSlot } from '@/lib/v2/firebaseOtpRecaptcha';
 
 async function registerPushToken(userId, userType) {
     try {
@@ -221,9 +204,13 @@ function LoginContent() {
     
     const [confirmationResult, setConfirmationResult] = useState(null);
     const [pendingConfirm, setPendingConfirm] = useState(null);
-    const recaptchaInitRef = useRef(false);
-    const recaptchaVerifierRef = useRef(null);
     const [recaptchaVisible, setRecaptchaVisible] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            clearRecaptchaSlot(null, 'recaptcha-container');
+        };
+    }, []);
 
     // Auto-redirect if already logged in
     const initializedRef = useRef(false);
@@ -328,62 +315,26 @@ function LoginContent() {
         }
     };
 
-    const initRecaptcha = async () => {
-        if (recaptchaInitRef.current && window.recaptchaVerifier) return window.recaptchaVerifier;
-        try {
-            recaptchaInitRef.current = true;
-            const container = document.getElementById('recaptcha-container');
-            if (!container) { recaptchaInitRef.current = false; return null; }
-            container.innerHTML = '';
-            
-            const isNative = typeof window !== 'undefined' && (
-                window.Capacitor !== undefined || 
-                window.location.hostname === 'localhost' || 
-                window.location.hostname === '127.0.0.1' ||
-                window.location.protocol === 'capacitor:'
-            );
-            
-            if (isNative) {
-                setRecaptchaVisible(true);
-            }
-
-            const { auth: fbAuth, RecaptchaVerifier } = await getFirebaseAuth();
-
-            const verifier = new RecaptchaVerifier(fbAuth, 'recaptcha-container', {
-                size: isNative ? 'normal' : 'invisible', 
-                callback: () => {
-                    setError('');
-                    if (isNative) setRecaptchaVisible(false);
-                },
-                'expired-callback': () => { 
-                    setError('reCAPTCHA expired. Please try again.'); 
-                    recaptchaInitRef.current = false; 
-                    if (isNative) setRecaptchaVisible(true);
-                }
-            });
-            await verifier.render();
-            window.recaptchaVerifier = verifier;
-            recaptchaVerifierRef.current = verifier;
-            return verifier;
-        } catch (e) {
-            console.error('[Recaptcha] Init error:', e);
-            recaptchaInitRef.current = false;
-            setRecaptchaVisible(false);
-            return null;
-        }
-    };
-
     // Send OTP via Firebase
     const sendOtp = async () => {
         if (phone.length !== 10) { setError('Enter a valid 10-digit mobile number'); return false; }
         setLoading(true); setError('');
+        const isNative = typeof window !== 'undefined' && (
+            window.Capacitor !== undefined ||
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1' ||
+            window.location.protocol === 'capacitor:'
+        );
         try {
-            const { auth: fbAuth, signInWithPhoneNumber } = await getFirebaseAuth();
-            let verifier = recaptchaVerifierRef.current || window.recaptchaVerifier;
-            if (!verifier) verifier = await initRecaptcha();
-            if (!verifier) throw new Error('Security check failed. Please refresh.');
-            
-            const result = await signInWithPhoneNumber(fbAuth, `+91${phone}`, verifier);
+            const result = await sendFirebasePhoneOtp({
+                phoneE164: `+91${phone}`,
+                containerId: 'recaptcha-container',
+                size: isNative ? 'normal' : 'invisible',
+                onChallengeVisible: (vis) => {
+                    if (isNative) setRecaptchaVisible(vis);
+                },
+                onExpired: () => setError('reCAPTCHA expired. Please try again.'),
+            });
             setConfirmationResult(result);
             setOtp(['', '', '', '', '', '']);
             trackVisitorEvent('otp_requested', `OTP requested on classic login (+91 ${phone})`, { phone }, {
@@ -394,7 +345,7 @@ function LoginContent() {
             console.error('[SendOTP] Error:', err);
             if (err.code === 'auth/too-many-requests') setError('Too many attempts. Please wait 30 minutes.');
             else setError(err.message || 'Failed to send OTP. Please try again.');
-            recaptchaInitRef.current = false;
+            setRecaptchaVisible(false);
             return false;
         } finally {
             setLoading(false);

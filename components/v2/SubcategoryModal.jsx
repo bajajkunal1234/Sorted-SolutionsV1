@@ -7,6 +7,7 @@ import { X, ChevronRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from './SlidingThumbnail';
 import { useModalScrollLock } from '@/lib/v2/modalScrollLock';
+import { startNavigationFeedback } from '@/lib/v2/clickFeedback';
 
 export default function SubcategoryModal({ category = null, onClose = () => {} }) {
     const router = useRouter();
@@ -39,8 +40,10 @@ export default function SubcategoryModal({ category = null, onClose = () => {} }
     const subcategories = activeCat.subcategories || [];
 
     const handleSelectSub = (sub) => {
+        const dest = `/services/${activeCat.slug}/${sub.slug}`;
+        startNavigationFeedback(`Opening ${sub.name || activeCat.name}…`, dest);
         onClose();
-        router.push(`/services/${activeCat.slug}/${sub.slug}`);
+        router.push(dest);
     };
 
     return (
