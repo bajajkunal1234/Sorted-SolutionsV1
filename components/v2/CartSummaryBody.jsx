@@ -159,7 +159,7 @@ export default function CartSummaryBody({ onCheckoutClick, compact = false }) {
                 }}
             >
                 <ShieldCheck size={15} />
-                <span>30-day service warranty + GST invoice included</span>
+                <span>30-day service warranty + Payable at visit</span>
             </div>
 
             <Link

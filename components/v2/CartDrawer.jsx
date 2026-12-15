@@ -34,17 +34,19 @@ export default function CartDrawer() {
                         onClick={() => setCartOpen(false)}
                         aria-label="Close cart"
                         style={{
-                            border: 'none',
+                            border: '1px solid #cbd5e1',
                             background: '#f1f5f9',
+                            color: '#0f172a',
                             borderRadius: 999,
-                            width: 32,
-                            height: 32,
+                            width: 34,
+                            height: 34,
                             display: 'grid',
                             placeItems: 'center',
                             cursor: 'pointer',
+                            flexShrink: 0,
                         }}
                     >
-                        <X size={16} />
+                        <X size={17} color="#0f172a" strokeWidth={2.4} />
                     </button>
                 </div>
                 <div className="v2-sheet-body">

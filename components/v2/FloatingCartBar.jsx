@@ -36,7 +36,7 @@ export default function FloatingCartBar() {
                     {formatINR(totals.grandTotal)}
                 </div>
                 <div style={{ fontSize: 11, color: '#cbd5e1' }}>
-                    Incl. GST · Tap to edit cart
+                    Payable at visit
                 </div>
             </button>
 
@@ -56,7 +56,7 @@ export default function FloatingCartBar() {
                     flexShrink: 0,
                 }}
             >
-                <span>Checkout</span>
+                <span>Book</span>
                 <ArrowRight size={15} />
             </Link>
         </div>
