@@ -42,6 +42,19 @@ function formatDateTab(dateStr) {
     }
 }
 
+function pickDefaultSlot(daySlots = []) {
+    if (!Array.isArray(daySlots) || daySlots.length === 0) return null;
+    return (
+        daySlots.find(
+            (s) =>
+                s.available &&
+                (/afternoon\s*2\s*to\s*3/i.test(s.label || '') || s.startTime === '14:00')
+        ) ||
+        daySlots.find((s) => s.available) ||
+        null
+    );
+}
+
 export default function CheckoutClient() {
     const {
         items,
@@ -73,7 +86,7 @@ export default function CheckoutClient() {
     const [selectedDate, setSelectedDate] = useState('');
     const [selectedSlot, setSelectedSlot] = useState('');
 
-    const [paymentMethod, setPaymentMethod] = useState('online');
+    const [paymentMethod, setPaymentMethod] = useState('pay_after_service');
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [pendingOrder, setPendingOrder] = useState(null);
@@ -115,8 +128,8 @@ export default function CheckoutClient() {
                         const firstWithAvailable =
                             dates.find(d => (json.data[d] || []).some(s => s.available)) || dates[0];
                         setSelectedDate(firstWithAvailable);
-                        const firstSlot = (json.data[firstWithAvailable] || []).find(s => s.available);
-                        if (firstSlot) setSelectedSlot(firstSlot.label);
+                        const defaultSlot = pickDefaultSlot(json.data[firstWithAvailable] || []);
+                        if (defaultSlot) setSelectedSlot(defaultSlot.label);
                     }
                 }
             } catch (_) {
@@ -453,7 +466,25 @@ export default function CheckoutClient() {
     }
 
     return (
-        <div className="v2-container" style={{ paddingTop: 22 }}>
+        <>
+            <div
+                style={{
+                    width: '100%',
+                    background: '#dcfce7',
+                    borderBottom: '1px solid #bbf7d0',
+                    padding: '9px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                }}
+            >
+                <CheckCircle2 size={17} fill="#059669" color="#ffffff" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: '#065f46', lineHeight: 1.3 }}>
+                    Pay ₹0 Now · Visit fee 100% adjusted in repair bill
+                </span>
+            </div>
+            <div className="v2-container" style={{ paddingTop: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                 <Link
                     href="/services"
@@ -643,7 +674,7 @@ export default function CheckoutClient() {
                                                 type="button"
                                                 onClick={() => {
                                                     setSelectedDate(dateKey);
-                                                    const avail = (slotsMap[dateKey] || []).find(s => s.available);
+                                                    const avail = pickDefaultSlot(slotsMap[dateKey] || []);
                                                     setSelectedSlot(avail ? avail.label : '');
                                                 }}
                                                 style={{
@@ -865,5 +896,6 @@ export default function CheckoutClient() {
                 </aside>
             </form>
         </div>
+        </>
     );
 }
