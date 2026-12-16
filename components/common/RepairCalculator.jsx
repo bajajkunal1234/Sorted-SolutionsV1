@@ -312,7 +312,7 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                 left: 0,
                 right: 0,
                 bottom: 0,
-                width: '100vw',
+                width: '100%',
                 maxWidth: '100vw',
                 height: '100dvh',
                 maxHeight: '100dvh',
@@ -326,10 +326,10 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
         >
 
             {/* ── TOP BAR ── */}
-            <div style={{ backgroundColor: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-primary)', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 14px 10px', flexShrink: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="repair-calculator-header" style={{ backgroundColor: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-primary)', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 14px 10px', flexShrink: 0, boxSizing: 'border-box' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                             <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
                                 {onlyParts ? '📦 Handover Spare Parts' : (invoiceLabel && invoiceLabel.toLowerCase().includes('purchase') ? '🛒 Purchase Spare Parts' : '🧮 Job Repair Estimate')}
                             </span>
@@ -356,7 +356,7 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                     <button 
                         onClick={onClose} 
                         disabled={loading || parentLoading}
-                        style={{ background: 'none', border: 'none', cursor: (loading || parentLoading) ? 'not-allowed' : 'pointer', padding: '4px', color: 'var(--text-secondary)', marginTop: '-2px', opacity: (loading || parentLoading) ? 0.5 : 1 }}
+                        style={{ background: 'none', border: 'none', cursor: (loading || parentLoading) ? 'not-allowed' : 'pointer', padding: '4px', color: 'var(--text-secondary)', marginTop: '-2px', flexShrink: 0, opacity: (loading || parentLoading) ? 0.5 : 1 }}
                     >
                         <X size={22} />
                     </button>
@@ -370,13 +370,23 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         placeholder="Search spare parts & services..."
-                        style={{ paddingLeft: '32px', width: '100%', fontSize: '14px', padding: '10px 10px 10px 32px' }}
+                        style={{ width: '100%', fontSize: '14px', padding: search ? '10px 32px' : '10px 10px 10px 32px', boxSizing: 'border-box' }}
                     />
+                    {search && (
+                        <button
+                            type="button"
+                            onClick={() => setSearch('')}
+                            aria-label="Clear search"
+                            style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                            <X size={14} />
+                        </button>
+                    )}
                 </div>
 
                 {/* Filter pills */}
                 {!hideParts && !onlyParts && (
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         <button style={pillStyle(filter === 'all')}     onClick={() => setFilter('all')}>All</button>
                         <button style={pillStyle(filter === 'product')} onClick={() => setFilter('product')}><Package size={11} style={{ marginRight: '4px', verticalAlign: 'middle' }} />Parts</button>
                         <button style={pillStyle(filter === 'service')} onClick={() => setFilter('service')}><Wrench  size={11} style={{ marginRight: '4px', verticalAlign: 'middle' }} />Services</button>
@@ -397,13 +407,12 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                 style={{
                     flex: '1 1 0%',
                     minHeight: 0,
-                    height: '100%',
                     width: '100%',
                     overflowY: 'auto',
                     overflowX: 'hidden',
                     WebkitOverflowScrolling: 'touch',
                     padding: '12px 10px',
-                    paddingBottom: basket.length > 0 ? 'calc(95px + env(safe-area-inset-bottom, 16px))' : 'calc(24px + env(safe-area-inset-bottom, 16px))',
+                    paddingBottom: basket.length > 0 ? '20px' : 'calc(24px + env(safe-area-inset-bottom, 16px))',
                     boxSizing: 'border-box'
                 }}
             >
@@ -452,7 +461,7 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                             </div>
                         )}
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                        <div className="repair-calculator-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
                             {visible.map(item => {
                                 const isService = item.type === 'service' || item.product_type === 'service';
                                 const inBasket  = basket.find(b => b.id === item.id);
@@ -468,6 +477,7 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                                             border: `2px solid ${qty > 0 ? accent : 'var(--border-primary)'}`,
                                             borderRadius: '12px',
                                             padding: '12px',
+                                            minWidth: 0,
                                             cursor: 'pointer',
                                             transition: 'all 0.15s',
                                             position: 'relative',
@@ -488,7 +498,7 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                                         )}
 
                                         {/* ── Name only — price intentionally hidden ── */}
-                                        <div style={{ fontSize: '13px', fontWeight: 600, lineHeight: '1.3', paddingRight: '16px' }}>{item.name}</div>
+                                        <div style={{ fontSize: '13px', fontWeight: 600, lineHeight: '1.3', paddingRight: '16px', overflowWrap: 'anywhere' }}>{item.name}</div>
 
                                         {/* Qty controls if already in basket */}
                                         {qty > 0 && (
@@ -515,20 +525,20 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                                 </button>
                                 {showManual && (
                                     <div style={{ padding: '0 12px 12px', display: 'grid', gap: '8px' }}>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
-                                            <input className="form-input" placeholder="Item / Service name" value={manualItem.name} onChange={e => setManualItem(p => ({ ...p, name: e.target.value }))} style={{ fontSize: '14px', padding: '10px' }} />
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: '8px' }}>
+                                            <input className="form-input" placeholder="Item / Service name" value={manualItem.name} onChange={e => setManualItem(p => ({ ...p, name: e.target.value }))} style={{ fontSize: '14px', padding: '10px', minWidth: 0 }} />
                                             {!hideParts ? (
-                                                <select value={manualItem.type} onChange={e => setManualItem(p => ({ ...p, type: e.target.value }))} className="form-input" style={{ fontSize: '13px', padding: '10px' }}>
+                                                <select value={manualItem.type} onChange={e => setManualItem(p => ({ ...p, type: e.target.value }))} className="form-input" style={{ fontSize: '13px', padding: '10px', width: 'auto' }}>
                                                     <option value="product">Part</option>
                                                     <option value="service">Service</option>
                                                 </select>
                                             ) : (
-                                                <div className="form-input" style={{ fontSize: '13px', padding: '10px', display: 'flex', alignItems: 'center', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Service</div>
+                                                <div className="form-input" style={{ fontSize: '13px', padding: '10px', width: 'auto', display: 'flex', alignItems: 'center', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Service</div>
                                             )}
                                         </div>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px', alignItems: 'center' }}>
-                                            <input className="form-input" type="number" placeholder="Price (₹)" value={manualItem.rate} onChange={e => setManualItem(p => ({ ...p, rate: e.target.value }))} style={{ fontSize: '14px', padding: '10px' }} />
-                                            <button onClick={addManual} style={{ padding: '10px 18px', backgroundColor: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontWeight: 700, fontSize: '14px' }}>+ Add</button>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: '8px', alignItems: 'center' }}>
+                                            <input className="form-input" type="number" placeholder="Price (₹)" value={manualItem.rate} onChange={e => setManualItem(p => ({ ...p, rate: e.target.value }))} style={{ fontSize: '14px', padding: '10px', minWidth: 0 }} />
+                                            <button onClick={addManual} style={{ padding: '10px 18px', backgroundColor: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontWeight: 700, fontSize: '14px', whiteSpace: 'nowrap' }}>+ Add</button>
                                         </div>
                                     </div>
                                 )}
@@ -540,7 +550,7 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
 
             {/* ── STICKY BASKET ── */}
             {basket.length > 0 && (
-                <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1300, backgroundColor: 'var(--bg-elevated)', borderTop: '2px solid var(--border-primary)', boxShadow: '0 -4px 20px rgba(0,0,0,0.2)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+                <div className="repair-calculator-basket" style={{ flexShrink: 0, width: '100%', zIndex: 1300, backgroundColor: 'var(--bg-elevated)', borderTop: '2px solid var(--border-primary)', boxShadow: '0 -4px 20px rgba(0,0,0,0.2)', paddingBottom: 'env(safe-area-inset-bottom, 0px)', boxSizing: 'border-box' }}>
 
                     {/* Expanded basket items */}
                     {basketOpen && (
@@ -594,10 +604,10 @@ export default function RepairCalculator({ job, onCreateQuotation, onCreateInvoi
                     )}
 
                     {/* Basket summary bar */}
-                    <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ padding: '10px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                         <button
                             onClick={() => setBasketOpen(p => !p)}
-                            style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'none', border: 'none', cursor: 'pointer', flex: 1, textAlign: 'left', padding: 0 }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'none', border: 'none', cursor: 'pointer', flex: '1 1 120px', minWidth: 0, textAlign: 'left', padding: 0 }}
                         >
                             <div style={{ position: 'relative', display: 'inline-flex' }}>
                                 <ShoppingCart size={22} color="var(--color-primary)" />
