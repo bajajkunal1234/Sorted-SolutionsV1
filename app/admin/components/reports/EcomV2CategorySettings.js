@@ -39,7 +39,7 @@ import {
     Monitor,
     Smartphone
 } from 'lucide-react';
-import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
+import { ALL_SERVICES_PAGE_SLUG, V2_CATEGORIES, getCategoryOrHubBySlug } from '@/lib/v2/catalogConfig';
 import SlidingThumbnail from '@/components/v2/SlidingThumbnail';
 import { uploadClientMedia } from '@/lib/v2/clientUpload';
 import {
@@ -201,7 +201,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
             const res = await fetch(`/api/v2/category-pages/${page.categorySlug}`);
             const json = await res.json();
             if (json.success && json.data) {
-                const catInfo = V2_CATEGORIES.find(c => c.slug === page.categorySlug);
+                const catInfo = getCategoryOrHubBySlug(page.categorySlug);
                 const defaultSubs = (catInfo?.subcategories || []).map(s => ({
                     slug: s.slug,
                     name: s.name,
@@ -635,7 +635,9 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
         );
     });
 
-    const activeCatData = V2_CATEGORIES.find(c => c.slug === activePage?.categorySlug) || null;
+    const activeCatData = getCategoryOrHubBySlug(activePage?.categorySlug) || null;
+    const activePageLiveUrl = activePage ? (activePage.url || `/services/${activePage.categorySlug}`) : '';
+    const activeSectionDefaultSlug = activePage?.categorySlug === ALL_SERVICES_PAGE_SLUG ? 'all' : activePage?.categorySlug;
 
     return (
         <div style={{ padding: 'var(--spacing-md)', maxWidth: 1280, margin: '0 auto' }}>
@@ -689,13 +691,13 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                 color: 'var(--exec-accent-muted)',
                                 border: '1px solid var(--border-primary)'
                             }}>
-                                6 Categories
+                                {pages.length || 7} Pages
                             </span>
                         </h1>
                         <p style={{ margin: '3px 0 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
                             {activePage
-                                ? `Live URL: /services/${activePage.categorySlug}`
-                                : 'Configure the 6 main category pages with hero banners, services carousel, and "Select your appliance type" section.'}
+                                ? `Live URL: ${activePageLiveUrl}`
+                                : 'Configure /services and the main category pages with hero banners, services carousel, sections, FAQs & reviews.'}
                         </p>
                     </div>
                 </div>
@@ -703,7 +705,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                 {activePage && (
                     <div className="ecom-v2-header-actions">
                         <a
-                            href={`/services/${activePage.categorySlug}`}
+                            href={activePageLiveUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             style={{
@@ -790,7 +792,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                     alignItems: 'center',
                     gap: 8
                 }}>
-                    <CheckCircle2 size={18} /> Category page saved! Changes are live on /services/{activePage?.categorySlug}.
+                    <CheckCircle2 size={18} /> Category page saved! Changes are live on {activePageLiveUrl}.
                 </div>
             )}
 
@@ -834,7 +836,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                             gap: 16
                         }}>
                             {filteredPages.map(page => {
-                                const catMeta = V2_CATEGORIES.find(c => c.slug === page.categorySlug);
+                                const catMeta = getCategoryOrHubBySlug(page.categorySlug);
+                                const cardLiveUrl = page.url || `/services/${page.categorySlug}`;
 
                                 return (
                                     <div
@@ -906,7 +909,11 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                                         {catMeta?.tagline || `Expert ${page.categoryName} repair services`}
                                                     </div>
                                                     <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, fontWeight: 600 }}>
-                                                        Includes {page.subcategoriesCount || catMeta?.subcategories?.length || 3} subcategories
+                                                        {page.isHubPage
+                                                            ? (page.subcategoriesCount > 0
+                                                                ? `Includes ${page.subcategoriesCount} appliance filter cards`
+                                                                : `Live URL: ${cardLiveUrl} · All appliances & custom sections`)
+                                                            : `Includes ${page.subcategoriesCount ?? catMeta?.subcategories?.length ?? 3} subcategories`}
                                                     </div>
                                                 </div>
                                             </div>
@@ -936,7 +943,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                                             </button>
 
                                             <a
-                                                href={`/services/${page.categorySlug}`}
+                                                href={cardLiveUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 style={{
@@ -2543,10 +2550,10 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                             <EcomV2HomepageSectionsBuilder
                                 sections={pageConfig.sections || []}
                                 onChange={(nextSections) => setPageConfig(prev => ({ ...prev, sections: nextSections }))}
-                                entityLabel={`${activePage.categoryName} Page`}
-                                basePath={`/services/${activePage.categorySlug}`}
-                                defaultCategorySlug={activePage.categorySlug}
-                                emptyDescription={`Add custom Image / GIF Banners, Video Showcases, or Service Carousels tailored for ${activePage.categoryName}. They appear on /services/${activePage.categorySlug} directly below the main booking grid.`}
+                                entityLabel={`${activePage.categoryName}`}
+                                basePath={activePageLiveUrl}
+                                defaultCategorySlug={activeSectionDefaultSlug}
+                                emptyDescription={`Add custom Image / GIF Banners, Video Showcases, or Service Carousels tailored for ${activePage.categoryName}. They appear on ${activePageLiveUrl} directly below the main booking grid.`}
                             />
                         </div>
                     )}
@@ -2557,7 +2564,7 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                             whyChooseUs={pageConfig.whyChooseUs}
                             onChange={(nextWcu) => setPageConfig(prev => ({ ...prev, whyChooseUs: nextWcu }))}
                             categoryName={activePage.categoryName}
-                            basePath={`/services/${activePage.categorySlug}`}
+                            basePath={activePageLiveUrl}
                         />
                     )}
 
@@ -2566,10 +2573,10 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                         <EcomV2HomepageFaqsTab
                             homepageFaqs={pageConfig.faqs}
                             onChange={(nextFaqs) => setPageConfig(prev => ({ ...prev, faqs: nextFaqs }))}
-                            entityLabel={`${activePage.categoryName} Page`}
-                            basePath={`/services/${activePage.categorySlug}`}
+                            entityLabel={`${activePage.categoryName}`}
+                            basePath={activePageLiveUrl}
                             strictOptIn={true}
-                            descriptionText={`Displayed on /services/${activePage.categorySlug} in your configured section order with Google FAQPage SEO schema.`}
+                            descriptionText={`Displayed on ${activePageLiveUrl} in your configured section order with Google FAQPage SEO schema.`}
                         />
                     )}
 
@@ -2580,8 +2587,8 @@ export default function EcomV2CategorySettings({ onBack, onOpenProcessTemplates 
                             onChangeTrustedReviews={(nextRev) => setPageConfig(prev => ({ ...prev, trustedReviews: nextRev }))}
                             servingAreas={pageConfig.servingAreas}
                             onChangeServingAreas={(nextAreas) => setPageConfig(prev => ({ ...prev, servingAreas: nextAreas }))}
-                            entityLabel={`${activePage.categoryName} Page`}
-                            basePath={`/services/${activePage.categorySlug}`}
+                            entityLabel={`${activePage.categoryName}`}
+                            basePath={activePageLiveUrl}
                             strictOptIn={true}
                         />
                     )}

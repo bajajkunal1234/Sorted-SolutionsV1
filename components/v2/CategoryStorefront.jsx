@@ -23,7 +23,7 @@ import {
     Check
 } from 'lucide-react';
 import { useV2Cart } from './CartContext';
-import { formatINR, slugifyServiceName } from '@/lib/v2/catalogConfig';
+import { ALL_SERVICES_PAGE_SLUG, formatINR, slugifyServiceName } from '@/lib/v2/catalogConfig';
 import CartSummaryBody from './CartSummaryBody';
 import SlidingThumbnail from './SlidingThumbnail';
 import WebServiceModal from './WebServiceModal';
@@ -157,7 +157,8 @@ export default function CategoryStorefront({
     const [categoryParamState, setCategoryParamState] = useState(() => searchParams?.get('category') || null);
 
     const activeFilterCategory = useMemo(() => {
-        if (!Array.isArray(filterCategories) || filterCategories.length === 0 || category) return null;
+        if (!Array.isArray(filterCategories) || filterCategories.length === 0) return null;
+        if (category && category.slug !== ALL_SERVICES_PAGE_SLUG) return null;
         if (!categoryParamState) return null;
         const norm = categoryParamState.toLowerCase();
         return filterCategories.find(c => String(c.slug || '').toLowerCase() === norm) || null;
@@ -338,6 +339,13 @@ export default function CategoryStorefront({
         const subIdClean = (subObj?.id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
         const matched = categoryFilteredServices.filter(s => {
+            if (category?.slug === ALL_SERVICES_PAGE_SLUG) {
+                const catSlugClean = (s.categorySlug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                const catNameClean = (s.categoryName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (catSlugClean && (catSlugClean === targetClean || (subNameClean && catSlugClean === subNameClean))) return true;
+                if (catNameClean && (catNameClean === targetClean || (subNameClean && catNameClean === subNameClean))) return true;
+            }
+
             const subClean = (s.subcategory || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             const subRaw = (s.subcategory || '').toLowerCase();
 
@@ -1135,8 +1143,8 @@ export default function CategoryStorefront({
                 <div className="v2-cat-mobile-pad">
                     <div className="v2-cat-mobile-divider" style={{ height: 1, backgroundColor: '#f1f5f9', margin: '18px 0' }} />
 
-                    {/* Optional Category Filter Strip (used on /booking quick-book hub) */}
-                    {!category && Array.isArray(filterCategories) && filterCategories.length > 0 && (
+                    {/* Optional Category Filter Strip (used on /services hub & /booking) */}
+                    {(!category || category?.slug === ALL_SERVICES_PAGE_SLUG) && Array.isArray(filterCategories) && filterCategories.length > 0 && (
                         <div style={{ marginBottom: 16 }}>
                             <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                                 Filter by Appliance
@@ -1447,8 +1455,13 @@ export default function CategoryStorefront({
                                                             paddingTop: 6,
                                                             borderTop: '1px solid #f1f5f9'
                                                         }}>
-                                                            <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
-                                                                {formatPrice(service.price || service.sale_price || service.selling_price || 299)}
+                                                            <div>
+                                                                <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', lineHeight: 1.2 }}>
+                                                                    {formatPrice(service.price || service.sale_price || service.selling_price || 299)}
+                                                                </div>
+                                                                <div style={{ fontSize: 10, fontWeight: 500, color: '#64748b', lineHeight: 1.2, marginTop: 1 }}>
+                                                                    Pay on Visit
+                                                                </div>
                                                             </div>
 
                                                             {qty === 0 ? (

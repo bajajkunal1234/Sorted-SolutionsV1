@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getCategoryBySlug } from '@/lib/v2/catalogConfig';
+import { getCategoryOrHubBySlug } from '@/lib/v2/catalogConfig';
 import { loadV2RateCardPageData } from '@/lib/v2/rateCardLoader';
 import { createServerSupabase } from '@/lib/supabase-server';
 import RateCardView from '@/components/v2/RateCardView';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }) {
     const slug = params.category;
-    const category = getCategoryBySlug(slug);
+    const category = getCategoryOrHubBySlug(slug);
     if (!category) {
         return { title: 'Standard Rate Card | Sorted Solutions' };
     }

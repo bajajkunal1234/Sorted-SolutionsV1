@@ -1,7 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { getCategoryBySlug } from '@/lib/v2/catalogConfig';
+import { ALL_SERVICES_PAGE_SLUG, getCategoryOrHubBySlug } from '@/lib/v2/catalogConfig';
 import { getCategoryDefaultConfig } from '@/lib/v2/categoryPageDefaults';
 import { getRateCardDefaultConfig } from '@/lib/v2/rateCardDefaults';
 import { getDefaultTemplateIdForCategory } from '@/lib/v2/processTemplates';
@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request, { params }) {
     try {
         const { category: categorySlug } = params;
-        const catalogInfo = getCategoryBySlug(categorySlug);
+        const catalogInfo = getCategoryOrHubBySlug(categorySlug);
         const categoryName = catalogInfo?.name || categorySlug;
 
         const sectionId = `ecom-v2-cat-${categorySlug}`;
@@ -152,7 +152,7 @@ async function handleSave(request, params) {
     try {
         const { category: categorySlug } = params;
         const body = await request.json();
-        const catalogInfo = getCategoryBySlug(categorySlug);
+        const catalogInfo = getCategoryOrHubBySlug(categorySlug);
         const categoryName = catalogInfo?.name || categorySlug;
 
         const sectionId = `ecom-v2-cat-${categorySlug}`;
@@ -176,7 +176,7 @@ async function handleSave(request, params) {
             section_id: sectionId,
             extra_config: {
                 ...sanitizedBody,
-                page_slug: `v2/services/${categorySlug}`,
+                page_slug: categorySlug === ALL_SERVICES_PAGE_SLUG ? 'services' : `v2/services/${categorySlug}`,
                 categorySlug,
                 categoryName
             },
@@ -196,6 +196,9 @@ async function handleSave(request, params) {
 
         try { invalidateServerCatalogCache(); } catch (_) {}
         try {
+            if (categorySlug === ALL_SERVICES_PAGE_SLUG) {
+                revalidatePath('/services');
+            }
             revalidatePath(`/services/${categorySlug}`);
             revalidatePath(`/services/${categorySlug}/rate-card`);
         } catch (_) {}
