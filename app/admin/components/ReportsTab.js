@@ -33,7 +33,7 @@ import { categoryGroups, settingsByCategory } from '@/lib/data/websiteSettingsDa
 
 import SQLRunnerPage from '../system/sql/page';
 
-function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onClearInitial }) {
+function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, headerRight = null, onClearInitial }) {
     const [activeSection, setActiveSection] = useState(null); // null = homepage
     const [subSection, setSubSection] = useState(null);
     const [customSubTab, setCustomSubTab] = useState(null);
@@ -299,6 +299,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, onCl
                         <Building2 size={16} />
                         Company Details
                     </button>
+                    {headerRight}
                 </div>
             </div>
 

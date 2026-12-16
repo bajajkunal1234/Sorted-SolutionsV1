@@ -14,7 +14,7 @@ import NewProductForm from './inventory/NewProductForm';
 import InventorySearchPanel from '@/components/shared/InventorySearchPanel';
 import ImportExportButtons from './shared/ImportExportButtons';
 
-function InventoryTab() {
+function InventoryTab({ headerRight = null }) {
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [categories, setCategories] = useState([]);
@@ -754,10 +754,13 @@ function InventoryTab() {
                     saveStatus={saveStatus}
                     onResetView={() => { setSearchTerm(''); setActiveTags([]); setGroupBy('none'); setSortBy('name'); setStatusFilter('active'); setViewType('table'); }}
                 />
-                <button className="btn btn-primary" onClick={() => setShowCreateForm(true)}
-                    style={{ padding: '6px 16px', fontSize: 'var(--font-size-sm)', display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
-                    <Plus size={15} /> Create
-                </button>
+                <div className="tab-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto', flexShrink: 0 }}>
+                    <button className="btn btn-primary" onClick={() => setShowCreateForm(true)}
+                        style={{ padding: '6px 16px', fontSize: 'var(--font-size-sm)', display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                        <Plus size={15} /> Create
+                    </button>
+                    {headerRight}
+                </div>
             </div>
 
             {/* Row 2: Columns + Refresh + Pagination & Item Count (Single Row) */}

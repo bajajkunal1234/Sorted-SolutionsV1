@@ -138,7 +138,7 @@ function applyTags(jobs, tags, searchTerm) {
 }
 
 // ─── Component ────────────────────────────────────────────────────
-function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, initialViewNameToOpen, onClearInitial }) {
+function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, initialViewNameToOpen, headerRight = null, onClearInitial }) {
     const [jobs, setJobs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [isSyncing, setIsSyncing] = useState(false);
@@ -616,6 +616,11 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
                     showAssignee={true}
                     hideSortGroup={viewType === 'map'}
                 />
+                {headerRight && (
+                    <div className="tab-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto', flexShrink: 0 }}>
+                        {headerRight}
+                    </div>
+                )}
             </div>
 
             {/* ── Row 2: View Types + Refresh + Count + Create ── */}

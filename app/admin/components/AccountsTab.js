@@ -32,7 +32,7 @@ import CollectPaymentFlow from '@/components/shared/CollectPaymentFlow';
 import PrintAgreementModal from './reports/PrintAgreementModal';
 import { formatMobileNumber } from '@/lib/utils/validation';
 
-function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSubTab, onClearInitial }) {
+function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSubTab, headerRight = null, onClearInitial }) {
     const [activeTab, setActiveTab] = useState('accounts');
 
     const [ledgers, setLedgers] = useState([]);
@@ -2637,6 +2637,7 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
                             <Plus size={15} /> Collect Payment
                         </button>
                     )}
+                    {headerRight}
                 </div>
             </div>
 

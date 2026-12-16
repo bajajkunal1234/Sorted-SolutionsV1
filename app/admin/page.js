@@ -357,6 +357,10 @@ export default function AdminApp() {
     ]
 
     const renderTabContent = () => {
+        const adminBell = adminId ? (
+            <NotificationBell recipientId={adminId} recipientType="admin" theme="dark" />
+        ) : null
+
         switch (activeTab) {
             case 'jobs':
                 return (
@@ -366,6 +370,7 @@ export default function AdminApp() {
                         initialViewType={jobsViewTypeToOpen}
                         initialActiveTags={jobsActiveTagsToOpen}
                         initialViewNameToOpen={jobsViewNameToOpen}
+                        headerRight={adminBell}
                         onClearInitial={() => {
                             setJobsViewTypeToOpen(null);
                             setJobsActiveTagsToOpen(null);
@@ -378,7 +383,8 @@ export default function AdminApp() {
                     <div className="dashboard-placeholder" style={{ position: 'relative' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: '600px', margin: '0 auto 20px auto', position: 'relative' }}>
                             <h2 style={{ margin: 0 }}>Dashboard</h2>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                {adminBell}
                                 <button
                                     onClick={handleAdminLogout}
                                     title="Log Out"
@@ -425,6 +431,7 @@ export default function AdminApp() {
                         onCustomerOpened={() => setCustomerToOpen(null)} 
                         initialForm={accountsFormToOpen}
                         initialSubTab={accountsSubTabToOpen}
+                        headerRight={adminBell}
                         onClearInitial={() => {
                             setAccountsFormToOpen(null);
                             setAccountsSubTabToOpen(null);
@@ -432,13 +439,14 @@ export default function AdminApp() {
                     />
                 )
             case 'inventory':
-                return <InventoryTab />
+                return <InventoryTab headerRight={adminBell} />
             case 'reports':
                 return (
                     <ReportsTab 
                         initialSection={reportsSectionToOpen}
                         initialSubSection={reportsSubSectionToOpen}
                         initialTechSubTab={techSubTabToOpen}
+                        headerRight={adminBell}
                         onClearInitial={() => {
                             setReportsSectionToOpen(null);
                             setReportsSubSectionToOpen(null);
@@ -571,31 +579,6 @@ export default function AdminApp() {
                         >
                             ×
                         </button>
-                    </div>
-                </div>
-            )}
-
-            {/* Persistent Admin Alert Bar across all tabs */}
-            {adminId && (
-                <div
-                    style={{
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '6px 14px',
-                        backgroundColor: 'var(--bg-elevated)',
-                        borderBottom: '1px solid var(--border-primary)',
-                        position: 'relative',
-                        zIndex: 400,
-                        minHeight: '40px',
-                    }}
-                >
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em' }}>
-                        Sorted Admin
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative' }}>
-                        <NotificationBell recipientId={adminId} recipientType="admin" theme="dark" />
                     </div>
                 </div>
             )}

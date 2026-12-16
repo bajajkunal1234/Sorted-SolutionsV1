@@ -319,28 +319,30 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
     );
 
     return (
-        <div style={{ position: 'relative' }} ref={dropdownRef}>
+        <div style={{ position: 'relative', zIndex: isOpen ? 9500 : 'auto', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }} ref={dropdownRef}>
 
             {/* ── Bell Button ── */}
             <button
+                type="button"
                 onClick={() => setIsOpen(prev => !prev)}
+                aria-label="Notifications"
                 style={{
                     position: 'relative', background: 'none', border: 'none',
-                    cursor: 'pointer', padding: '8px',
+                    cursor: 'pointer', padding: '6px',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     transition: 'background 0.15s',
                 }}
                 onMouseEnter={e => e.currentTarget.style.background = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}
                 onMouseLeave={e => e.currentTarget.style.background = 'none'}
             >
-                <Bell size={22} style={{ color: isDark ? '#cbd5e1' : '#4b5563' }} />
+                <Bell size={20} style={{ color: isDark ? '#cbd5e1' : '#4b5563' }} />
                 {unreadCount > 0 && (
                     <div style={{
-                        position: 'absolute', top: '3px', right: '3px',
+                        position: 'absolute', top: '1px', right: '1px',
                         backgroundColor: '#ef4444',
                         color: '#fff', fontSize: '10px', fontWeight: 700,
-                        height: '17px', minWidth: '17px', padding: '0 4px',
+                        height: '16px', minWidth: '16px', padding: '0 4px',
                         borderRadius: '99px', display: 'flex',
                         alignItems: 'center', justifyContent: 'center',
                         border: `2px solid ${isDark ? '#0d1321' : '#ffffff'}`,
