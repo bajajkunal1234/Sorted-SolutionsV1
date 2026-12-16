@@ -2579,28 +2579,9 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
 
     return (
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-            {/* Row 1: Header — title + unified Odoo-style search/filter panel */}
+            {/* Row 1: Header — title + actions & bell */}
             <div className="tab-header-row" style={{ padding: '8px 12px', backgroundColor: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-primary)', display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
                 <span className="tab-title" style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, color: 'var(--text-primary)', flexShrink: 0 }}>Accounts</span>
-                <AccountsSearchPanel
-                    tab={activeTab}
-                    searchTerm={searchTerm}
-                    onSearchChange={setSearchTerm}
-                    groupBy={activeTab === 'accounts' ? groupBy : txGroupBy}
-                    onGroupByChange={activeTab === 'accounts' ? setGroupBy : setTxGroupBy}
-                    sortBy={activeTab === 'accounts' ? sortBy : txSortBy}
-                    onSortByChange={activeTab === 'accounts' ? setSortBy : setTxSortBy}
-                    activeTags={activeTab === 'accounts' ? activeTags : txActiveTags}
-                    onAddTag={handleAddTag}
-                    onRemoveTag={handleRemoveTag}
-                    savedViews={savedViews}
-                    onSaveNamedView={handleSaveNamedView}
-                    onApplyView={applyView}
-                    onDeleteView={deleteView}
-                    onSetDefaultView={setDefaultView}
-                    saveStatus={saveStatus}
-                    onResetView={handleResetView}
-                />
                 <div className="tab-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', flexShrink: 0 }}>
                     {activeTab === 'sales' && (
                         <button 
@@ -2650,7 +2631,30 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
                 ))}
             </div>
 
-            {/* Row 3: View Type Toggles + Columns + Refresh + Count */}
+            {/* Row 3: Search / Filter Bar */}
+            <div className="tab-search-row" style={{ padding: '8px 12px', backgroundColor: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-primary)', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                <AccountsSearchPanel
+                    tab={activeTab}
+                    searchTerm={searchTerm}
+                    onSearchChange={setSearchTerm}
+                    groupBy={activeTab === 'accounts' ? groupBy : txGroupBy}
+                    onGroupByChange={activeTab === 'accounts' ? setGroupBy : setTxGroupBy}
+                    sortBy={activeTab === 'accounts' ? sortBy : txSortBy}
+                    onSortByChange={activeTab === 'accounts' ? setSortBy : setTxSortBy}
+                    activeTags={activeTab === 'accounts' ? activeTags : txActiveTags}
+                    onAddTag={handleAddTag}
+                    onRemoveTag={handleRemoveTag}
+                    savedViews={savedViews}
+                    onSaveNamedView={handleSaveNamedView}
+                    onApplyView={applyView}
+                    onDeleteView={deleteView}
+                    onSetDefaultView={setDefaultView}
+                    saveStatus={saveStatus}
+                    onResetView={handleResetView}
+                />
+            </div>
+
+            {/* Row 4: View Type Toggles + Columns + Refresh + Count */}
             <div className="tab-controls-row" style={{ padding: '6px 12px', backgroundColor: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-primary)', display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                 {/* View toggles */}
                 <select 
