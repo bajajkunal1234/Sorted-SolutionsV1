@@ -15,7 +15,7 @@ export async function GET(request, { params }) {
                 product:products(id, name, category),
                 brand:brands(id, name),
                 issue:issues(id, title, category, description),
-                assigned_technician:technicians(id, name, mobile)
+                assigned_technician:technicians!jobs_technician_id_fkey(id, name, mobile)
             `)
             .eq('id', id)
             .single()

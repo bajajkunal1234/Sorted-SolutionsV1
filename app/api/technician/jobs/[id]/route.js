@@ -14,7 +14,7 @@ export async function GET(request, { params }) {
             .select(`
                 *,
                 customer:accounts(*),
-                assigned_technician:technicians(id, name, phone)
+                assigned_technician:technicians!jobs_technician_id_fkey(id, name, phone)
             `)
             .eq('id', id)
             .single()

@@ -42,7 +42,7 @@ export async function GET(request) {
             .select(`
                 *,
                 customer:accounts(*),
-                assigned_technician:technicians(id, name, phone),
+                assigned_technician:technicians!jobs_technician_id_fkey(id, name, phone),
                 quotations(id, quote_number, total_amount, status),
                 sales_invoices(id, invoice_number, total_amount, status)
             `)

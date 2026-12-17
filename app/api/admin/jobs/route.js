@@ -28,7 +28,7 @@ export async function GET(request) {
             .select(`
                 *,
                 customer:accounts(*),
-                technician:technicians(*),
+                technician:technicians!jobs_technician_id_fkey(*),
                 rental:active_rentals(*),
                 amc:active_amcs(*),
                 quotations(id, quote_number, total_amount, status),
@@ -177,7 +177,7 @@ export async function POST(request) {
             'amount', 'property', 'property_id', 'rental_id', 'amc_id', 'source',
             'on_way_at', 'arrived_at', 'quotation_approved_at', 'repair_note_added_at',
             'completed_at', 'started_at', 'customer_id', 'customer_name',
-            'warranty', 'warranty_proof', 'priority_note'
+            'warranty', 'warranty_proof', 'priority_note', 'job_type', 'is_partner_job'
         ];
         const insertData = Object.fromEntries(
             Object.entries(body).filter(([k]) => ALLOWED_POST.includes(k))
@@ -287,7 +287,7 @@ export async function PUT(request) {
             'amount','property','property_id','rental_id','amc_id','source',
             'on_way_at','arrived_at','quotation_approved_at','repair_note_added_at',
             'completed_at','started_at','customer_id','customer_name',
-            'warranty','warranty_proof', 'priority_note'];
+            'warranty','warranty_proof', 'priority_note', 'job_type', 'is_partner_job'];
         const updates = Object.fromEntries(
             Object.entries(rawUpdates).filter(([k]) => ALLOWED.includes(k))
         );
