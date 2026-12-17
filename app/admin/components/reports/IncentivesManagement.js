@@ -6,6 +6,7 @@ import { techniciansAPI, websiteSettingsAPI } from '@/lib/adminAPI';
 import JobDetailModal from '../JobDetailModal';
 import { getLocalityFromAddress } from '@/lib/utils/helpers';
 import TechnicianTimelineTab from './TechnicianTimelineTab';
+import PartnerAnalyticsPanel from './PartnerAnalyticsPanel';
 
 const parseSlotStartTime = (slotStr) => {
     if (!slotStr) return null;
@@ -1412,7 +1413,8 @@ function IncentivesManagement({ initialSubTab }) {
                         { id: 'configure', label: 'Configure Parameters', icon: Settings },
                         { id: 'performance', label: 'Performance', icon: BarChart3 },
                         { id: 'job_details', label: 'Job-Level Details', icon: Briefcase },
-                        { id: 'timeline', label: 'Technician Timeline', icon: History }
+                        { id: 'timeline', label: 'Technician Timeline', icon: History },
+                        { id: 'partner_360', label: 'Partner 3-Perspective Analytics', icon: Award },
                     ].map(view => (
                         <button
                             key={view.id}
@@ -2384,6 +2386,9 @@ function IncentivesManagement({ initialSubTab }) {
                     <TechnicianTimelineTab />
                 </div>
             )}
+
+            {/* 3-Perspective Service Partner Analytics */}
+            {activeView === 'partner_360' && <PartnerAnalyticsPanel />}
 
             {viewingJob && (
                 <JobDetailModal

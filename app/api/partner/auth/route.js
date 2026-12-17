@@ -29,6 +29,17 @@ export async function GET(request) {
             return NextResponse.json({ success: true, exists: false });
         }
 
+        if ('app_access' in existing && existing.app_access !== 'service_partner') {
+            return NextResponse.json({
+                success: true,
+                exists: true,
+                isInhouseTechnician: true,
+                blockPartnerLogin: true,
+                error: 'This number belongs to a Company Technician account. Please use the Technician App (/login).',
+                name: existing.name || '',
+            });
+        }
+
         return NextResponse.json({
             success: true,
             exists: true,
@@ -89,6 +100,12 @@ export async function POST(request) {
             const existing = await findTechnicianByPhone(supabase, phone10);
 
             if (existing) {
+                if ('app_access' in existing && existing.app_access !== 'service_partner') {
+                    return NextResponse.json({
+                        success: false,
+                        error: 'This mobile number is registered under Technicians. Please log in to the Technician App (/login).'
+                    }, { status: 403 });
+                }
                 if (existing.is_fired) {
                     return NextResponse.json({ success: false, error: 'This partner account has been terminated. Please contact Sorted Support.' }, { status: 403 });
                 }
@@ -143,6 +160,7 @@ export async function POST(request) {
                 username: `p_${phone10}`,
                 password_hash: null,
                 firebase_uid: body.firebaseUid || null,
+                app_access: 'service_partner',
                 status: 'onboarding',
                 is_active: false,
                 partner_tier: startTier,
@@ -160,11 +178,23 @@ export async function POST(request) {
                 last_device_ip: ip,
             };
 
-            const { data: created, error: createErr } = await supabase
+            let created = null;
+            let createErr = null;
+            ({ data: created, error: createErr } = await supabase
                 .from('technicians')
                 .insert([insertPayload])
                 .select('*')
-                .single();
+                .single());
+
+            // Pre-migration safety fallback if app_access column hasn't been migrated yet
+            if (createErr && String(createErr.message || '').includes('app_access')) {
+                const { app_access: _omit, ...fallbackPayload } = insertPayload;
+                ({ data: created, error: createErr } = await supabase
+                    .from('technicians')
+                    .insert([fallbackPayload])
+                    .select('*')
+                    .single());
+            }
 
             if (createErr) throw createErr;
 
@@ -220,6 +250,13 @@ export async function POST(request) {
                     needsRegistration: true,
                     error: 'No existing partner account found — please enter your name to begin onboarding.',
                 }, { status: 404 });
+            }
+
+            if ('app_access' in partner && partner.app_access !== 'service_partner') {
+                return NextResponse.json({
+                    success: false,
+                    error: 'This mobile belongs to an in-house Technician (Sundry Creditors > Technicians). Please use the Technician App at /login.',
+                }, { status: 403 });
             }
 
             if (partner.is_fired) {

@@ -7,7 +7,8 @@ import {
     Calendar, ChevronRight, ArrowRight, HelpCircle, X, CheckCircle2,
     MapPin, Wrench, ShieldCheck, LogOut, Phone, MessageCircle,
     Sparkles, Lock, Award, IndianRupee, RefreshCw, Loader2, User,
-    SlidersHorizontal, ChevronDown, Check, Briefcase, Ban, PauseCircle
+    SlidersHorizontal, ChevronDown, Check, Briefcase, Ban, PauseCircle,
+    WifiOff, CreditCard
 } from 'lucide-react';
 import {
     DEFAULT_PARTNER_SETTINGS,
@@ -23,6 +24,8 @@ import {
 import { JOB_STATUSES } from '@/lib/jobStatuses';
 import PartnerOnboardingWizard from './PartnerOnboardingWizard';
 import PartnerJobDetail from './PartnerJobDetail';
+import { loadRazorpayScript } from '@/lib/razorpayClient';
+import { getPendingOfflineSummary, syncOfflineQueue } from '@/lib/offlineSync';
 
 const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
     ssr: false,
@@ -101,6 +104,8 @@ export default function PartnerApp() {
     const [topupAmount, setTopupAmount] = useState('500');
     const [topupRef, setTopupRef] = useState('');
     const [actionBusy, setActionBusy] = useState(false);
+    const [offlineSummary, setOfflineSummary] = useState({ queueCount: 0, photoCount: 0, lastError: null });
+    const [syncingOffline, setSyncingOffline] = useState(false);
 
     // Pre-Auth (Join / Login via OTP on Homepage) State
     const [authMode, setAuthMode] = useState('join'); // 'join' | 'login'
@@ -129,10 +134,10 @@ export default function PartnerApp() {
         };
     }, []);
 
-    const showToast = (msg, type = 'success') => {
+    const showToast = useCallback((msg, type = 'success') => {
         setToast({ msg, type });
         setTimeout(() => setToast(null), 3500);
-    };
+    }, []);
 
     const resetOtpRefs = () => {
         try { recaptchaVerifierRef.current?.clear?.(); } catch {}
@@ -457,6 +462,108 @@ export default function PartnerApp() {
             setActionBusy(false);
         }
     };
+
+    const handleRazorpayTopup = async () => {
+        const amt = Math.round((Number(topupAmount) || 0) * 100) / 100;
+        if (amt < 10) return showToast('Enter at least ₹10 to recharge wallet', 'error');
+        setActionBusy(true);
+        try {
+            const loaded = await loadRazorpayScript();
+            if (!loaded || typeof window === 'undefined' || !window.Razorpay) {
+                throw new Error('Razorpay checkout failed to load. Check internet connection.');
+            }
+            const headers = {
+                'Content-Type': 'application/json',
+                ...(session?.session_token ? { 'x-session-token': session.session_token } : {}),
+            };
+            const orderRes = await fetch('/api/partner/wallet/topup', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    action: 'create_order',
+                    technicianId: session?.technicianId,
+                    amount: amt,
+                }),
+            });
+            const orderData = await orderRes.json();
+            if (!orderRes.ok || !orderData.success || !orderData.order) {
+                throw new Error(orderData.error || 'Could not start Razorpay recharge');
+            }
+
+            const rzp = new window.Razorpay({
+                key: orderData.keyId,
+                amount: orderData.order.amount,
+                currency: 'INR',
+                name: 'Sorted Solutions Partner',
+                description: `Wallet Recharge ₹${amt}`,
+                order_id: orderData.order.id,
+                prefill: {
+                    name: partner?.name || '',
+                    contact: partner?.phone || '',
+                    email: partner?.email || '',
+                },
+                handler: async (resp) => {
+                    try {
+                        const verifyRes = await fetch('/api/partner/wallet/topup', {
+                            method: 'POST',
+                            headers,
+                            body: JSON.stringify({
+                                action: 'verify_topup',
+                                technicianId: session?.technicianId,
+                                amount: amt,
+                                razorpay_order_id: resp.razorpay_order_id,
+                                razorpay_payment_id: resp.razorpay_payment_id,
+                                razorpay_signature: resp.razorpay_signature,
+                            }),
+                        });
+                        const verifyData = await verifyRes.json();
+                        if (!verifyRes.ok || !verifyData.success) {
+                            throw new Error(verifyData.error || 'Wallet top-up verification failed');
+                        }
+                        setShowTopupModal(false);
+                        showToast(`Wallet credited ₹${amt.toLocaleString('en-IN')}!`);
+                        await fetchDashboard();
+                    } catch (err) {
+                        showToast(err.message, 'error');
+                    }
+                },
+            });
+            rzp.open();
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    const refreshOfflineStatus = useCallback(() => {
+        getPendingOfflineSummary().then(setOfflineSummary).catch(() => {});
+    }, []);
+
+    const handleSyncOfflineNow = useCallback(async () => {
+        setSyncingOffline(true);
+        try {
+            await syncOfflineQueue();
+            await refreshOfflineStatus();
+            showToast('Offline photos & actions synced!');
+        } catch {
+            await refreshOfflineStatus();
+        } finally {
+            setSyncingOffline(false);
+        }
+    }, [refreshOfflineStatus, showToast]);
+
+    useEffect(() => {
+        if (!session?.technicianId) return;
+        refreshOfflineStatus();
+        const onOnline = () => { handleSyncOfflineNow(); };
+        window.addEventListener('online', onOnline);
+        const timer = setInterval(refreshOfflineStatus, 15000);
+        return () => {
+            window.removeEventListener('online', onOnline);
+            clearInterval(timer);
+        };
+    }, [session?.technicianId, refreshOfflineStatus, handleSyncOfflineNow]);
 
     const handleSubmitTopup = async () => {
         setActionBusy(true);
@@ -797,9 +904,54 @@ export default function PartnerApp() {
                     </div>
                 )}
 
+                {/* Persistent Top-Shell Offline Media Sync Banner */}
+                {session?.technicianId && (offlineSummary.photoCount > 0 || offlineSummary.queueCount > 0) && (
+                    <div style={{
+                        padding: '9px 14px',
+                        backgroundColor: '#fef3c7',
+                        borderBottom: '1px solid #fcd34d',
+                        color: '#92400e',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 12,
+                        fontWeight: 700,
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <WifiOff size={15} style={{ flexShrink: 0 }} />
+                            <span>
+                                {syncingOffline
+                                    ? `Syncing ${offlineSummary.photoCount} offline photo(s)...`
+                                    : `${offlineSummary.photoCount} offline photo(s) queued${offlineSummary.queueCount > 0 ? ` · ${offlineSummary.queueCount} action(s)` : ''}`}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={syncingOffline}
+                            onClick={handleSyncOfflineNow}
+                            style={{
+                                padding: '4px 10px',
+                                borderRadius: 8,
+                                border: '1px solid #d97706',
+                                backgroundColor: '#ffffff',
+                                color: '#92400e',
+                                fontSize: 11,
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                            }}
+                        >
+                            {syncingOffline ? 'Syncing...' : 'Sync Now'}
+                        </button>
+                    </div>
+                )}
+
                 {isApproved && activeJobModal ? (
                     <PartnerJobDetail
                         job={activeJobModal}
+                        partner={partner}
+                        sessionToken={session?.session_token}
                         onClose={() => {
                             setActiveJobModal(null);
                             fetchDashboard();
@@ -1404,8 +1556,18 @@ export default function PartnerApp() {
                                             Open Job Offers · {newOffers.length}
                                         </div>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                            {newOffers.map(offer => (
-                                                <div key={offer.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                                            {newOffers.map(offer => {
+                                                const minsLeft = offer.offer_expires_at
+                                                    ? Math.max(0, Math.ceil((new Date(offer.offer_expires_at).getTime() - Date.now()) / 60000))
+                                                    : null;
+                                                return (
+                                                <div key={offer.id} style={{ border: offer.exclusiveOffer ? '2px solid #2563eb' : '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                                                    {offer.exclusiveOffer && (
+                                                        <div style={{ marginBottom: 8, padding: '6px 10px', borderRadius: 8, backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: 11.5, fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                            <span>EXCLUSIVE DISPATCH · RANK #{offer.rankOrder || 1}</span>
+                                                            <span>{minsLeft !== null ? `${minsLeft} min(s) left` : 'Accept Now'}</span>
+                                                        </div>
+                                                    )}
                                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                                                         <span style={{
                                                             padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
@@ -1448,7 +1610,8 @@ export default function PartnerApp() {
                                                         </button>
                                                     </div>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}
@@ -1634,7 +1797,7 @@ export default function PartnerApp() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
                                     <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 600 }}>Wallet Balance</div>
-                                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 2 }}>
+                                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 2, color: Number(moneySummary.walletBalance ?? partner.wallet_balance ?? 0) < 0 ? '#fca5a5' : '#ffffff' }}>
                                         ₹{Number(moneySummary.walletBalance ?? partner.wallet_balance ?? 0).toLocaleString('en-IN')}
                                     </div>
                                 </div>
@@ -1648,9 +1811,58 @@ export default function PartnerApp() {
                             <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.16)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11.5, color: '#cbd5e1' }}>
                                 <span>{Number(tierCfg.minWalletBalance || 0) > 0 ? `Min Wallet: ₹${tierCfg.minWalletBalance}` : 'No Wallet Required'}</span>
                                 <span>{Number(tierCfg.leadFee || 0) > 0 ? `Lead: ₹${tierCfg.leadFee}` : 'Company Paid Leads'}</span>
+                                <span>Payout Day: <strong style={{ textTransform: 'capitalize', color: '#fff' }}>{moneySummary.weeklySettlementDay || 'tuesday'}</strong></span>
                                 <span>Monthly Billed: ₹{Number(targetStats.monthRevenue || 0).toLocaleString('en-IN')}</span>
                             </div>
                         </div>
+
+                        {moneySummary.belowNegativeLimit && (
+                            <div style={{ padding: '12px 14px', borderRadius: 12, backgroundColor: '#fef2f2', border: '1px solid #fecaca', display: 'flex', alignItems: 'flex-start', gap: 10, color: '#991b1b' }}>
+                                <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+                                <div style={{ fontSize: 12.5 }}>
+                                    <strong>Wallet Limit Reached ({moneySummary.maxNegativeWalletBalance ?? -1000}):</strong> Your cash collections / deductions took your wallet below the allowed negative limit. New job offers are paused until you recharge or settle with Sorted Accounts.
+                                </div>
+                            </div>
+                        )}
+
+                        {(moneySummary.settlementBatches || []).length > 0 && (
+                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Weekly Settlement Payouts</div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {moneySummary.settlementBatches.map(b => (
+                                        <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
+                                            <div>
+                                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{b.week_start} → {b.week_end} ({b.job_count} jobs)</div>
+                                                <div style={{ fontSize: 11, color: '#64748b' }}>Share: ₹{b.partner_share_earned} · Cash Ded: ₹{b.cash_collected_deducted}{b.payment_reference ? ` · Ref: ${b.payment_reference}` : ''}</div>
+                                            </div>
+                                            <div style={{ textAlign: 'right' }}>
+                                                <div style={{ fontSize: 13, fontWeight: 800, color: '#047857' }}>₹{Number(b.net_payout_amount || 0).toLocaleString('en-IN')}</div>
+                                                <div style={{ fontSize: 10.5, textTransform: 'uppercase', color: '#047857', fontWeight: 700 }}>{b.status}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {(moneySummary.recentJobsBreakdown || []).length > 0 && (
+                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Closed Jobs Share Breakdown</div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {moneySummary.recentJobsBreakdown.map(j => (
+                                        <div key={j.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
+                                            <div>
+                                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>#{j.job_number} · {j.customer_name}</div>
+                                                <div style={{ fontSize: 11, color: '#64748b' }}>Bill: ₹{Number(j.amount || 0).toLocaleString('en-IN')} · Settlement: {j.settlement_status || 'pending'}</div>
+                                            </div>
+                                            <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
+                                                +₹{Number(j.partner_share_amount || 0).toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Wallet Transactions */}
                         <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
@@ -2227,34 +2439,63 @@ export default function PartnerApp() {
                     <div onClick={() => setShowTopupModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
                         <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, backgroundColor: '#ffffff', borderRadius: 16, padding: 18 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Request Wallet Recharge</h3>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Recharge Partner Wallet</h3>
                                 <button type="button" onClick={() => setShowTopupModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
                             </div>
                             <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>
-                                Min balance for {tierCfg.label}: ₹{tierCfg.minWalletBalance || 0}. Enter recharge amount & UTR reference.
+                                Min balance for {tierCfg.label}: ₹{tierCfg.minWalletBalance || 0}. Recharge instantly via UPI/Razorpay or submit a bank UTR reference.
                             </p>
+                            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+                                {['500', '1000', '2000', '3000'].map(preset => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => setTopupAmount(preset)}
+                                        style={{
+                                            flex: 1, padding: '6px 0', borderRadius: 8,
+                                            border: topupAmount === preset ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                                            backgroundColor: topupAmount === preset ? '#f1f5f9' : '#ffffff',
+                                            color: '#0f172a', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                                        }}
+                                    >
+                                        ₹{preset}
+                                    </button>
+                                ))}
+                            </div>
                             <input
                                 type="number"
                                 value={topupAmount}
                                 onChange={e => setTopupAmount(e.target.value)}
                                 placeholder="Amount (₹)"
-                                style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', marginBottom: 8, boxSizing: 'border-box', fontSize: 14 }}
-                            />
-                            <input
-                                type="text"
-                                value={topupRef}
-                                onChange={e => setTopupRef(e.target.value)}
-                                placeholder="UPI / UTR Reference (optional)"
-                                style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', marginBottom: 12, boxSizing: 'border-box', fontSize: 13 }}
+                                style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', marginBottom: 10, boxSizing: 'border-box', fontSize: 14, color: '#0f172a' }}
                             />
                             <button
                                 type="button"
-                                onClick={handleSubmitTopup}
+                                onClick={handleRazorpayTopup}
                                 disabled={actionBusy}
-                                style={{ width: '100%', padding: 12, borderRadius: 10, border: 'none', backgroundColor: '#111827', color: '#ffffff', fontWeight: 700, fontSize: 13.5, cursor: 'pointer' }}
+                                style={{ width: '100%', padding: 12, borderRadius: 10, border: 'none', backgroundColor: '#059669', color: '#ffffff', fontWeight: 800, fontSize: 13.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 12 }}
                             >
-                                Submit Recharge Request
+                                <CreditCard size={16} /> Pay ₹{Number(topupAmount || 0).toLocaleString('en-IN')} Instantly (Razorpay)
                             </button>
+
+                            <div style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 10 }}>
+                                <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, fontWeight: 600 }}>Or submit manual NEFT/UPI UTR for Admin approval:</div>
+                                <input
+                                    type="text"
+                                    value={topupRef}
+                                    onChange={e => setTopupRef(e.target.value)}
+                                    placeholder="UPI / UTR Reference"
+                                    style={{ width: '100%', padding: 9, borderRadius: 10, border: '1px solid #cbd5e1', marginBottom: 8, boxSizing: 'border-box', fontSize: 12.5, color: '#0f172a' }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleSubmitTopup}
+                                    disabled={actionBusy}
+                                    style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#0f172a', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+                                >
+                                    Submit Manual UTR Request
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}

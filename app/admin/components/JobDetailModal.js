@@ -13,6 +13,9 @@ import RepairCalculator from '@/components/common/RepairCalculator';
 import DocumentWhatsAppPopup from '@/components/common/DocumentWhatsAppPopup';
 import CollectPaymentFlow from '@/components/shared/CollectPaymentFlow';
 import FeedbackAndCloseCallFlow from '@/components/shared/FeedbackAndCloseCallFlow';
+import AdminJobOtpOverrideCard from './jobs/AdminJobOtpOverrideCard';
+import AdminQuoteApprovalCard from './jobs/AdminQuoteApprovalCard';
+import AdminSmartAssignCard from './jobs/AdminSmartAssignCard';
 import { formatMobileNumber } from '@/lib/utils/validation';
 import { supabase } from '@/lib/supabase';
 
@@ -2458,6 +2461,15 @@ function JobDetailModal({ job, onClose, onUpdate }) {
                                 );
                             })}
 
+                            {/* Partner Off-Rate-Card Price Approval Queue */}
+                            <AdminQuoteApprovalCard job={editedJob} onReviewed={fetchData} />
+
+                            {/* Customer OTP & Admin Time-Bound Override Controls */}
+                            <AdminJobOtpOverrideCard job={editedJob} onOverrideIssued={fetchData} />
+
+                            {/* Smart Assign Dispatch & Lead Fee Refund */}
+                            <AdminSmartAssignCard job={editedJob} onUpdated={fetchData} />
+
                             <div className="card" style={{ padding: 'var(--spacing-md)' }}>
                                 <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                     <Activity size={18} color="#3b82f6" /> Status & Priority
@@ -2481,6 +2493,7 @@ function JobDetailModal({ job, onClose, onUpdate }) {
                                             <option value="new_job_request">🔵 New Job Request</option>
                                             <option value="scheduled">📅 Scheduled</option>
                                             <option value="diagnosing_quoting">🔍 Diagnosing &amp; Quoting</option>
+                                            <option value="awaiting_company_approval">🛡️ Awaiting Company Approval</option>
                                             <option value="quotation_sent">📋 Quotation Sent</option>
                                             <option value="parts_ordered">🔩 Parts Ordered</option>
                                             <option value="work_in_progress">🔧 Work In Progress</option>

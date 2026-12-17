@@ -44,7 +44,7 @@ const SUB_TABS = [
     { id: 'applications', label: 'Applications & Partners', icon: UserCheck },
     { id: 'block-reasons', label: 'Block Reasons', icon: Ban },
     { id: 'tiers', label: 'Partner Tiers (Flex/Growth/Core)', icon: Award },
-    { id: 'app-ui', label: 'App & Home Controls', icon: Smartphone },
+    { id: 'app-ui', label: 'App & Pipeline Gates', icon: Smartphone },
 ];
 
 export default function PartnerAppSettings({ initialSubTab }) {
@@ -228,6 +228,8 @@ export default function PartnerAppSettings({ initialSubTab }) {
     const ob = settings.onboarding || DEFAULT_PARTNER_SETTINGS.onboarding;
     const req = ob.requiredFields || {};
     const appCfg = settings.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
+    const gatesCfg = settings.pipelineGates || DEFAULT_PARTNER_SETTINGS.pipelineGates;
+    const finCfg = settings.finance || DEFAULT_PARTNER_SETTINGS.finance;
     const blockReasonsList = settings.blockReasons || DEFAULT_BLOCK_REASONS;
 
     const updateOnboarding = (patch) => setSettings(prev => ({ ...prev, onboarding: { ...prev.onboarding, ...patch } }));
@@ -968,6 +970,7 @@ export default function PartnerAppSettings({ initialSubTab }) {
 
             {/* ═══════════════ TAB 4: PARTNER APP UI & CONTROLS ═══════════════ */}
             {activeTab === 'app-ui' && (
+                <>
                 <div style={card}>
                     <h3 style={{ margin: '0 0 12px', fontSize: 15.5, fontWeight: 700 }}>Partner App Shell, Tabs & Emergency Config</h3>
                     <div style={{ display: 'grid', gap: 12 }}>
@@ -1027,6 +1030,107 @@ export default function PartnerAppSettings({ initialSubTab }) {
                         </div>
                     </div>
                 </div>
+
+                <div style={card}>
+                    <h3 style={{ margin: '0 0 6px', fontSize: 15.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ShieldCheck size={17} color="#10b981" /> Job Pipeline OTP, Geofence & Photo Gates
+                    </h3>
+                    <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        Admin-enforced gates for the Service Partner pipeline. Customer SMS/Portal OTPs or time-bound Admin Overrides are required wherever enabled.
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10, marginBottom: 14 }}>
+                        {[
+                            { key: 'requireOnWayGps', label: 'Require GPS for On-The-Way' },
+                            { key: 'requireStartOtp', label: 'Require Start Job OTP' },
+                            { key: 'requireGeofenceCheckin', label: 'Require Doorstep Geofence Check-In' },
+                            { key: 'requireBeforeAfterPhotos', label: 'Require Before & After Photos' },
+                            { key: 'requireQuoteOtp', label: 'Require Customer Quote Approval OTP' },
+                            { key: 'requireCompanyApprovalOffCatalog', label: 'Company Approval for Off-Catalog Parts' },
+                            { key: 'forceInspectionInvoiceOnDenial', label: 'Force Inspection Invoice on Denial' },
+                            { key: 'requireVisit2CustomerConfirmation', label: 'Require Cx Confirm for Visit 2' },
+                            { key: 'requireEndOtp', label: 'Require Job Closure End OTP' },
+                        ].map(item => (
+                            <label key={item.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, backgroundColor: 'var(--bg-secondary)', fontSize: 12.5, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={gatesCfg[item.key] !== false}
+                                    onChange={e => setSettings(p => ({ ...p, pipelineGates: { ...p.pipelineGates, [item.key]: e.target.checked } }))}
+                                />
+                                <span>{item.label}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Max Geofence Radius (meters)</label>
+                            <input type="number" min={50} max={5000} style={inputStyle} value={gatesCfg.maxGeofenceMeters ?? 300} onChange={e => setSettings(p => ({ ...p, pipelineGates: { ...p.pipelineGates, maxGeofenceMeters: Number(e.target.value) || 300 } }))} />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Admin Override OTP TTL (mins)</label>
+                            <input type="number" min={2} max={60} style={inputStyle} value={gatesCfg.overrideCodeTtlMinutes ?? 10} onChange={e => setSettings(p => ({ ...p, pipelineGates: { ...p.pipelineGates, overrideCodeTtlMinutes: Number(e.target.value) || 10 } }))} />
+                        </div>
+                    </div>
+                </div>
+
+                <div style={card}>
+                    <h3 style={{ margin: '0 0 6px', fontSize: 15.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Wallet size={17} color="#f59e0b" /> Partner Finance, Advance Cap & Weekly Settlement Policy
+                    </h3>
+                    <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        Controls weekly payout cutoff day, allowed negative wallet exposure before dispatch lock, Visit 2 advance limit, and inspection fee defaults.
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, marginBottom: 12 }}>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Weekly Settlement Day</label>
+                            <select style={inputStyle} value={finCfg.weeklySettlementDay || 'tuesday'} onChange={e => setSettings(p => ({ ...p, finance: { ...p.finance, weeklySettlementDay: e.target.value } }))}>
+                                {['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map(d => (
+                                    <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Max Negative Wallet Limit (₹)</label>
+                            <input type="number" max={0} style={inputStyle} value={finCfg.maxNegativeWalletBalance ?? -1000} onChange={e => setSettings(p => ({ ...p, finance: { ...p.finance, maxNegativeWalletBalance: Math.min(0, Number(e.target.value) || 0) } }))} />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Max Visit-1 Advance Cap (%)</label>
+                            <input type="number" min={0} max={100} style={inputStyle} value={finCfg.maxAdvanceCapPercent ?? 50} onChange={e => setSettings(p => ({ ...p, finance: { ...p.finance, maxAdvanceCapPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }))} />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Company % on Inspection Fee</label>
+                            <input type="number" min={0} max={100} style={inputStyle} value={finCfg.inspectionFeeSortedPercent ?? 0} onChange={e => setSettings(p => ({ ...p, finance: { ...p.finance, inspectionFeeSortedPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }))} />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Default Inspection Fee (₹)</label>
+                            <input type="number" min={0} style={inputStyle} value={finCfg.defaultInspectionFee ?? 299} onChange={e => setSettings(p => ({ ...p, finance: { ...p.finance, defaultInspectionFee: Math.max(0, Number(e.target.value) || 0) } }))} />
+                        </div>
+                    </div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>Category-Wise Inspection / Visiting Fee (₹)</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
+                        {Object.entries(finCfg.categoryInspectionFees || DEFAULT_PARTNER_SETTINGS.finance.categoryInspectionFees).map(([catKey, amt]) => (
+                            <div key={catKey} style={{ padding: 8, borderRadius: 8, backgroundColor: 'var(--bg-secondary)' }}>
+                                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', textTransform: 'capitalize', marginBottom: 3 }}>{catKey.replace('_', ' ')}</label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    style={inputStyle}
+                                    value={amt}
+                                    onChange={e => setSettings(p => ({
+                                        ...p,
+                                        finance: {
+                                            ...p.finance,
+                                            categoryInspectionFees: {
+                                                ...(p.finance?.categoryInspectionFees || DEFAULT_PARTNER_SETTINGS.finance.categoryInspectionFees),
+                                                [catKey]: Math.max(0, Number(e.target.value) || 0),
+                                            },
+                                        },
+                                    }))}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                </div>
+                </>
             )}
 
             {/* ═══════════════ PARTNER APPLICATION DOSSIER MODAL ═══════════════ */}

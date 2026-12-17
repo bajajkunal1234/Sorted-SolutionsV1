@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { logInteractionServer } from '@/lib/log-interaction-server'
 import { generateAccountSKU } from '@/lib/generateAccountSKU'
 import { cleanPhone10, trackLeadAttribution } from '@/lib/lead-tracker'
+import { resolveLedgerWorkerRole } from '@/lib/accountRoleResolver'
 
 export const dynamic = 'force-dynamic'
 
@@ -152,15 +153,17 @@ export async function GET(request) {
             } else if (type === 'sales' || type === 'sales_party') {
                 query = query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%')
             } else if (type === 'supplier' || type === 'vendor') {
-                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%')
+                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%')
             } else if (type === 'purchase' || type === 'purchase_party') {
-                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%')
+                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%')
+            } else if (type === 'service_partner') {
+                query = query.or('type.eq.service_partner,under.ilike.%service-partner%,under.ilike.%service partner%')
             } else if (type === 'technician') {
                 query = query.or('type.eq.technician,under.ilike.%technician%,under.ilike.%creditor%')
             } else if (type === 'payment_method') {
                 query = query.or('type.eq.bank,type.eq.cash,under.ilike.%bank%,under.ilike.%cash%')
             } else if (type === 'payment' || type === 'payment_party') {
-                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.expense,under.ilike.%expense%,type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%,type.eq.liability,type.eq.liabilities,under.ilike.%liability%,under.ilike.%tax%,type.eq.customer,under.ilike.%customer%')
+                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%,type.eq.expense,under.ilike.%expense%,type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%,type.eq.liability,type.eq.liabilities,under.ilike.%liability%,under.ilike.%tax%,type.eq.customer,under.ilike.%customer%')
             } else if (type === 'receipt' || type === 'receipt_party') {
                 query = query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.supplier,under.ilike.%supplier%,under.ilike.%creditor%,type.eq.income,under.ilike.%income%,type.eq.equity,under.ilike.%capital%,under.ilike.%drawings%,type.eq.liability,under.ilike.%liability%')
             } else if (type === 'expense') {
@@ -351,9 +354,12 @@ export async function POST(request) {
         if (error) throw error
 
         // Sync with customers/technicians tables (isCustomer already defined above)
-        const isTechnician = body.type === 'technician' ||
-            (body.under_name || '').toLowerCase().includes('technician') ||
-            (body.under_name || '').toLowerCase().includes('creditor');
+        const workerRole = await resolveLedgerWorkerRole(supabase, {
+            type: cleanBody.type || body.type,
+            under: cleanBody.under || body.under,
+            under_name: body.under_name
+        });
+        const isTechnician = !isCustomer && Boolean(workerRole);
 
         const imageUrl = body.image_url || body.accountImage || null;
 
@@ -422,13 +428,19 @@ export async function POST(request) {
                 }
             }
         } else if (isTechnician) {
-            const { error: techError } = await supabase.from('technicians').upsert({
+            const techPayload = {
                 name: body.name,
                 phone: body.mobile || '',
                 email: body.email || '',
                 ledger_id: data.id,
+                app_access: workerRole || 'technician',
                 status: 'available'
-            }, { onConflict: 'ledger_id' });
+            };
+            let { error: techError } = await supabase.from('technicians').upsert(techPayload, { onConflict: 'ledger_id' });
+            if (techError && String(techError.message || '').includes('app_access')) {
+                const { app_access: _omit, ...fallback } = techPayload;
+                ({ error: techError } = await supabase.from('technicians').upsert(fallback, { onConflict: 'ledger_id' }));
+            }
 
             if (techError) throw techError;
         }
@@ -592,8 +604,9 @@ export async function PUT(request) {
             if (u === 'bank-accounts' || u.includes('bank')) cleanUpdates.type = 'bank';
             else if (u === 'cash-in-hand' || u.includes('cash')) cleanUpdates.type = 'cash';
             else if (u.includes('customer') || u.includes('debtor')) cleanUpdates.type = 'customer';
-            else if (u.includes('supplier') || u.includes('vendor') || u.includes('creditor')) cleanUpdates.type = 'vendor';
+            else if (u.includes('service-partner') || u.includes('service partner') || u.includes('service_partner')) cleanUpdates.type = 'service_partner';
             else if (u.includes('technician')) cleanUpdates.type = 'technician';
+            else if (u.includes('supplier') || u.includes('vendor') || u.includes('creditor')) cleanUpdates.type = 'vendor';
             else if (u.includes('expense')) cleanUpdates.type = 'expense';
             else if (u.includes('income') || u.includes('sales')) cleanUpdates.type = 'income';
         }
@@ -612,9 +625,12 @@ export async function PUT(request) {
             ((updates.under_name || data.under_name || '').toLowerCase().includes('customer')) ||
             ((updates.under_name || data.under_name || '').toLowerCase().includes('debtor'));
 
-        const isTechnician = (updates.type === 'technician' || data.type === 'technician') ||
-            ((updates.under_name || data.under_name || '').toLowerCase().includes('technician')) ||
-            ((updates.under_name || data.under_name || '').toLowerCase().includes('creditor'));
+        const workerRole = isCustomer ? null : await resolveLedgerWorkerRole(supabase, {
+            type: updates.type || data.type,
+            under: updates.under || data.under,
+            under_name: updates.under_name || data.under_name,
+        });
+        const isTechnician = Boolean(workerRole);
 
         if (isCustomer) {
             const rawAddress = updates.mailing_address !== undefined ? updates.mailing_address : data.mailing_address;
@@ -676,13 +692,19 @@ export async function PUT(request) {
                 }
             }
         } else if (isTechnician) {
-            const { error: techError } = await supabase.from('technicians').upsert({
+            const techPayload = {
                 name: updates.name || data.name,
                 phone: updates.mobile || data.mobile,
                 email: updates.email || data.email,
                 ledger_id: id,
+                app_access: workerRole || 'technician',
                 status: 'available'
-            }, { onConflict: 'ledger_id' });
+            };
+            let { error: techError } = await supabase.from('technicians').upsert(techPayload, { onConflict: 'ledger_id' });
+            if (techError && String(techError.message || '').includes('app_access')) {
+                const { app_access: _omit, ...fallback } = techPayload;
+                ({ error: techError } = await supabase.from('technicians').upsert(fallback, { onConflict: 'ledger_id' }));
+            }
 
             if (techError) throw techError;
         }

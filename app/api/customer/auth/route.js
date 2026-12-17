@@ -419,6 +419,9 @@ export async function POST(request) {
             const technician = await findTechnicianByPhone(supabase, last10)
 
             if (technician && technician.password_hash) {
+                if (technician.app_access === 'service_partner') {
+                    return NextResponse.json({ error: 'This account is a Service Partner account. Please log in to the Partner App at /partner.' }, { status: 403 })
+                }
                 if (technician.is_active === false) {
                     return NextResponse.json({ error: 'Your account has been deactivated. Please contact the administrator.' }, { status: 403 })
                 }
@@ -517,6 +520,9 @@ export async function POST(request) {
             const technician = await findTechnicianByPhone(supabase, last10)
 
             if (technician) {
+                if (technician.app_access === 'service_partner') {
+                    return NextResponse.json({ error: 'This mobile is registered as a Service Partner. Please log in to the Partner App at /partner.' }, { status: 403 })
+                }
                 if (technician.is_active === false) {
                     return NextResponse.json({ error: 'Your account has been deactivated. Please contact the administrator.' }, { status: 403 })
                 }
@@ -623,6 +629,9 @@ export async function POST(request) {
             const technician = await findTechnicianByPhone(supabase, last10)
 
             if (technician) {
+                if (technician.app_access === 'service_partner') {
+                    return NextResponse.json({ error: 'This mobile is registered as a Service Partner. Please log in to the Partner App at /partner.' }, { status: 403 })
+                }
                 if (technician.is_active === false) {
                     return NextResponse.json({ error: 'Your account has been deactivated. Please contact the administrator.' }, { status: 403 })
                 }
@@ -693,7 +702,12 @@ export async function POST(request) {
                 .select('*')
                 .eq('firebase_uid', firebaseUid)
                 .single()
-            if (techByUid) { user = techByUid; role = 'technician' }
+            if (techByUid) {
+                if (techByUid.app_access === 'service_partner') {
+                    return NextResponse.json({ error: 'This mobile belongs to a Service Partner. Please log in at /partner.' }, { status: 403 })
+                }
+                user = techByUid; role = 'technician'
+            }
         }
 
         if (!user) {
@@ -708,6 +722,9 @@ export async function POST(request) {
                 const tByPhone = await findTechnicianByPhone(supabase, last10)
                 
                 if (tByPhone) {
+                    if (tByPhone.app_access === 'service_partner') {
+                        return NextResponse.json({ error: 'This mobile belongs to a Service Partner. Please log in at /partner.' }, { status: 403 })
+                    }
                     const { data: u } = await supabase.from('technicians').update({ firebase_uid: firebaseUid, updated_at: new Date().toISOString() }).eq('id', tByPhone.id).select().single()
                     user = u; role = 'technician'
                 }

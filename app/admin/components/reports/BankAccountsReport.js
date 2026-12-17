@@ -18,6 +18,7 @@ import LinkSystemEntryModal from './LinkSystemEntryModal';
 import PaymentGatewaysSubTab from './PaymentGatewaysSubTab';
 import SettlementsSubTab from './SettlementsSubTab';
 import CustomerPayments from './CustomerPayments';
+import PartnerPayoutsTab from './PartnerPayoutsTab';
 import { transactionsAPI } from '@/lib/adminAPI';
 import { parseBankCSV, parseBankExcel } from '@/utils/bankParser';
 
@@ -2865,7 +2866,7 @@ export default function BankAccountsReport({ activeSubTab: propActiveSubTab, set
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '8px' : '10px', flex: 1, minHeight: 0 }}>
                     
-                    {activeSubTab !== 'gateways' && activeSubTab !== 'settlements' && activeSubTab !== 'collections' && (
+                    {activeSubTab !== 'gateways' && activeSubTab !== 'settlements' && activeSubTab !== 'collections' && activeSubTab !== 'partner-payouts' && (
                         /* Top Bar: Bank Selector & Action Symbols (Single Ultra-Compact Row matching Date Row Height) */
                         <div style={{
                             display: 'flex',
@@ -3280,6 +3281,9 @@ export default function BankAccountsReport({ activeSubTab: propActiveSubTab, set
                     ) : activeSubTab === 'collections' ? (
                         /* CUSTOMER PAYMENTS (PENDING VERIFICATION & COLLECTIONS) */
                         <CustomerPayments />
+                    ) : activeSubTab === 'partner-payouts' ? (
+                        /* WEEKLY SERVICE PARTNER SETTLEMENTS & WALLET TOP-UPS */
+                        <PartnerPayoutsTab isMobile={isMobile} />
                     ) : (
                         /* TRANSACTIONS RECONCILIATION TABLE & LEDGER VIEW (MOBILE FIRST) */
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, minHeight: 0 }}>

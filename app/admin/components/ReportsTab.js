@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react';
-import { FileText, Globe, DollarSign, Settings, Calendar, CalendarClock, Printer, List, TrendingUp, Clock, Shield, Award, MessageSquare, QrCode, Package, History, ChevronRight, Building2, Moon, Sun, Search, Users, Database, Bell, Home, Smartphone, BookOpen, Mail, Download, Store, CreditCard, CheckCircle2, UserCheck } from 'lucide-react';
+import { FileText, Globe, DollarSign, Settings, Calendar, CalendarClock, Printer, List, TrendingUp, Clock, Shield, Award, MessageSquare, QrCode, Package, History, ChevronRight, Building2, Moon, Sun, Search, Users, Database, Bell, Home, Smartphone, BookOpen, Mail, Download, Store, CreditCard, CheckCircle2, UserCheck, Wallet, Zap, RotateCcw } from 'lucide-react';
 import DaybookView from './reports/DaybookView';
 import StorePOSReport from './reports/StorePOSReport';
 import DayPlannerTab from './reports/DayPlannerTab';
@@ -23,6 +23,10 @@ import TechnicianManagement from './reports/TechnicianManagement';
 import AdminPropertiesTab from './reports/AdminPropertiesTab';
 import CustomerAppSettings from './reports/CustomerAppSettings';
 import PartnerAppSettings from './reports/PartnerAppSettings';
+import SmartAssignSettings from './reports/SmartAssignSettings';
+import WarrantyManagementTab from './reports/WarrantyManagementTab';
+import AmcRentalSettingsTab from './reports/AmcRentalSettingsTab';
+import QuoteApprovalsQueueTab from './reports/QuoteApprovalsQueueTab';
 import AutocompleteSearch from '@/components/admin/AutocompleteSearch';
 import AdminSupportPanel from '@/components/admin/support/AdminSupportPanel';
 import SupportInbox from './reports/SupportInbox';
@@ -93,6 +97,10 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, head
         { id: 'inventory-reports', label: 'Inventory Reports', icon: Package, component: InventoryReports, color: '#10b981', description: 'Analyse stock, valuation and product performance by category and brand' },
         { id: 'customer-app', label: 'Customer App', icon: Smartphone, component: CustomerAppSettings, color: '#ec4899', description: 'Manage customer app homepage banners' },
         { id: 'partner-app', label: 'Partner App', icon: UserCheck, component: PartnerAppSettings, color: '#f59e0b', description: 'Manage 3-step partner onboarding, interview queue, pincode map & Flex / Growth / Core tiers' },
+        { id: 'quote-approvals', label: 'Company Quote Approvals', icon: CheckCircle2, component: QuoteApprovalsQueueTab, color: '#f59e0b', description: 'Approve, price-adjust, or reject off-rate-card partner quotes & mid-job add-ons before Customer OTP' },
+        { id: 'smart-assign', label: 'Smart Assign Settings', icon: Zap, component: SmartAssignSettings, color: '#3b82f6', description: 'Configure auto-assign vs timed cascade dispatch, scoring weights, partner priorities & lead fee refunds' },
+        { id: 'warranty-management', label: 'Warranty Management', icon: RotateCcw, component: WarrantyManagementTab, color: '#10b981', description: 'Configure 90-day repair warranty vs service/install, repeat callback reasons & Partner A -> B rework penalties' },
+        { id: 'amc-rental-settings', label: 'AMC & Rental Settings', icon: Shield, component: AmcRentalSettingsTab, color: '#06b6d4', description: 'Configure ₹0 lead fee policy and fixed payout matrix for upcoming In-House AMC & Rental dispatch' },
         { id: 'notifications', label: 'Notification Center', icon: Bell, component: NotificationCenter, color: '#f59e0b', description: 'Manage push, WhatsApp notifications, templates and triggers' },
         { id: 'qrcodes', label: 'QR Codes', icon: QrCode, component: QRCodeManager, color: '#eab308', description: 'Generate and manage QR codes' },
         { id: 'sql', label: 'SQL Runner', icon: Database, component: SQLRunnerPage, color: '#ef4444', description: 'Run raw SQL queries (Admin Only)' },
@@ -435,6 +443,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, head
                             { id: 'collections', label: 'Collections', icon: DollarSign },
                             { id: 'gateways', label: 'Gateways', icon: CreditCard },
                             { id: 'settlements', label: 'Settlements', icon: CheckCircle2 },
+                            { id: 'partner-payouts', label: 'Partner Payouts', icon: Wallet },
                             { id: 'setup', label: 'Setup', icon: Settings },
                         ].map(tab => {
                             const Icon = tab.icon;

@@ -12,6 +12,7 @@ import {
 import { normaliseStatus } from '@/lib/jobStatuses';
 import { getPincodeForLocality } from '@/lib/data/mumbaiLocalities';
 import { logInteractionServer } from '@/lib/log-interaction-server';
+import { advanceCascadeForJob } from '@/lib/dispatchEngine';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export async function GET(request) {
             invoicesRes,
             handoversRes,
             expensesRes,
+            settlementBatchesRes,
         ] = await Promise.all([
             supabase.from('website_settings').select('value').eq('key', PARTNER_SETTINGS_KEY).maybeSingle(),
             isEligibleForJobs
@@ -76,7 +78,7 @@ export async function GET(request) {
             isEligibleForJobs
                 ? supabase
                     .from('jobs')
-                    .select('id, job_number, customer_name, category, appliance, issue, status, priority, scheduled_date, scheduled_time, property, description, created_at, completed_at, warranty, customer_rating', { count: 'exact' })
+                    .select('id, job_number, customer_name, category, appliance, issue, status, priority, scheduled_date, scheduled_time, property, description, created_at, completed_at, warranty, customer_rating, amount, partner_share_amount, settlement_status', { count: 'exact' })
                     .eq('technician_id', partner.id)
                     .in('status', ['closed', 'completed'])
                     .order('completed_at', { ascending: false, nullsFirst: false })
@@ -129,6 +131,12 @@ export async function GET(request) {
                     .order('created_at', { ascending: false })
                     .limit(30)
                 : Promise.resolve({ data: [] }),
+            supabase
+                .from('partner_settlement_batches')
+                .select('*')
+                .eq('technician_id', partner.id)
+                .order('created_at', { ascending: false })
+                .limit(12),
         ]);
 
         const settings = mergePartnerSettings(settingsRes.data?.value || {});
@@ -138,30 +146,76 @@ export async function GET(request) {
         // Open/New job offers pool (ONLY shown to completely onboarded, approved & active partners)
         let newOffers = [];
         if (isEligibleForJobs) {
+            const nowIso = new Date().toISOString();
             const { data: openPool } = await supabase
                 .from('jobs')
-                .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at')
+                .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at, dispatch_mode, offered_to_technician_id, offer_expires_at, dispatch_candidates')
                 .is('technician_id', null)
                 .in('status', ['new_job_request', 'booking_request'])
                 .order('created_at', { ascending: false })
                 .limit(30);
 
+            // Auto-advance any timed cascade offers that have already expired
+            const activePool = [];
+            for (const j of openPool || []) {
+                if (
+                    j.dispatch_mode === 'timed_cascade' &&
+                    j.offered_to_technician_id &&
+                    j.offer_expires_at &&
+                    new Date(j.offer_expires_at).getTime() <= Date.now()
+                ) {
+                    await advanceCascadeForJob(supabase, j.id, 'expired').catch(() => {});
+                    const { data: refreshed } = await supabase
+                        .from('jobs')
+                        .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at, dispatch_mode, offered_to_technician_id, offer_expires_at, dispatch_candidates')
+                        .eq('id', j.id)
+                        .maybeSingle();
+                    if (refreshed && !refreshed.technician_id) activePool.push(refreshed);
+                } else {
+                    activePool.push(j);
+                }
+            }
+
             const includedPins = new Set((partner.service_pincodes || []).map(String));
             const excludedPins = new Set((partner.excluded_pincodes || []).map(String));
 
-            newOffers = (openPool || []).map(j => {
-                const pin = extractJobPincode(j);
-                const matchesZone = includedPins.size === 0 ? true : (pin ? includedPins.has(pin) : false);
-                const isExcluded = pin ? excludedPins.has(pin) : false;
-                return {
-                    ...j,
-                    pincode: pin,
-                    matchesZone,
-                    isExcluded,
-                    leadFee: partner.free_leads_remaining > 0 ? 0 : Number(tierPolicy.leadFee || 0),
-                    usesFreeLead: partner.free_leads_remaining > 0 && Number(tierPolicy.leadFee || 0) > 0,
-                };
-            }).filter(j => !j.isExcluded);
+            newOffers = activePool
+                .filter(j => {
+                    // Hide jobs currently exclusively offered to a different partner before expiry
+                    if (
+                        j.dispatch_mode === 'timed_cascade' &&
+                        j.offered_to_technician_id &&
+                        String(j.offered_to_technician_id) !== String(partner.id) &&
+                        j.offer_expires_at &&
+                        new Date(j.offer_expires_at).getTime() > Date.now()
+                    ) {
+                        return false;
+                    }
+                    return true;
+                })
+                .map(j => {
+                    const pin = extractJobPincode(j);
+                    const matchesZone = includedPins.size === 0 ? true : (pin ? includedPins.has(pin) : false);
+                    const isExcluded = pin ? excludedPins.has(pin) : false;
+                    const exclusiveOffer = String(j.offered_to_technician_id || '') === String(partner.id);
+                    const myRank = Array.isArray(j.dispatch_candidates)
+                        ? j.dispatch_candidates.find(c => String(c.technician_id) === String(partner.id))?.rank || 1
+                        : null;
+                    return {
+                        ...j,
+                        pincode: pin,
+                        matchesZone,
+                        isExcluded,
+                        exclusiveOffer,
+                        rankOrder: exclusiveOffer ? myRank || 1 : null,
+                        offer_expires_at: exclusiveOffer ? j.offer_expires_at : null,
+                        leadFee: partner.free_leads_remaining > 0 ? 0 : Number(tierPolicy.leadFee || 0),
+                        usesFreeLead: partner.free_leads_remaining > 0 && Number(tierPolicy.leadFee || 0) > 0,
+                        nowIso,
+                    };
+                })
+                .filter(j => !j.isExcluded)
+                .sort((a, b) => Number(Boolean(b.exclusiveOffer)) - Number(Boolean(a.exclusiveOffer)));
         }
 
         const allAssignedJobs = isEligibleForJobs
@@ -273,6 +327,9 @@ export async function GET(request) {
                 walletBalance: Number(partner.wallet_balance || 0),
                 freeLeadsRemaining: Number(partner.free_leads_remaining ?? 0),
                 minWalletRequired: Number(tierPolicy.minWalletBalance || 0),
+                maxNegativeWalletBalance: Number(settings.finance?.maxNegativeWalletBalance ?? -1000),
+                belowNegativeLimit: Number(partner.wallet_balance || 0) < Number(settings.finance?.maxNegativeWalletBalance ?? -1000),
+                weeklySettlementDay: settings.finance?.weeklySettlementDay || 'tuesday',
                 leadFee: Number(tierPolicy.leadFee || 0),
                 basicSalary,
                 jobSharePercent,
@@ -280,6 +337,8 @@ export async function GET(request) {
                 commissionCapPercent: Number(tierPolicy.commissionCapPercent || 0),
                 transactions: walletTxRes.data || [],
                 recentInvoices: invoicesRes.data || [],
+                recentJobsBreakdown: closedJobs.slice(0, 12),
+                settlementBatches: settlementBatchesRes?.data || [],
                 handovers: handoversRes.data || [],
                 expenses: expensesRes.data || [],
             },
@@ -399,11 +458,20 @@ export async function POST(request) {
             const tierCfg = resolveTierConfig(settings, partner.partner_tier);
             const leadFee = Number(tierCfg.leadFee || 0);
             const minWallet = Number(tierCfg.minWalletBalance || 0);
+            const maxNegative = Number(settings.finance?.maxNegativeWalletBalance ?? -1000);
 
             let newFreeLeads = Number(partner.free_leads_remaining ?? 0);
             let newWallet = Number(partner.wallet_balance || 0);
             let txType = null;
             let txAmount = 0;
+
+            if (newWallet < maxNegative) {
+                return NextResponse.json({
+                    success: false,
+                    insufficientWallet: true,
+                    error: `Wallet balance ₹${newWallet} is below the negative exposure limit (₹${maxNegative}). Recharge or settle to accept jobs.`,
+                }, { status: 402 });
+            }
 
             if (leadFee > 0) {
                 if (newFreeLeads > 0) {
@@ -431,6 +499,9 @@ export async function POST(request) {
                     technician_id: partner.id,
                     technician_name: partner.name,
                     status: 'scheduled',
+                    is_partner_job: true,
+                    offered_to_technician_id: null,
+                    offer_expires_at: null,
                     updated_at: new Date().toISOString(),
                 })
                 .eq('id', jobId)
@@ -442,6 +513,15 @@ export async function POST(request) {
             if (!claimedJob) {
                 return NextResponse.json({ success: false, error: 'This job was already claimed by another partner' }, { status: 409 });
             }
+
+            await safeSupabaseCall(
+                supabase
+                    .from('job_dispatch_offers')
+                    .update({ offer_status: 'accepted', responded_at: new Date().toISOString() })
+                    .eq('job_id', claimedJob.id)
+                    .eq('technician_id', partner.id)
+                    .eq('offer_status', 'offered')
+            );
 
             await supabase
                 .from('technicians')
@@ -480,7 +560,7 @@ export async function POST(request) {
             });
         }
 
-        // 5. Reject Offered Job (clean metric logging — zero penalty for L1 reject)
+        // 5. Reject Offered Job (clean metric logging + cascade immediately to next rank if exclusive timed offer)
         if (action === 'reject_offer') {
             const { jobId, reason } = body;
             await logInteractionServer({
@@ -492,6 +572,18 @@ export async function POST(request) {
                 metadata: { technician_id: partner.id, reason: reason || null },
                 source: 'Partner App',
             }).catch(() => {});
+
+            if (jobId) {
+                const { data: offerJob } = await supabase
+                    .from('jobs')
+                    .select('id, offered_to_technician_id, dispatch_mode, technician_id')
+                    .eq('id', jobId)
+                    .maybeSingle();
+                if (offerJob && !offerJob.technician_id && String(offerJob.offered_to_technician_id || '') === String(partner.id)) {
+                    await advanceCascadeForJob(supabase, offerJob.id, 'rejected').catch(() => {});
+                }
+            }
+
             return NextResponse.json({ success: true });
         }
 

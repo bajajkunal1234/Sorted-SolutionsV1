@@ -123,7 +123,7 @@ function SectionCard({ children, title, subtitle, action }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Channels Tab
 // ─────────────────────────────────────────────────────────────────────────────
-function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, adminDevices = [], onRefreshDevices }) {
+function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, adminDevices = [], onRefreshDevices, smsDlt, onSaveSmsDlt }) {
     const [pushStatus, setPushStatus] = useState(() => (typeof window !== 'undefined' ? window.__sortedPushStatus : null));
     const [syncing, setSyncing] = useState(false);
     const [testing, setTesting] = useState(false);
@@ -131,6 +131,19 @@ function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, admin
     const [deletingId, setDeletingId] = useState(null);
     const [pruning, setPruning] = useState(false);
     const [deviceMsg, setDeviceMsg] = useState(null);
+    const [smsDraft, setSmsDraft] = useState(() => smsDlt || {
+        provider: 'disabled',
+        apiKey: '',
+        senderId: 'SRTSOL',
+        entityId: '',
+        templates: { start_job: '', approve_quote: '', approve_addon: '', confirm_visit2: '', inspection_close: '', end_job: '' },
+    });
+    const [savingSms, setSavingSms] = useState(false);
+    const [smsMsg, setSmsMsg] = useState(null);
+
+    useEffect(() => {
+        if (smsDlt) setSmsDraft(smsDlt);
+    }, [smsDlt]);
 
     useEffect(() => {
         const handler = (e) => setPushStatus(e.detail);
@@ -443,6 +456,125 @@ function ChannelsTab({ channelSettings, onToggleChannel, adminDeviceCount, admin
                                 })}
                             </div>
                         )}
+                    </div>
+                </div>
+            </SectionCard>
+
+            {/* Transactional SMS & DLT OTP Gateway Settings */}
+            <SectionCard
+                title="Transactional SMS & DLT OTP Gateway (Job Verification)"
+                subtitle="Configure your DLT-registered Indian SMS provider (MSG91 / Fast2SMS) for Start, Quote, Add-On, Visit 2 & End OTPs. Leave Disabled until DLT registration is complete (Customer App OTP cards stay active automatically)."
+                action={
+                    <button
+                        type="button"
+                        disabled={savingSms}
+                        onClick={async () => {
+                            setSavingSms(true);
+                            setSmsMsg(null);
+                            try {
+                                const saved = await onSaveSmsDlt(smsDraft);
+                                if (saved?.smsDlt) setSmsDraft(saved.smsDlt);
+                                setSmsMsg({ ok: true, text: 'SMS & DLT settings saved cleanly.' });
+                            } catch (e) {
+                                setSmsMsg({ ok: false, text: e.message || 'Save failed' });
+                            } finally {
+                                setSavingSms(false);
+                            }
+                        }}
+                        className="btn btn-primary"
+                        style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '12px', padding: '7px 14px' }}
+                    >
+                        {savingSms ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                        {savingSms ? 'Saving...' : 'Save SMS Config'}
+                    </button>
+                }
+            >
+                <div style={{ display: 'grid', gap: '12px' }}>
+                    {smsMsg && (
+                        <div style={{
+                            padding: '8px 12px', borderRadius: 8, fontSize: '12px', fontWeight: 600,
+                            backgroundColor: smsMsg.ok ? '#10b98115' : '#ef444415',
+                            color: smsMsg.ok ? '#10b981' : '#ef4444',
+                            border: `1px solid ${smsMsg.ok ? '#10b98135' : '#ef444435'}`,
+                        }}>
+                            {smsMsg.text}
+                        </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>SMS Gateway Provider</label>
+                            <select
+                                className="form-control"
+                                value={smsDraft.provider || 'disabled'}
+                                onChange={e => setSmsDraft(prev => ({ ...prev, provider: e.target.value }))}
+                            >
+                                <option value="disabled">Not Configured Yet (Customer App + Push Backup)</option>
+                                <option value="msg91">MSG91 (DLT India)</option>
+                                <option value="fast2sms">Fast2SMS (DLT India)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>API Key / Auth Key</label>
+                            <input
+                                type="password"
+                                className="form-control"
+                                value={smsDraft.apiKey || ''}
+                                onChange={e => setSmsDraft(prev => ({ ...prev, apiKey: e.target.value }))}
+                                placeholder="Paste MSG91 / Fast2SMS API Key"
+                            />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>DLT Header / Sender ID (6 chars)</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                maxLength={12}
+                                value={smsDraft.senderId || ''}
+                                onChange={e => setSmsDraft(prev => ({ ...prev, senderId: e.target.value.toUpperCase() }))}
+                                placeholder="SRTSOL"
+                            />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>DLT Principal Entity ID</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                value={smsDraft.entityId || ''}
+                                onChange={e => setSmsDraft(prev => ({ ...prev, entityId: e.target.value }))}
+                                placeholder="1201XXXXXXXXXXXX"
+                            />
+                        </div>
+                    </div>
+
+                    <div style={{ borderTop: '1px solid var(--border-primary)', paddingTop: '12px' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>
+                            DLT Approved Template IDs (Paste after DLT Approval)
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                            {[
+                                { key: 'start_job', label: 'Start Job Arrival OTP' },
+                                { key: 'approve_quote', label: 'Repair Quote Approval OTP' },
+                                { key: 'approve_addon', label: 'Mid-Job Add-On OTP' },
+                                { key: 'confirm_visit2', label: 'Visit 2 Slot Confirm OTP' },
+                                { key: 'inspection_close', label: 'Inspection Fee Close OTP' },
+                                { key: 'end_job', label: 'End Job Completion OTP' },
+                            ].map(tpl => (
+                                <div key={tpl.key}>
+                                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: 4 }}>{tpl.label}</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        value={smsDraft.templates?.[tpl.key] || ''}
+                                        onChange={e => setSmsDraft(prev => ({
+                                            ...prev,
+                                            templates: { ...(prev.templates || {}), [tpl.key]: e.target.value },
+                                        }))}
+                                        placeholder="DLT Template ID"
+                                    />
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </SectionCard>
@@ -1733,6 +1865,7 @@ function RentalFollowupsTab() {
 export default function NotificationCenter() {
     const [activeTab, setActiveTab] = useState('channels');
     const [channelSettings, setChannelSettings] = useState({ push: true, whatsapp: true });
+    const [smsDlt, setSmsDlt] = useState(null);
     const [adminDeviceCount, setAdminDeviceCount] = useState(0);
     const [adminDevices, setAdminDevices] = useState([]);
 
@@ -1742,12 +1875,25 @@ export default function NotificationCenter() {
             const data = await res.json();
             if (data.success) {
                 if (data.channels) setChannelSettings(data.channels);
+                if (data.smsDlt) setSmsDlt(data.smsDlt);
                 if (typeof data.adminDeviceCount === 'number') setAdminDeviceCount(data.adminDeviceCount);
                 if (Array.isArray(data.adminDevices)) setAdminDevices(data.adminDevices);
             }
         } catch (err) {
             console.warn('Failed to load channel settings:', err);
         }
+    };
+
+    const handleSaveSmsDlt = async (draft) => {
+        const res = await fetch('/api/notifications/channels', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ smsDlt: draft }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save SMS config');
+        if (data.smsDlt) setSmsDlt(data.smsDlt);
+        return data;
     };
 
     useEffect(() => {
@@ -1803,6 +1949,8 @@ export default function NotificationCenter() {
                     adminDeviceCount={adminDeviceCount}
                     adminDevices={adminDevices}
                     onRefreshDevices={loadChannelSettings}
+                    smsDlt={smsDlt}
+                    onSaveSmsDlt={handleSaveSmsDlt}
                 />
             )}
             {activeTab === 'rentals' && <RentalFollowupsTab />}

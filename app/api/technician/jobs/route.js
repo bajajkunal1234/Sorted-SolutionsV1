@@ -20,12 +20,16 @@ export async function GET(request) {
         const sessionToken = request.headers.get('x-session-token')
         const { data: tech } = await supabase
             .from('technicians')
-            .select('current_session_token, is_active, is_fired, is_blocked, onboarding_status')
+            .select('current_session_token, is_active, is_fired, is_blocked, onboarding_status, app_access')
             .eq('id', technicianId)
             .single()
 
         if (!tech || !tech.current_session_token || tech.current_session_token !== sessionToken) {
             return NextResponse.json({ error: 'Unauthorized session' }, { status: 401 })
+        }
+
+        if (tech.app_access === 'service_partner') {
+            return NextResponse.json({ error: 'Service Partners must access jobs via the Partner App (/partner)' }, { status: 403 })
         }
 
         if (tech.is_fired || tech.is_blocked || tech.is_active !== true || (tech.onboarding_status || 'approved') !== 'approved') {

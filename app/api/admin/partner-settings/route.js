@@ -4,6 +4,7 @@ import { PARTNER_SETTINGS_KEY, mergePartnerSettings, normalizeTierKey, resolveTi
 import { sanitizePartner, safeSupabaseCall } from '@/lib/partnerAuth';
 import { generateAccountSKU } from '@/lib/generateAccountSKU';
 import { logInteractionServer } from '@/lib/log-interaction-server';
+import { findServicePartnerGroupId } from '@/lib/accountRoleResolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,14 @@ export async function GET() {
             blockHistoryByTech[ev.technician_id].push(ev);
         });
 
-        const partners = (techRes.data || []).map(t => ({
+        const partners = (techRes.data || [])
+            .filter(t => {
+                if ('app_access' in t) {
+                    return t.app_access === 'service_partner' || (t.onboarding_status && t.onboarding_status !== 'approved');
+                }
+                return true;
+            })
+            .map(t => ({
             ...sanitizePartner(t, { includeAdminFields: true }),
             jobStats: jobStatsByTech[t.id] || { total: 0, closed: 0, repeats: 0 },
             blockHistory: blockHistoryByTech[t.id] || [],
@@ -139,15 +147,16 @@ export async function POST(request) {
             let ledgerId = partner.ledger_id || null;
             if (!ledgerId) {
                 try {
-                    const sku = await generateAccountSKU('technician', 'technicians');
+                    const spGroup = await findServicePartnerGroupId(supabase);
+                    const sku = await generateAccountSKU('service_partner', spGroup.id);
                     const { data: acct } = await supabase
                         .from('accounts')
                         .insert({
                             name: partner.name,
                             sku,
                             mobile: (partner.phone || '').replace(/\D/g, '').slice(-10),
-                            type: 'technician',
-                            under: 'current-liabilities',
+                            type: 'service_partner',
+                            under: spGroup.id,
                             opening_balance: 0,
                             balance_type: 'cr',
                             status: 'active',
@@ -161,23 +170,35 @@ export async function POST(request) {
                 }
             }
 
-            const { data: updated, error } = await supabase
+            const approveUpdate = {
+                onboarding_status: 'approved',
+                onboarding_reviewed_at: new Date().toISOString(),
+                onboarding_review_notes: body.notes || null,
+                partner_tier: targetTier,
+                is_active: activateNow,
+                status: activateNow ? 'active' : 'inactive',
+                date_joined: partner.date_joined || new Date().toISOString().split('T')[0],
+                free_leads_remaining: freeLeads,
+                ledger_id: ledgerId,
+                app_access: 'service_partner',
+                updated_at: new Date().toISOString(),
+            };
+            let { data: updated, error } = await supabase
                 .from('technicians')
-                .update({
-                    onboarding_status: 'approved',
-                    onboarding_reviewed_at: new Date().toISOString(),
-                    onboarding_review_notes: body.notes || null,
-                    partner_tier: targetTier,
-                    is_active: activateNow,
-                    status: activateNow ? 'active' : 'inactive',
-                    date_joined: partner.date_joined || new Date().toISOString().split('T')[0],
-                    free_leads_remaining: freeLeads,
-                    ledger_id: ledgerId,
-                    updated_at: new Date().toISOString(),
-                })
+                .update(approveUpdate)
                 .eq('id', technicianId)
                 .select('*')
                 .single();
+
+            if (error && String(error.message || '').includes('app_access')) {
+                const { app_access: _omit, ...fallbackUpdate } = approveUpdate;
+                ({ data: updated, error } = await supabase
+                    .from('technicians')
+                    .update(fallbackUpdate)
+                    .eq('id', technicianId)
+                    .select('*')
+                    .single());
+            }
 
             if (error) throw error;
 

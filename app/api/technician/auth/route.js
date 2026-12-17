@@ -29,6 +29,13 @@ export async function POST(request) {
             )
         }
 
+        if (technician.app_access === 'service_partner') {
+            return NextResponse.json(
+                { error: 'This account is a Service Partner account. Please log in to the Partner App at /partner.' },
+                { status: 403 }
+            )
+        }
+
         if (technician.is_blocked) {
             const reasonMsg = technician.show_block_reason_to_partner !== false && technician.blocked_reason_label
                 ? `Partner ID blocked: ${technician.blocked_reason_label}`

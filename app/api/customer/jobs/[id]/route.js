@@ -312,6 +312,28 @@ export async function PATCH(request, { params }) {
             return NextResponse.json({ success: true, message: 'Details added successfully. Our team has been notified.' });
         }
 
+        // ── action: request_warranty_callback ────────────────────────────────
+        if (action === 'request_warranty_callback') {
+            const issueText = String(body.reason || 'Recurring symptom reported within warranty').trim();
+            await supabase.from('job_interactions').insert({
+                job_id: id,
+                type: 'warranty-callback-requested',
+                message: `Customer requested 90-day warranty callback: ${issueText}`,
+                user_name: job.customer_name || 'Customer',
+            }).catch(() => {});
+
+            await supabase.from('app_notifications').insert({
+                recipient_type: 'admin',
+                recipient_id: 'admin',
+                title: `Warranty Callback Request · #${job.job_number}`,
+                message: `${job.customer_name || 'Customer'} requested a warranty callback: ${issueText}`,
+                link: '/admin?tab=reports',
+                is_read: false,
+            }).catch(() => {});
+
+            return NextResponse.json({ success: true, message: 'Warranty callback request sent to Sorted Desk.' });
+        }
+
         return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
 
 

@@ -50,19 +50,25 @@ async function syncJournalEntry(type, txData) {
             const cgst = amt(txData.cgst);
             const sgst = amt(txData.sgst);
             const igst = amt(txData.igst);
-            const base = total - cgst - sgst - igst;
+            const postedCgst = cgst > 0 && cgstAcc ? cgst : 0;
+            const postedSgst = sgst > 0 && sgstAcc ? sgst : 0;
+            const postedIgst = igst > 0 && igstAcc ? igst : 0;
+            const base = total - postedCgst - postedSgst - postedIgst;
 
             lines.push({ account_id: txData.account_id, debit: total, credit: 0 });
             if (salesAcc) lines.push({ account_id: salesAcc.id, debit: 0, credit: base });
-            if (cgst > 0 && cgstAcc) lines.push({ account_id: cgstAcc.id, debit: 0, credit: cgst });
-            if (sgst > 0 && sgstAcc) lines.push({ account_id: sgstAcc.id, debit: 0, credit: sgst });
-            if (igst > 0 && igstAcc) lines.push({ account_id: igstAcc.id, debit: 0, credit: igst });
+            if (postedCgst > 0) lines.push({ account_id: cgstAcc.id, debit: 0, credit: postedCgst });
+            if (postedSgst > 0) lines.push({ account_id: sgstAcc.id, debit: 0, credit: postedSgst });
+            if (postedIgst > 0) lines.push({ account_id: igstAcc.id, debit: 0, credit: postedIgst });
         } else if (type === 'purchase') {
             const total = amt(txData.total_amount);
             const cgst = amt(txData.cgst);
             const sgst = amt(txData.sgst);
             const igst = amt(txData.igst);
-            const base = total - cgst - sgst - igst;
+            const postedCgst = cgst > 0 && cgstAcc ? cgst : 0;
+            const postedSgst = sgst > 0 && sgstAcc ? sgst : 0;
+            const postedIgst = igst > 0 && igstAcc ? igst : 0;
+            const base = total - postedCgst - postedSgst - postedIgst;
 
             let debitAcc = purchAcc;
             if (txData.category) {
@@ -84,9 +90,9 @@ async function syncJournalEntry(type, txData) {
             }
 
             if (debitAcc) lines.push({ account_id: debitAcc.id, debit: base, credit: 0 });
-            if (cgst > 0 && cgstAcc) lines.push({ account_id: cgstAcc.id, debit: cgst, credit: 0 });
-            if (sgst > 0 && sgstAcc) lines.push({ account_id: sgstAcc.id, debit: sgst, credit: 0 });
-            if (igst > 0 && igstAcc) lines.push({ account_id: igstAcc.id, debit: igst, credit: 0 });
+            if (postedCgst > 0) lines.push({ account_id: cgstAcc.id, debit: postedCgst, credit: 0 });
+            if (postedSgst > 0) lines.push({ account_id: sgstAcc.id, debit: postedSgst, credit: 0 });
+            if (postedIgst > 0) lines.push({ account_id: igstAcc.id, debit: postedIgst, credit: 0 });
             if (creditAccountId) lines.push({ account_id: creditAccountId, debit: 0, credit: total });
         } else if (type === 'receipt') {
             const total = amt(txData.amount);
@@ -400,10 +406,27 @@ export async function POST(request) {
         // ── AUTO-JOURNAL ──
         await syncJournalEntry(type, data);
 
-        // ── Deduct Physical Stock for Technician ──
-        if (type === 'sales' && data.technician_id && data.items && Array.isArray(data.items)) {
+        // ── Deduct Physical Stock for Company Technicians Only (Never Service Partners) ──
+        if (type === 'sales' && data.technician_id && data.items && Array.isArray(data.items) && !body.skip_stock_deduction) {
             try {
-                for (const item of data.items) {
+                let skipStockForWorker = false;
+                const { data: worker } = await supabase
+                    .from('technicians')
+                    .select('app_access')
+                    .eq('id', data.technician_id)
+                    .maybeSingle();
+                if (worker?.app_access === 'service_partner') {
+                    skipStockForWorker = true;
+                } else if (data.job_id) {
+                    const { data: linkedJob } = await supabase
+                        .from('jobs')
+                        .select('is_partner_job')
+                        .eq('id', data.job_id)
+                        .maybeSingle();
+                    if (linkedJob?.is_partner_job) skipStockForWorker = true;
+                }
+
+                for (const item of (skipStockForWorker ? [] : data.items)) {
                     const prodId = item.productId || item.product_id;
                     const qty = Number(item.qty) || 1;
                     if (prodId) {

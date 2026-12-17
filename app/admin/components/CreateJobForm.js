@@ -97,6 +97,7 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
         dueTime: existingJob?.scheduled_time || '',
         assignedTo: existingJob?.technician_id || '',
         assignedToName: existingJob?.technician_name || '',
+        jobType: existingJob?.job_type || 'repair',
         tags: existingJob?.tags || []
     });
 
@@ -882,6 +883,14 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
     };
 
     const handleTechnicianChange = (techId) => {
+        if (techId === '__SMART_ASSIGN__') {
+            setFormData(prev => ({
+                ...prev,
+                assignedTo: '__SMART_ASSIGN__',
+                assignedToName: 'Smart Assign Pool',
+            }));
+            return;
+        }
         const tech = technicians.find(t => String(t.id) === String(techId));
         setFormData(prev => ({
             ...prev,
@@ -1046,6 +1055,8 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
             const resolvedCustomerId = formData.customer.id;
 
             // Map to Supabase Schema (snake_case)
+            const isSmartAssign = formData.assignedTo === '__SMART_ASSIGN__';
+            const assignedTech = technicians.find(t => String(t.id) === String(formData.assignedTo));
             const jobData = {
                 // Generated fields will be added by the server if not present
                 ...(existingJob?.job_number ? { job_number: existingJob.job_number } : {}),
@@ -1053,14 +1064,16 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                 // References
                 customer_id: resolvedCustomerId,
                 customer_name: formData.customer.name,
-                technician_id: formData.assignedTo || null,
-                technician_name: formData.assignedToName || null,
+                technician_id: isSmartAssign ? null : (formData.assignedTo || null),
+                technician_name: isSmartAssign ? null : (formData.assignedToName || null),
+                job_type: formData.jobType || 'repair',
+                is_partner_job: Boolean(isSmartAssign || assignedTech?.app_access === 'service_partner' || existingJob?.is_partner_job),
 
                 // Details
                 description: formData.jobName,
                 // New jobs created by admin start as 'new_job_request';
                 // auto-advance to 'scheduled' when a technician is assigned
-                status: (existingJob && existingJob.status) ? existingJob.status : 'scheduled',
+                status: (existingJob && existingJob.status) ? existingJob.status : (isSmartAssign ? 'new_job_request' : 'scheduled'),
                 priority: 'normal',
 
                 category: formData.product?.name || 'General',
@@ -1835,9 +1848,22 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                             )}
                         </div>
 
-                        {/* 11. Assign Technician */}
+                        {/* 11. Job Classification & Assign Worker */}
                         <div className="form-group">
-                            <label className="form-label">Assign Technician *</label>
+                            <label className="form-label">Job Classification (Warranty Policy)</label>
+                            <select
+                                className="form-select"
+                                value={formData.jobType || 'repair'}
+                                onChange={(e) => setFormData(prev => ({ ...prev, jobType: e.target.value }))}
+                                style={{ marginBottom: '10px' }}
+                            >
+                                <option value="repair">Repair Job (90-Day Warranty)</option>
+                                <option value="service">Service / Maintenance (No Warranty)</option>
+                                <option value="install">Installation (No Warranty)</option>
+                                <option value="uninstall">Uninstallation (No Warranty)</option>
+                            </select>
+
+                            <label className="form-label">Assign Technician / Service Partner *</label>
                             <select
                                 className="form-select"
                                 value={formData.assignedTo}
@@ -1845,10 +1871,11 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                                 onBlur={() => { if (!formData.assignedTo) setErrors(prev => ({ ...prev, assignedTo: 'Technician is required' })); else setErrors(prev => { const e = {...prev}; delete e.assignedTo; return e; }); }}
                                 style={{ borderColor: errors.assignedTo ? 'var(--color-danger)' : undefined }}
                             >
-                                <option value="">{loadingStates.technicians ? 'Loading technicians...' : 'Unassigned'}</option>
+                                <option value="">{loadingStates.technicians ? 'Loading technicians...' : 'Select Worker or Smart Assign'}</option>
+                                <option value="__SMART_ASSIGN__">⚡ Smart Assign / Partner Offer Pool (No Immediate Assignment)</option>
                                 {technicians.filter(tech => (tech.is_active !== false && !tech.is_fired) || tech.id === formData.assignedTo).map(tech => (
                                     <option key={tech.id} value={tech.id}>
-                                        {tech.name} {tech.status === 'busy' ? '(Busy)' : ''}
+                                        {tech.name} {tech.app_access === 'service_partner' ? '[Service Partner]' : '[Tech]'} {tech.status === 'busy' ? '(Busy)' : ''}
                                     </option>
                                 ))}
                             </select>

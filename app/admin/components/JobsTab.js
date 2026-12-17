@@ -735,6 +735,49 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
                 </button>
             </div>
 
+            {/* Off-Rate-Card Company Quote Approval Alert Bar */}
+            {jobs.some(j => j.status === 'awaiting_company_approval') && (() => {
+                const pendingApprovals = jobs.filter(j => j.status === 'awaiting_company_approval');
+                return (
+                    <div style={{
+                        padding: '8px 14px',
+                        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                        borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                        fontSize: '12.5px',
+                    }}>
+                        <span style={{ color: '#fbbf24', fontWeight: 700 }}>
+                            {pendingApprovals.length} Job{pendingApprovals.length > 1 ? 's' : ''} awaiting Company off-catalog quote approval
+                        </span>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {pendingApprovals.slice(0, 4).map(pj => (
+                                <button
+                                    key={pj.id}
+                                    type="button"
+                                    onClick={() => handleJobClick(pj)}
+                                    style={{
+                                        padding: '4px 10px',
+                                        borderRadius: 6,
+                                        border: '1px solid rgba(245, 158, 11, 0.5)',
+                                        backgroundColor: 'rgba(245, 158, 11, 0.2)',
+                                        color: '#fef3c7',
+                                        fontSize: '11.5px',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    Review #{pj.job_number || pj.id?.slice(0, 6)}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                );
+            })()}
+
             {/* ── Content ── */}
             <div style={{ flex: 1, overflow: 'auto' }}>
                 {loading && jobs.length === 0 && <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>Loading jobs...</div>}

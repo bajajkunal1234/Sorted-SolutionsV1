@@ -1,15 +1,24 @@
 import { createServerSupabase } from '@/lib/supabase-server';
 import { getNotificationChannels } from '@/lib/fire-notification';
+import { SMS_DLT_SETTINGS_KEY, mergeSmsDltSettings } from '@/lib/smsOtpService';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
+function maskSecret(val = '') {
+    const str = String(val || '');
+    if (!str) return '';
+    if (str.length <= 4) return '••••';
+    return `${'•'.repeat(Math.min(12, str.length - 4))}${str.slice(-4)}`;
+}
+
 export async function GET() {
     const supabase = createServerSupabase();
     try {
-        const [channels, adminsRes] = await Promise.all([
+        const [channels, adminsRes, smsRes] = await Promise.all([
             getNotificationChannels(supabase),
             supabase.from('admin_recipients').select('id, name, created_at, fcm_token').order('created_at', { ascending: false }),
+            supabase.from('website_settings').select('value').eq('key', SMS_DLT_SETTINGS_KEY).maybeSingle(),
         ]);
 
         const seen = new Set();
@@ -26,9 +35,17 @@ export async function GET() {
             }
         }
 
+        const smsCfg = mergeSmsDltSettings(smsRes.data?.value || {});
+        const safeSmsDlt = {
+            ...smsCfg,
+            hasApiKey: Boolean(smsCfg.apiKey),
+            apiKey: maskSecret(smsCfg.apiKey),
+        };
+
         return NextResponse.json({
             success: true,
             channels,
+            smsDlt: safeSmsDlt,
             adminDeviceCount: uniqueAdmins.length,
             adminDevices: uniqueAdmins,
         });
@@ -41,6 +58,45 @@ export async function PUT(request) {
     const supabase = createServerSupabase();
     try {
         const body = await request.json();
+
+        if (body.smsDlt) {
+            const { data: existingRow } = await supabase
+                .from('website_settings')
+                .select('value')
+                .eq('key', SMS_DLT_SETTINGS_KEY)
+                .maybeSingle();
+
+            const existingCfg = mergeSmsDltSettings(existingRow?.value || {});
+            const incomingKey = String(body.smsDlt.apiKey || '').trim();
+            const isMaskedInput = incomingKey.startsWith('•');
+
+            const nextSmsCfg = mergeSmsDltSettings({
+                ...existingCfg,
+                ...body.smsDlt,
+                apiKey: isMaskedInput ? existingCfg.apiKey : (incomingKey || ''),
+            });
+
+            const { error: smsErr } = await supabase
+                .from('website_settings')
+                .upsert({
+                    key: SMS_DLT_SETTINGS_KEY,
+                    value: nextSmsCfg,
+                    description: 'Indian DLT transactional SMS OTP gateway configuration',
+                    updated_at: new Date().toISOString(),
+                }, { onConflict: 'key' });
+
+            if (smsErr) throw smsErr;
+
+            return NextResponse.json({
+                success: true,
+                smsDlt: {
+                    ...nextSmsCfg,
+                    hasApiKey: Boolean(nextSmsCfg.apiKey),
+                    apiKey: maskSecret(nextSmsCfg.apiKey),
+                },
+            });
+        }
+
         const nextChannels = {
             push: body.push !== false,
             whatsapp: body.whatsapp !== false,

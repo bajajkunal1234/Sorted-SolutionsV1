@@ -97,7 +97,14 @@ const STATUS_CONFIG = {
         glow: 'rgba(167,139,250,0.2)',
         icon: FileText, label: 'Estimate Ready', step: 3,
         desc: "We've sent you a cost estimate. Please review and approve to begin repairs.",
-        next: 'Approve the estimate to proceed. Call us to discuss if you have questions.'
+        next: 'Approve the estimate or share the Quote OTP with the partner to proceed.'
+    },
+    awaiting_company_approval: {
+        color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.25)',
+        glow: 'rgba(245,158,11,0.15)',
+        icon: Shield, label: 'Reviewing Special Part', step: 3,
+        desc: 'Special/custom part pricing is being verified by Sorted before final quote approval.',
+        next: 'Once approved by Sorted Desk, you will receive the Quote Approval OTP.'
     },
     parts_ordered: {
         color: '#f97316', bg: 'rgba(249,115,22,0.1)', border: 'rgba(249,115,22,0.2)',
@@ -490,13 +497,19 @@ function InfoTile({ label, value, icon: Icon, accent }) {
 // ── Quotation Detail Section ─────────────────────────────────────────────────
 function QuotationSection({ jobId, status, onClose }) {
     const [quotation, setQuotation] = useState(null)
+    const [revisions, setRevisions] = useState([])
     const [loading, setLoading] = useState(true)
     const [approving, setApproving] = useState(false)
 
     useEffect(() => {
         fetch(`/api/customer/jobs/${jobId}/quotation`)
             .then(r => r.json())
-            .then(d => { if (d.success) setQuotation(d.quotation) })
+            .then(d => {
+                if (d.success) {
+                    setQuotation(d.quotation)
+                    setRevisions(d.revisions || [])
+                }
+            })
             .catch(() => {})
             .finally(() => setLoading(false))
     }, [jobId])
@@ -578,6 +591,26 @@ function QuotationSection({ jobId, status, onClose }) {
                 {quotation.notes && (
                     <div style={{ fontSize: 12, color: '#64748b', fontStyle: 'italic', marginBottom: 12, lineHeight: 1.5 }}>
                         Note: {quotation.notes}
+                    </div>
+                )}
+
+                {revisions.length > 0 && (
+                    <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(15,23,42,0.55)', border: '1px solid rgba(139,92,246,0.18)' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 800, color: '#c4b5fd', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                            Estimate Versions ({revisions.length})
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {revisions.map(rev => (
+                                <div key={rev.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: '#cbd5e1' }}>
+                                    <div>
+                                        <strong>v{rev.version}{rev.is_addon ? ' (Add-On)' : ''}</strong>
+                                        {rev.company_approval_status === 'pending' && <span style={{ color: '#fbbf24', marginLeft: 6 }}>· Reviewing Special Part</span>}
+                                        {rev.customer_otp_verified_at && <span style={{ color: '#34d399', marginLeft: 6 }}>· OTP Approved</span>}
+                                    </div>
+                                    <span style={{ fontWeight: 700 }}>₹{Number(rev.subtotal || 0).toLocaleString('en-IN')}</span>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
 
@@ -972,6 +1005,151 @@ function AddDetailsPanel({ job }) {
     )
 }
 
+// ── Live Customer OTP Strip (Works with or without DLT SMS gateway) ──────────
+function CustomerOtpStrip({ job }) {
+    const [otps, setOtps] = useState([])
+    const customerId = typeof window !== 'undefined' ? localStorage.getItem('customerId') : null
+
+    useEffect(() => {
+        if (!job?.id || ['closed', 'completed', 'cancelled'].includes(job.status)) return
+        let mounted = true
+        const fetchOtps = () => {
+            const url = `/api/customer/jobs/${job.id}/otp${customerId ? `?customerId=${encodeURIComponent(customerId)}` : ''}`
+            fetch(url, { cache: 'no-store' })
+                .then(r => r.json())
+                .then(d => { if (mounted && d.success) setOtps(d.otps || []) })
+                .catch(() => {})
+        }
+        fetchOtps()
+        const timer = setInterval(fetchOtps, 12000)
+        return () => { mounted = false; clearInterval(timer) }
+    }, [job?.id, job?.status, customerId])
+
+    if (otps.length === 0) return null
+
+    return (
+        <div style={{
+            padding: '12px 14px', borderRadius: 14, marginBottom: 14,
+            background: 'linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08))',
+            border: '1px solid rgba(16,185,129,0.28)',
+        }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#6ee7b7', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+                Live Verification OTPs — Share With Technician Only On Site
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {otps.map(o => (
+                    <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: 'rgba(15,23,42,0.65)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>{o.label}</div>
+                            {o.snapshot?.total !== undefined && (
+                                <div style={{ fontSize: 10.5, color: '#94a3b8' }}>Amount: ₹{Number(o.snapshot.total).toLocaleString('en-IN')}</div>
+                            )}
+                            {o.snapshot?.visit2_date && (
+                                <div style={{ fontSize: 10.5, color: '#94a3b8' }}>Visit 2: {o.snapshot.visit2_date} {o.snapshot.visit2_slot || ''}</div>
+                            )}
+                        </div>
+                        <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.18em', color: '#34d399', fontFamily: 'monospace' }}>
+                            {o.code}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+// ── 90-Day Repair Warranty Badge & Callback Trigger ───────────────────────────
+function WarrantyStatusCard({ job }) {
+    const [requesting, setRequesting] = useState(false)
+    const [requested, setRequested] = useState(false)
+    const [reason, setReason] = useState('')
+    const [showInput, setShowInput] = useState(false)
+
+    const isClosed = job?.status === 'closed' || job?.status === 'completed'
+    if (!isClosed) return null
+
+    const expiresMs = job.warrantyExpiresAt ? new Date(job.warrantyExpiresAt).getTime() : null
+    const nowMs = Date.now()
+    const daysLeft = expiresMs ? Math.ceil((expiresMs - nowMs) / 86400000) : 0
+    const underWarranty = Boolean(expiresMs && daysLeft > 0)
+
+    if (!underWarranty && job.jobType !== 'repair') return null
+    if (!underWarranty && !job.warrantyDays) return null
+
+    const submitCallback = async () => {
+        setRequesting(true)
+        try {
+            const customerId = localStorage.getItem('customerId')
+            const res = await fetch(`/api/customer/jobs/${job.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'request_warranty_callback',
+                    customerId,
+                    reason: reason.trim() || 'Issue recurred under 90-day warranty',
+                }),
+            })
+            const data = await res.json()
+            if (!res.ok || !data.success) throw new Error(data.error || 'Could not request callback')
+            setRequested(true)
+            setShowInput(false)
+        } catch (err) {
+            alert(err.message)
+        } finally {
+            setRequesting(false)
+        }
+    }
+
+    return (
+        <div style={{
+            padding: '12px 14px', borderRadius: 14, marginBottom: 14,
+            background: underWarranty ? 'rgba(16,185,129,0.08)' : 'rgba(100,116,139,0.08)',
+            border: `1px solid ${underWarranty ? 'rgba(16,185,129,0.25)' : 'rgba(100,116,139,0.2)'}`,
+        }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Shield size={15} color={underWarranty ? '#10b981' : '#94a3b8'} />
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: underWarranty ? '#6ee7b7' : '#cbd5e1' }}>
+                        {underWarranty ? `${daysLeft} Days Warranty Active` : 'Repair Warranty Expired'}
+                    </span>
+                </div>
+                {underWarranty && !requested && !showInput && (
+                    <button
+                        type="button"
+                        onClick={() => setShowInput(true)}
+                        style={{ padding: '5px 10px', borderRadius: 8, border: 'none', background: '#10b981', color: '#0f172a', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
+                    >
+                        Claim Free Callback
+                    </button>
+                )}
+            </div>
+            {requested && (
+                <div style={{ fontSize: 11.5, color: '#6ee7b7', marginTop: 6 }}>
+                    Callback request received! Sorted Desk will assign a verified technician shortly.
+                </div>
+            )}
+            {showInput && (
+                <div style={{ marginTop: 10, display: 'flex', gap: 6 }}>
+                    <input
+                        value={reason}
+                        onChange={e => setReason(e.target.value)}
+                        placeholder="Describe recurring issue..."
+                        style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(15,23,42,0.75)', color: '#fff', fontSize: 12 }}
+                    />
+                    <button
+                        type="button"
+                        disabled={requesting}
+                        onClick={submitCallback}
+                        style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#10b981', color: '#0f172a', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
+                    >
+                        {requesting ? 'Sending...' : 'Submit'}
+                    </button>
+                </div>
+            )}
+        </div>
+    )
+}
+
 // ── Job Detail Sheet ─────────────────────────────────────────────────────────
 
 function JobDetailSheet({ job, onClose, onCancel, onRescheduleClick, onReBook }) {
@@ -981,8 +1159,8 @@ function JobDetailSheet({ job, onClose, onCancel, onRescheduleClick, onReBook })
     const applianceType = job.product?.type || job.category || job.appliance || 'Service'
     const applianceBrand = job.product?.brand || job.brand || ''
 
-    // Only show map during live tracking (work_in_progress + technician is on the way)
-    const showMap = job.status === 'work_in_progress'
+    // Show map whenever technician is en route (`on_way_at`) or work is actively in progress
+    const showMap = (Boolean(job.on_way_at) && !['closed', 'completed', 'cancelled'].includes(job.status)) || job.status === 'work_in_progress'
 
     // Which financial sections to show
     const showInvoice = ['work_in_progress', 'closed', 'completed'].includes(job.status)
@@ -1040,7 +1218,7 @@ function JobDetailSheet({ job, onClose, onCancel, onRescheduleClick, onReBook })
     }, [showMap, job?.id])
 
     // Which financial sections to show
-    const showQuotation = ['quotation_sent', 'diagnosing_quoting', 'parts_ordered', 'work_in_progress', 'closed', 'completed'].includes(job.status)
+    const showQuotation = ['quotation_sent', 'awaiting_company_approval', 'diagnosing_quoting', 'parts_ordered', 'work_in_progress', 'closed', 'completed'].includes(job.status)
 
     const locked = !!job.on_way_at
     const isClosedOrCancelled = ['closed', 'cancelled', 'completed'].includes(job.status)
@@ -1181,6 +1359,12 @@ function JobDetailSheet({ job, onClose, onCancel, onRescheduleClick, onReBook })
                         </div>
                     </div>
 
+                    {/* ── Live OTP Strip ── */}
+                    <CustomerOtpStrip job={job} />
+
+                    {/* ── 90-Day Repair Warranty Card ── */}
+                    <WarrantyStatusCard job={job} />
+
                     {/* ── Journey ── */}
                     <div style={{ background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16, padding: '14px 14px', marginBottom: 14 }}>
                         <SectionLabel>Service Journey</SectionLabel>
@@ -1239,7 +1423,10 @@ function JobDetailSheet({ job, onClose, onCancel, onRescheduleClick, onReBook })
                             <div>
                                 <div style={{ fontSize: 12, fontWeight: 700, color: '#fb923c', marginBottom: 4 }}>Part On Order</div>
                                 <div style={{ fontSize: 12, color: '#fed7aa', lineHeight: 1.5 }}>
-                                    Your technician has ordered the required part. We'll schedule a follow-up visit once it arrives — typically 2–5 business days.
+                                    Your technician has ordered the required part.
+                                    {job.visit2ScheduledDate
+                                        ? ` Visit 2 confirmed for ${job.visit2ScheduledDate}${job.visit2ScheduledSlot ? ` (${job.visit2ScheduledSlot})` : ''}.`
+                                        : " We'll schedule a follow-up visit once it arrives — typically 2–5 business days."}
                                 </div>
                             </div>
                         </div>

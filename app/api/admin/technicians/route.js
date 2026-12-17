@@ -10,11 +10,13 @@ export async function GET(request) {
     const id = searchParams.get('id')
 
     try {
+        const appAccess = searchParams.get('app_access')
         let query = supabase
             .from('technicians')
-            .select('id, name, username, phone, is_active, created_at, photo_url, rating, years_experience, bio, specializations, customer_card_fields, ledger_id, date_joined, last_working_day, weekly_off_day, aadhaar_url, pan_url, appointment_letter_url, is_fired, mdm_device_id, driving_licence_url, partner_tier, onboarding_status, is_blocked, blocked_reason_code, blocked_reason_label, blocked_at')
+            .select('id, name, username, phone, is_active, created_at, photo_url, rating, years_experience, bio, specializations, customer_card_fields, ledger_id, date_joined, last_working_day, weekly_off_day, aadhaar_url, pan_url, appointment_letter_url, is_fired, mdm_device_id, driving_licence_url, partner_tier, onboarding_status, is_blocked, blocked_reason_code, blocked_reason_label, blocked_at, app_access')
             .order('name', { ascending: true })
 
+        if (appAccess) query = query.eq('app_access', appAccess)
         if (id) query = query.eq('id', id).single()
 
         const { data, error } = await query
