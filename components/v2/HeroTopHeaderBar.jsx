@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { ArrowLeft, MapPin, ChevronDown, Phone } from 'lucide-react';
 import { useV2Cart } from './CartContext';
 import { trackStorefrontClick } from '@/lib/v2/trackClick';
@@ -18,6 +18,7 @@ export default function HeroTopHeaderBar({
     backTitle = 'Back to Home'
 }) {
     const router = useRouter();
+    const pathname = usePathname();
     const { location, setLocationModalOpen, brandLogos, callPhoneNumber, prevPath } = useV2Cart();
 
     const effectiveLogos = brandLogos || initialLogos;
@@ -40,7 +41,12 @@ export default function HeroTopHeaderBar({
                         aria-label={backTitle}
                         title={backTitle}
                         onClick={(e) => {
-                            if (prevPath === backHref) {
+                            if (
+                                prevPath &&
+                                prevPath !== pathname &&
+                                !prevPath.startsWith('/checkout') &&
+                                (prevPath === backHref || backHref === '/services')
+                            ) {
                                 e.preventDefault();
                                 router.back();
                             }

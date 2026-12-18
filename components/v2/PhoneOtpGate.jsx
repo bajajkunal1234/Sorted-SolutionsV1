@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Phone, ShieldCheck, Loader2, CheckCircle2, RotateCcw } from 'lucide-react';
 import { sendFirebasePhoneOtp, clearRecaptchaSlot } from '@/lib/v2/firebaseOtpRecaptcha';
 import { trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
@@ -14,6 +14,8 @@ export default function PhoneOtpGate({
     verifiedPhone = '',
     onVerified,
     onResetVerification,
+    onBeforeSendOtp,
+    onStepChange,
     containerId = 'v2-recaptcha-box',
     autoCreateIfNew = false,
 }) {
@@ -23,6 +25,17 @@ export default function PhoneOtpGate({
     const [error, setError] = useState('');
     const [confirmationResult, setConfirmationResult] = useState(null);
     const [resendCooldown, setResendCooldown] = useState(0);
+    const otpSessionNonceRef = useRef(0);
+    const lastAutoVerifiedRef = useRef('');
+    const onStepChangeRef = useRef(onStepChange);
+
+    useEffect(() => {
+        onStepChangeRef.current = onStepChange;
+    }, [onStepChange]);
+
+    useEffect(() => {
+        onStepChangeRef.current?.(step);
+    }, [step]);
 
     const rawPhone = String(phone || '').replace(/\D/g, '').slice(-10);
     const isVerified = verifiedPhone && rawPhone.length === 10 && verifiedPhone === rawPhone;
@@ -39,12 +52,27 @@ export default function PhoneOtpGate({
         };
     }, [containerId]);
 
+    useEffect(() => {
+        if (step !== 'otp') return;
+        const timer = setTimeout(() => {
+            document.getElementById(`${containerId}-otp-0`)?.focus();
+        }, 60);
+        return () => clearTimeout(timer);
+    }, [step, containerId]);
+
     const handleSendOtp = async () => {
         setError('');
         if (rawPhone.length !== 10) {
             setError('Enter a valid 10-digit Indian mobile number.');
             return;
         }
+        try {
+            onBeforeSendOtp?.(rawPhone);
+        } catch (_) {}
+        identifyVisitor({
+            phone: rawPhone,
+            role: 'customer',
+        });
         setLoading(true);
         try {
             const result = await sendFirebasePhoneOtp({
@@ -53,40 +81,89 @@ export default function PhoneOtpGate({
                 size: 'invisible',
                 onExpired: () => setError('Security check expired. Please tap Verify OTP again.'),
             });
+            otpSessionNonceRef.current += 1;
+            lastAutoVerifiedRef.current = '';
             setConfirmationResult(result);
             setOtp(['', '', '', '', '', '']);
             setResendCooldown(30);
             setStep('otp');
             trackVisitorEvent('otp_requested', `OTP requested for +91 ${rawPhone}`, { phone: rawPhone }, {
-                user: { phone: rawPhone, role: 'customer' },
+                user_phone: rawPhone,
+                user_role: 'customer',
             });
         } catch (err) {
-            if (err.code === 'auth/too-many-requests') {
-                setError('Too many OTP attempts. Please wait a few minutes.');
-            } else {
-                setError(err.message || 'Unable to send OTP right now.');
-            }
+            const errCode = err?.code || 'unknown';
+            const msg = errCode === 'auth/too-many-requests'
+                ? 'Too many OTP attempts. Please wait a few minutes.'
+                : (err?.message || 'Unable to send OTP right now.');
+            setError(msg);
+            trackVisitorEvent('otp_failed', `OTP send failed for +91 ${rawPhone}`, {
+                phone: rawPhone,
+                stage: 'send',
+                code: errCode,
+                message: err?.message || msg,
+            }, {
+                user_phone: rawPhone,
+                user_role: 'customer',
+            });
         } finally {
             setLoading(false);
         }
     };
 
+    const applyOtpDigits = (digitsStr) => {
+        const clean = String(digitsStr || '').replace(/\D/g, '').slice(0, 6);
+        if (!clean) return false;
+        const filled = ['', '', '', '', '', ''];
+        clean.split('').forEach((d, idx) => {
+            filled[idx] = d;
+        });
+        setOtp(filled);
+        const focusIdx = Math.min(5, Math.max(0, clean.length - 1));
+        document.getElementById(`${containerId}-otp-${focusIdx}`)?.focus();
+        return true;
+    };
+
     const handleOtpChange = (index, value) => {
-        if (!/^\d*$/.test(value)) return;
-        if (value.length > 1) {
-            const digits = value.replace(/\D/g, '').slice(0, 6).split('');
-            const filled = ['', '', '', '', '', ''];
-            digits.forEach((d, idx) => {
-                filled[idx] = d;
-            });
-            setOtp(filled);
+        if (value === '') {
+            const next = [...otp];
+            next[index] = '';
+            setOtp(next);
+            return;
+        }
+        const digits = String(value).replace(/\D/g, '');
+        if (!digits) return;
+        if (digits.length >= 3) {
+            applyOtpDigits(digits);
+            return;
+        }
+        if (digits.length === 2 && otp[index]) {
+            const newChar = digits[0] === otp[index] ? digits[1] : digits[digits.length - 1];
+            const next = [...otp];
+            next[index] = newChar;
+            setOtp(next);
+            if (index < 5) {
+                document.getElementById(`${containerId}-otp-${index + 1}`)?.focus();
+            }
+            return;
+        }
+        if (digits.length > 1) {
+            applyOtpDigits(digits);
             return;
         }
         const next = [...otp];
-        next[index] = value;
+        next[index] = digits;
         setOtp(next);
-        if (value && index < 5) {
+        if (index < 5) {
             document.getElementById(`${containerId}-otp-${index + 1}`)?.focus();
+        }
+    };
+
+    const handleOtpPaste = (e) => {
+        const text = e.clipboardData?.getData('text') || '';
+        if (text.replace(/\D/g, '')) {
+            e.preventDefault();
+            applyOtpDigits(text);
         }
     };
 
@@ -96,9 +173,9 @@ export default function PhoneOtpGate({
         }
     };
 
-    const handleVerifyOtp = async () => {
+    const handleVerifyOtp = async (codeOverride) => {
         setError('');
-        const code = otp.join('');
+        const code = typeof codeOverride === 'string' ? codeOverride : otp.join('');
         if (code.length !== 6) {
             setError('Enter all 6 digits of the SMS code.');
             return;
@@ -178,26 +255,51 @@ export default function PhoneOtpGate({
                 customerId: lookup?.id || null,
                 profileComplete: lookup?.profile_complete ?? null,
             }, {
-                user: {
-                    id: lookup?.id || null,
-                    phone: rawPhone,
-                    name: lookup?.name || null,
-                    role: 'customer',
-                },
+                user_id: lookup?.id || null,
+                user_phone: rawPhone,
+                user_name: lookup?.name || null,
+                user_role: 'customer',
             });
 
             setStep('phone');
             onVerified?.(rawPhone, lookup);
         } catch (err) {
-            if (err.code === 'auth/invalid-verification-code') {
-                setError('Incorrect OTP code. Please check your SMS and try again.');
-            } else {
-                setError(err.message || 'Verification failed.');
-            }
+            const errCode = err?.code || 'unknown';
+            const msg = errCode === 'auth/invalid-verification-code'
+                ? 'Incorrect OTP code. Please check your SMS and try again.'
+                : (err?.message || 'Verification failed.');
+            setError(msg);
+            trackVisitorEvent('otp_failed', `OTP verify failed for +91 ${rawPhone}`, {
+                phone: rawPhone,
+                stage: 'verify',
+                code: errCode,
+                message: err?.message || msg,
+            }, {
+                user_phone: rawPhone,
+                user_role: 'customer',
+            });
         } finally {
             setLoading(false);
         }
     };
+
+    const handleVerifyOtpRef = useRef(handleVerifyOtp);
+    useEffect(() => {
+        handleVerifyOtpRef.current = handleVerifyOtp;
+    });
+
+    useEffect(() => {
+        if (step !== 'otp' || loading || !confirmationResult) return;
+        const code = otp.join('');
+        if (code.length !== 6) return;
+        const key = `${otpSessionNonceRef.current}:${code}`;
+        if (lastAutoVerifiedRef.current === key) return;
+        const timer = setTimeout(() => {
+            lastAutoVerifiedRef.current = key;
+            handleVerifyOtpRef.current?.(code);
+        }, 40);
+        return () => clearTimeout(timer);
+    }, [step, loading, confirmationResult, otp]);
 
     if (isVerified) {
         return (
@@ -338,11 +440,16 @@ export default function PhoneOtpGate({
                             <input
                                 key={idx}
                                 id={`${containerId}-otp-${idx}`}
+                                name={idx === 0 ? 'one-time-code' : undefined}
                                 type="text"
                                 inputMode="numeric"
+                                autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                                aria-label={`OTP digit ${idx + 1}`}
                                 maxLength={6}
                                 value={digit}
+                                onFocus={(e) => e.target.select()}
                                 onChange={(e) => handleOtpChange(idx, e.target.value)}
+                                onPaste={handleOtpPaste}
                                 onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                                 style={{
                                     width: 40,
@@ -365,7 +472,7 @@ export default function PhoneOtpGate({
                             className="v2-primary-btn"
                             style={{ height: 40 }}
                             disabled={loading || otp.join('').length !== 6}
-                            onClick={handleVerifyOtp}
+                            onClick={() => handleVerifyOtp()}
                         >
                             {loading ? <Loader2 size={15} /> : <ShieldCheck size={15} />}
                             <span>{loading ? 'Verifying...' : 'Confirm OTP'}</span>

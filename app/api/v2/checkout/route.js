@@ -479,6 +479,7 @@ export async function POST(request) {
             paymentMethod = 'online',
             session_id = null,
             notes = '',
+            enquiryId = null,
         } = body;
 
         const rawPhone10 = String(customer?.phone || '').replace(/\D/g, '').slice(-10);
@@ -581,8 +582,42 @@ export async function POST(request) {
             pincode,
         });
 
-        // 4. Create Job Record
-        const bookingNumber = await generateJobNumber();
+        // 4. Create Job Record (or upgrade recent open Website Organic enquiry in-place)
+        let upgradableEnquiry = null;
+        if (enquiryId) {
+            const { data: eqRow } = await supabase
+                .from('jobs')
+                .select('id, job_number, status, source')
+                .eq('id', enquiryId)
+                .maybeSingle();
+            if (eqRow && eqRow.status === 'new_job_request' && eqRow.source === 'Website Organic') {
+                upgradableEnquiry = eqRow;
+            }
+        }
+        if (!upgradableEnquiry) {
+            const cutoffIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+            const { data: recentEqs } = await supabase
+                .from('jobs')
+                .select('id, job_number, customer_name, notes, status, source')
+                .eq('status', 'new_job_request')
+                .eq('source', 'Website Organic')
+                .gte('created_at', cutoffIso)
+                .order('created_at', { ascending: false })
+                .limit(20);
+            upgradableEnquiry = (recentEqs || []).find((row) => {
+                const nameDigits = String(row.customer_name || '').replace(/\D/g, '').slice(-10);
+                if (nameDigits === rawPhone10) return true;
+                try {
+                    const parsed = JSON.parse(row.notes || '{}');
+                    const noteDigits = String(parsed?.customer?.phone || '').replace(/\D/g, '').slice(-10);
+                    return noteDigits === rawPhone10;
+                } catch {
+                    return false;
+                }
+            }) || null;
+        }
+
+        const bookingNumber = upgradableEnquiry?.job_number || (await generateJobNumber());
         const primaryItem = cartLineItems[0];
         const summaryTitles = cartLineItems.map(i => `${i.name}${i.qty > 1 ? ` x${i.qty}` : ''}`).join(', ');
         const jobDescription = `${summaryTitles} — ${resolved.cleanLocality || 'Mumbai'}`;
@@ -610,57 +645,69 @@ export async function POST(request) {
             .filter(Boolean)
             .join(', ');
 
-        const { data: job, error: jobErr } = await supabase
-            .from('jobs')
-            .insert({
-                job_number: bookingNumber,
-                status: 'new_job_request',
-                priority: 'normal',
-                customer_id: resolved.customerId,
-                property_id: resolved.resolvedPropertyId,
-                customer_name: resolved.customerName,
-                category: primaryItem.canonicalAppliance || primaryItem.categoryName,
-                subcategory: primaryItem.applianceType || null,
-                appliance: primaryItem.canonicalAppliance || primaryItem.categoryName,
-                issue: summaryTitles,
-                description: jobDescription,
-                amount: totals.grandTotal,
-                scheduled_date: schedule.date,
-                scheduled_time: schedule.slot,
-                source: 'website_v2',
-                property: propertyObj,
-                created_at: new Date().toISOString(),
-                notes: JSON.stringify({
-                    origin: 'v2_cart',
-                    paymentMethod,
-                    specialInstructions: notes || '',
-                    categoryName: primaryItem.canonicalAppliance || primaryItem.categoryName,
-                    v2CategoryName: primaryItem.categoryName,
-                    applianceName: primaryItem.canonicalAppliance || primaryItem.categoryName,
-                    subcategoryName: primaryItem.applianceType || '',
-                    issueName: summaryTitles,
-                    schedule,
-                    items: cartLineItems.map(i => ({
-                        id: i.id,
-                        name: i.name,
-                        appliance: i.canonicalAppliance || i.categoryName,
-                        applianceType: i.applianceType || '',
-                        subgroup: i.subgroup || '',
-                        qty: i.qty,
-                        price: i.price,
-                        gstRate: i.gstRate,
-                    })),
-                    totals,
-                    customer: {
-                        name: resolved.customerName,
-                        phone: formattedPhone,
-                        email: customer?.email || '',
-                        address: customer?.address || {},
-                    },
-                }),
-            })
-            .select('id, job_number')
-            .single();
+        const jobPayload = {
+            status: 'new_job_request',
+            priority: 'normal',
+            customer_id: resolved.customerId,
+            property_id: resolved.resolvedPropertyId,
+            customer_name: resolved.customerName,
+            category: primaryItem.canonicalAppliance || primaryItem.categoryName,
+            subcategory: primaryItem.applianceType || null,
+            appliance: primaryItem.canonicalAppliance || primaryItem.categoryName,
+            issue: summaryTitles,
+            description: jobDescription,
+            amount: totals.grandTotal,
+            scheduled_date: schedule.date,
+            scheduled_time: schedule.slot,
+            source: 'website_v2',
+            property: propertyObj,
+            notes: JSON.stringify({
+                origin: 'v2_cart',
+                upgradedFromEnquiry: Boolean(upgradableEnquiry),
+                paymentMethod,
+                specialInstructions: notes || '',
+                categoryName: primaryItem.canonicalAppliance || primaryItem.categoryName,
+                v2CategoryName: primaryItem.categoryName,
+                applianceName: primaryItem.canonicalAppliance || primaryItem.categoryName,
+                subcategoryName: primaryItem.applianceType || '',
+                issueName: summaryTitles,
+                schedule,
+                items: cartLineItems.map(i => ({
+                    id: i.id,
+                    name: i.name,
+                    appliance: i.canonicalAppliance || i.categoryName,
+                    applianceType: i.applianceType || '',
+                    subgroup: i.subgroup || '',
+                    qty: i.qty,
+                    price: i.price,
+                    gstRate: i.gstRate,
+                })),
+                totals,
+                customer: {
+                    name: resolved.customerName,
+                    phone: formattedPhone,
+                    email: customer?.email || '',
+                    address: customer?.address || {},
+                },
+            }),
+        };
+
+        const { data: job, error: jobErr } = upgradableEnquiry
+            ? await supabase
+                .from('jobs')
+                .update(jobPayload)
+                .eq('id', upgradableEnquiry.id)
+                .select('id, job_number')
+                .single()
+            : await supabase
+                .from('jobs')
+                .insert({
+                    ...jobPayload,
+                    job_number: bookingNumber,
+                    created_at: new Date().toISOString(),
+                })
+                .select('id, job_number')
+                .single();
 
         if (jobErr) throw jobErr;
 

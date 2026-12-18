@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import {
     CheckCircle2,
@@ -22,6 +22,8 @@ import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
 import { loadRazorpayCheckoutScript } from '@/lib/v2/razorpayLoader';
 import { pushDataLayerEvent, trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
+
+const CHECKOUT_DRAFT_KEY = 'sorted_v2_checkout_draft';
 
 function formatDateTab(dateStr) {
     try {
@@ -80,6 +82,7 @@ export default function CheckoutClient() {
     const [locality, setLocality] = useState('');
     const [pincode, setPincode] = useState('');
     const [specialNotes, setSpecialNotes] = useState('');
+    const [enquiryId, setEnquiryId] = useState(null);
 
     const [slotsMap, setSlotsMap] = useState({});
     const [slotsLoading, setSlotsLoading] = useState(true);
@@ -92,13 +95,195 @@ export default function CheckoutClient() {
     const [pendingOrder, setPendingOrder] = useState(null);
     const [completedOrder, setCompletedOrder] = useState(null);
 
-    // Sync initial address & customer session
+    const draftRestoredRef = useRef(false);
+    const enquiryIdRef = useRef(null);
+    const enquiryPhoneRef = useRef('');
+    const enquiryInFlightRef = useRef(false);
+    const enquiryQueuedRef = useRef(false);
+    const lastEnquirySigRef = useRef('');
+    const lastIdentifiedRef = useRef('');
+    const selectedDateRef = useRef('');
+    const selectedSlotRef = useRef('');
+
+    selectedDateRef.current = selectedDate;
+    selectedSlotRef.current = selectedSlot;
+
+    const latestSnapshotRef = useRef({});
+    latestSnapshotRef.current = {
+        items,
+        grandTotal: totals?.grandTotal || 0,
+        name,
+        email,
+        phone,
+        flatNumber,
+        buildingName,
+        street,
+        locality,
+        pincode,
+        selectedDate,
+        selectedSlot,
+        completedOrder,
+        pendingOrder,
+        submitting,
+    };
+
+    const clearCheckoutDraft = useCallback(() => {
+        enquiryIdRef.current = null;
+        enquiryPhoneRef.current = '';
+        setEnquiryId(null);
+        lastEnquirySigRef.current = '';
+        if (typeof window !== 'undefined') {
+            try {
+                sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+            } catch (_) {}
+        }
+    }, []);
+
+    const captureCheckoutEnquiry = useCallback(async (overridePhone = null) => {
+        const snap = latestSnapshotRef.current;
+        if (snap.completedOrder || snap.pendingOrder || snap.submitting) return;
+        if (!Array.isArray(snap.items) || snap.items.length === 0) return;
+
+        const rawPhone = String(overridePhone ?? snap.phone ?? '').replace(/\D/g, '').slice(-10);
+        const isExplicitTrigger = overridePhone !== null;
+        const validPhone = isExplicitTrigger ? rawPhone.length === 10 : /^[6-9]\d{9}$/.test(rawPhone);
+        if (!validPhone) return;
+
+        if (enquiryPhoneRef.current && enquiryPhoneRef.current !== rawPhone) {
+            enquiryIdRef.current = null;
+            setEnquiryId(null);
+            lastEnquirySigRef.current = '';
+        }
+
+        const cleanName = String(snap.name || '').trim();
+        const idKey = `${rawPhone}|${cleanName}`;
+        if (lastIdentifiedRef.current !== idKey) {
+            lastIdentifiedRef.current = idKey;
+            identifyVisitor({
+                phone: rawPhone,
+                name: cleanName || null,
+                role: 'customer',
+            });
+        }
+
+        const itemsSig = snap.items.map((i) => `${i.id}:${i.qty}`).join(',');
+        const sig = JSON.stringify([
+            rawPhone,
+            cleanName,
+            String(snap.email || '').trim(),
+            String(snap.flatNumber || '').trim(),
+            String(snap.buildingName || '').trim(),
+            String(snap.street || '').trim(),
+            String(snap.locality || '').trim(),
+            String(snap.pincode || '').trim(),
+            snap.selectedDate,
+            snap.selectedSlot,
+            itemsSig,
+            snap.grandTotal,
+        ]);
+
+        if (sig === lastEnquirySigRef.current) return;
+
+        if (enquiryInFlightRef.current) {
+            enquiryQueuedRef.current = true;
+            return;
+        }
+
+        enquiryInFlightRef.current = true;
+        try {
+            const res = await fetch('/api/booking/enquiry', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    enquiryId: enquiryIdRef.current,
+                    origin: 'v2_checkout',
+                    phone: rawPhone,
+                    name: cleanName,
+                    email: String(snap.email || '').trim(),
+                    locality: String(snap.locality || '').trim(),
+                    pincode: String(snap.pincode || '').trim(),
+                    address: {
+                        flat_number: String(snap.flatNumber || '').trim(),
+                        building_name: String(snap.buildingName || '').trim(),
+                        street: String(snap.street || '').trim(),
+                        locality: String(snap.locality || '').trim(),
+                        city: 'Mumbai',
+                        pincode: String(snap.pincode || '').trim(),
+                    },
+                    items: snap.items.map((i) => ({
+                        id: i.id,
+                        name: i.name,
+                        categoryName: i.categoryName || '',
+                        applianceType: i.applianceType || '',
+                        qty: i.qty,
+                        price: i.price,
+                    })),
+                    totalAmount: snap.grandTotal,
+                    schedule: snap.selectedDate || snap.selectedSlot
+                        ? { date: snap.selectedDate, slot: snap.selectedSlot }
+                        : null,
+                    session_id: typeof window !== 'undefined' ? sessionStorage.getItem('sorted_session_id') : null,
+                }),
+            });
+            const json = await res.json();
+            if (json?.success && json.enquiryId) {
+                enquiryIdRef.current = json.enquiryId;
+                enquiryPhoneRef.current = rawPhone;
+                setEnquiryId(json.enquiryId);
+                lastEnquirySigRef.current = sig;
+            }
+        } catch (_) {
+        } finally {
+            enquiryInFlightRef.current = false;
+            if (enquiryQueuedRef.current) {
+                enquiryQueuedRef.current = false;
+                setTimeout(() => {
+                    captureCheckoutEnquiry();
+                }, 0);
+            }
+        }
+    }, []);
+
+    // Sync initial draft, address & customer session
     useEffect(() => {
         if (!hydrated) return;
-        setLocality(prev => prev || location.locality || '');
-        setPincode(prev => prev || location.pincode || '');
-        setFlatNumber(prev => prev || location.flat || '');
-        setBuildingName(prev => prev || location.building || '');
+        let draft = null;
+        if (!draftRestoredRef.current && typeof window !== 'undefined') {
+            draftRestoredRef.current = true;
+            try {
+                const rawDraft = sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+                if (rawDraft) draft = JSON.parse(rawDraft);
+            } catch (_) {}
+        }
+
+        if (draft) {
+            if (draft.name) setName(prev => prev || draft.name);
+            if (draft.email) setEmail(prev => prev || draft.email);
+            if (draft.phone) {
+                const draftPhone = String(draft.phone).replace(/\D/g, '').slice(-10);
+                if (draftPhone) setPhone(prev => prev || draftPhone);
+            }
+            if (draft.flatNumber) setFlatNumber(prev => prev || draft.flatNumber);
+            if (draft.buildingName) setBuildingName(prev => prev || draft.buildingName);
+            if (draft.street) setStreet(prev => prev || draft.street);
+            if (draft.locality) setLocality(prev => prev || draft.locality);
+            if (draft.pincode) setPincode(prev => prev || draft.pincode);
+            if (draft.specialNotes) setSpecialNotes(prev => prev || draft.specialNotes);
+            if (draft.selectedDate) setSelectedDate(prev => prev || draft.selectedDate);
+            if (draft.selectedSlot) setSelectedSlot(prev => prev || draft.selectedSlot);
+            if (draft.enquiryId) {
+                enquiryIdRef.current = enquiryIdRef.current || draft.enquiryId;
+                if (draft.phone) {
+                    enquiryPhoneRef.current = String(draft.phone).replace(/\D/g, '').slice(-10);
+                }
+                setEnquiryId(prev => prev || draft.enquiryId);
+            }
+        }
+
+        setLocality(prev => prev || draft?.locality || location.locality || '');
+        setPincode(prev => prev || draft?.pincode || location.pincode || '');
+        setFlatNumber(prev => prev || draft?.flatNumber || location.flat || '');
+        setBuildingName(prev => prev || draft?.buildingName || location.building || '');
 
         if (customerSession) {
             setName(prev => prev || customerSession.name || customerSession.full_name || '');
@@ -112,6 +297,73 @@ export default function CheckoutClient() {
             }
         }
     }, [hydrated, location, customerSession]);
+
+    // Persist checkout draft across accidental back navigation or page refresh
+    useEffect(() => {
+        if (!hydrated || !draftRestoredRef.current || completedOrder || typeof window === 'undefined') return;
+        try {
+            sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify({
+                name,
+                email,
+                phone,
+                flatNumber,
+                buildingName,
+                street,
+                locality,
+                pincode,
+                specialNotes,
+                enquiryId,
+                selectedDate,
+                selectedSlot,
+            }));
+        } catch (_) {}
+    }, [
+        hydrated,
+        completedOrder,
+        name,
+        email,
+        phone,
+        flatNumber,
+        buildingName,
+        street,
+        locality,
+        pincode,
+        specialNotes,
+        enquiryId,
+        selectedDate,
+        selectedSlot,
+    ]);
+
+    // Automatically capture / enrich website enquiry once 10-digit Indian mobile number is entered
+    useEffect(() => {
+        if (!hydrated || completedOrder || pendingOrder || submitting) return;
+        if (!Array.isArray(items) || items.length === 0) return;
+        const rawPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+        if (!/^[6-9]\d{9}$/.test(rawPhone)) return;
+
+        const timer = setTimeout(() => {
+            captureCheckoutEnquiry();
+        }, 850);
+        return () => clearTimeout(timer);
+    }, [
+        hydrated,
+        completedOrder,
+        pendingOrder,
+        submitting,
+        items,
+        totals?.grandTotal,
+        phone,
+        name,
+        email,
+        flatNumber,
+        buildingName,
+        street,
+        locality,
+        pincode,
+        selectedDate,
+        selectedSlot,
+        captureCheckoutEnquiry,
+    ]);
 
     // Fetch live Mumbai booking slots
     useEffect(() => {
@@ -127,9 +379,16 @@ export default function CheckoutClient() {
                     if (dates.length > 0) {
                         const firstWithAvailable =
                             dates.find(d => (json.data[d] || []).some(s => s.available)) || dates[0];
-                        setSelectedDate(firstWithAvailable);
-                        const defaultSlot = pickDefaultSlot(json.data[firstWithAvailable] || []);
-                        if (defaultSlot) setSelectedSlot(defaultSlot.label);
+                        const chosenDate = selectedDateRef.current && json.data[selectedDateRef.current]
+                            ? selectedDateRef.current
+                            : firstWithAvailable;
+                        setSelectedDate(chosenDate);
+                        const daySlots = json.data[chosenDate] || [];
+                        const keepSlot = selectedSlotRef.current && daySlots.some(s => s.label === selectedSlotRef.current && s.available);
+                        if (!keepSlot) {
+                            const defaultSlot = pickDefaultSlot(daySlots);
+                            if (defaultSlot) setSelectedSlot(defaultSlot.label);
+                        }
                     }
                 }
             } catch (_) {
@@ -210,6 +469,7 @@ export default function CheckoutClient() {
                         paymentMethod: 'online',
                     });
 
+                    clearCheckoutDraft();
                     clearCart();
                     setPendingOrder(null);
                     setCompletedOrder({
@@ -277,6 +537,7 @@ export default function CheckoutClient() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'prepare_order',
+                    enquiryId: enquiryIdRef.current || enquiryId,
                     items: items.map(i => ({
                         id: i.id,
                         qty: i.qty,
@@ -351,6 +612,7 @@ export default function CheckoutClient() {
                 paymentMethod,
             });
 
+            clearCheckoutDraft();
             clearCart();
             setCompletedOrder({
                 ...json,
@@ -585,11 +847,13 @@ export default function CheckoutClient() {
                                 onPhoneChange={setPhone}
                                 verifiedPhone={verifiedPhone}
                                 containerId="v2-checkout-recaptcha"
+                                onBeforeSendOtp={(attemptPhone) => captureCheckoutEnquiry(attemptPhone)}
                                 onResetVerification={() => setVerifiedPhone('')}
                                 onVerified={(verified10, lookup) => {
                                     setPhone(verified10);
                                     setVerifiedPhone(verified10);
                                     if (lookup?.name && !name.trim()) setName(lookup.name);
+                                    captureCheckoutEnquiry(verified10);
                                 }}
                             />
                         </div>

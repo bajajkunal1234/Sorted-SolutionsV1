@@ -27,6 +27,14 @@ function getBackNavForPath(pathname) {
         };
     }
 
+    if (parts[0] === 'checkout') {
+        return {
+            showBackButton: true,
+            backHref: '/services',
+            backTitle: 'Back to Services'
+        };
+    }
+
     return {
         showBackButton: true,
         backHref: '/',

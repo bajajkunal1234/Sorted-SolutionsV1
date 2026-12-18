@@ -131,7 +131,8 @@ export async function POST(request) {
         const body = await request.json();
         const {
             visitor_id,
-            pathname,
+            pathname: rawPathname,
+            page_path: rawPagePath,
             full_url,
             referrer,
             type, // 'pageview' | 'duration_update' | 'event' | 'identify'
@@ -149,6 +150,7 @@ export async function POST(request) {
             label,
             metadata,
         } = body;
+        const pathname = rawPathname || rawPagePath || '/';
 
         const supabase = createServerSupabase();
         if (!supabase) return NextResponse.json({ error: 'DB unavailable' }, { status: 503 });
