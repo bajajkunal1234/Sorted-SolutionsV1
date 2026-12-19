@@ -7,13 +7,14 @@ import { STATUS_TO_EVENT, TECH_SETTABLE_STATUSES } from '@/lib/jobStatuses'
 export async function GET(request, { params }) {
     try {
         const { id } = params
+        const includeDetails = new URL(request.url).searchParams.get('includeDetails') === '1'
         // Do NOT join active_rentals / active_amcs inline — they are views that may not exist
         // in all environments; a failed join returns error=truthy and causes a blanket 404.
         const { data: job, error } = await supabase
             .from('jobs')
             .select(`
                 *,
-                customer:accounts(*),
+                customer:accounts(id, name, phone, mobile, email, properties),
                 assigned_technician:technicians!jobs_technician_id_fkey(id, name, phone)
             `)
             .eq('id', id)
@@ -40,35 +41,44 @@ export async function GET(request, { params }) {
             }
         }
 
-        // Fetch rental / AMC data separately — graceful: null if view doesn't exist or no match
-        let rentalData = null
-        let amcData = null
-        if (job.rental_id) {
-            const res = await supabase.from('active_rentals').select('*').eq('id', job.rental_id).maybeSingle()
-            rentalData = res.data || null
-        }
-        if (job.amc_id) {
-            const res = await supabase.from('active_amcs').select('*').eq('id', job.amc_id).maybeSingle()
-            amcData = res.data || null
-        }
+        // Fetch rental, AMC, property, and (optionally) full job details in parallel
+        const hasDbProperty = job.property_id && !String(job.property_id).startsWith('inline');
+        const [rentalRes, amcRes, propRes, intRes, jobIntRes, quotaRes, invRes] = await Promise.all([
+            job.rental_id
+                ? supabase.from('active_rentals').select('*').eq('id', job.rental_id).maybeSingle()
+                : Promise.resolve({ data: null }),
+            job.amc_id
+                ? supabase.from('active_amcs').select('*').eq('id', job.amc_id).maybeSingle()
+                : Promise.resolve({ data: null }),
+            hasDbProperty
+                ? supabase.from('properties').select('latitude, longitude, location_verified_by, location_verified_at').eq('id', job.property_id).maybeSingle()
+                : Promise.resolve({ data: null }),
+            includeDetails
+                ? supabase.from('interactions').select('*').eq('job_id', id).order('timestamp', { ascending: false }).limit(200)
+                : Promise.resolve(null),
+            includeDetails
+                ? supabase.from('job_interactions').select('*').eq('job_id', id).order('created_at', { ascending: false })
+                : Promise.resolve(null),
+            includeDetails
+                ? supabase.from('quotations').select('*').eq('job_id', id).order('created_at', { ascending: false })
+                : Promise.resolve(null),
+            includeDetails
+                ? supabase.from('sales_invoices').select('*').eq('job_id', id).order('created_at', { ascending: false })
+                : Promise.resolve(null),
+        ]);
 
-        // Fetch properties row if job.property_id is set
-        if (job.property_id && !String(job.property_id).startsWith('inline')) {
-            const { data: dbProp } = await supabase
-                .from('properties')
-                .select('*')
-                .eq('id', job.property_id)
-                .maybeSingle();
+        const rentalData = rentalRes?.data || null
+        const amcData = amcRes?.data || null
+        const dbProp = propRes?.data || null
 
-            if (dbProp) {
-                job.property = {
-                    ...(job.property || {}),
-                    latitude: dbProp.latitude || job.property?.latitude || null,
-                    longitude: dbProp.longitude || job.property?.longitude || null,
-                    location_verified_by: dbProp.location_verified_by || job.property?.location_verified_by || null,
-                    location_verified_at: dbProp.location_verified_at || job.property?.location_verified_at || null,
-                };
-            }
+        if (dbProp) {
+            job.property = {
+                ...(job.property || {}),
+                latitude: dbProp.latitude || job.property?.latitude || null,
+                longitude: dbProp.longitude || job.property?.longitude || null,
+                location_verified_by: dbProp.location_verified_by || job.property?.location_verified_by || null,
+                location_verified_at: dbProp.location_verified_at || job.property?.location_verified_at || null,
+            };
         }
 
         // Resolve property JSONB blob into normalised address fields
@@ -186,7 +196,16 @@ export async function GET(request, { params }) {
             _raw_property: job.property
         }
 
-        return NextResponse.json({ success: true, job: transformedJob })
+        return NextResponse.json({
+            success: true,
+            job: transformedJob,
+            ...(includeDetails ? {
+                interactions: intRes?.data || [],
+                jobInteractions: jobIntRes?.data || [],
+                quotations: quotaRes?.data || [],
+                invoices: invRes?.data || []
+            } : {})
+        })
 
     } catch (error) {
         console.error('Error in job detail API:', error)

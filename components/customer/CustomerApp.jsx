@@ -62,7 +62,7 @@ export default function CustomerApp() {
                 if (s?.role === 'technician') {
                     localStorage.removeItem('customerId');
                     localStorage.removeItem('customerData');
-                    window.location.href = '/technician';
+                    window.location.href = '/technician/dashboard';
                     return;
                 }
             }

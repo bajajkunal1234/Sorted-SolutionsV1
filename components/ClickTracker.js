@@ -13,12 +13,14 @@ export default function ClickTracker() {
 
         const loadAndAttach = async () => {
             try {
+                const currentPath = window.location.pathname;
+                if (['/technician', '/partner', '/admin', '/login', '/newera', '/print'].some(p => currentPath.startsWith(p))) {
+                    return;
+                }
                 const res = await fetch('/api/track/triggers', { cache: 'no-store' });
                 if (!res.ok) return;
                 const { data: triggers } = await res.json();
                 if (!Array.isArray(triggers) || triggers.length === 0) return;
-
-                const currentPath = window.location.pathname;
 
                 triggers.forEach(trigger => {
                     // If page_pattern is set, only attach on matching pages

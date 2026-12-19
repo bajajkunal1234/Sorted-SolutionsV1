@@ -397,7 +397,7 @@ function LoginContent() {
         if (user.role === 'customer') registerPushToken(user.id, 'customer');
         else if (user.role === 'technician') registerPushToken(user.id, 'technician');
         else if (user.role === 'admin') registerPushToken('admin', 'admin');
-        const route = user.role === 'admin' ? '/admin' : user.role === 'technician' ? '/technician' : '/customer/dashboard';
+        const route = user.role === 'admin' ? '/admin' : user.role === 'technician' ? '/technician/dashboard' : '/customer/dashboard';
         router.replace(route);
         setTimeout(() => { if (window.location.pathname.includes('/login')) window.location.href = route; }, 600);
     };

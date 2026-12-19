@@ -5,24 +5,36 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { MapPin, Clock, Phone, ChevronRight, ChevronLeft, Navigation, Briefcase, TrendingUp, Settings, User, Moon, Sun, Calendar, DollarSign, Calculator, LayoutGrid, List, Columns, Maximize, BookOpen, LayoutDashboard, X, Package, Trash2, Table, Activity, AlertCircle, Play, Power, Loader2, Mail, Map, Download, RefreshCw, CheckCircle, Check, Copy, ArrowUpRight, ArrowDownLeft, Building, CreditCard, Camera, Upload, Eye } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import JobDetailView from '@/components/technician/JobDetailView';
-import ExpensesList from '@/components/technician/ExpensesList';
-import CalendarView from '@/components/technician/CalendarView';
-import PerformanceView from '@/components/technician/PerformanceView';
-import RepairCalculator from '@/components/common/RepairCalculator';
-import JobsTableView from '@/components/technician/JobsTableView';
 import NotificationBell from '@/components/common/NotificationBell';
 import { logInteraction } from '@/lib/interactions';
-import JobsSearchPanel from '@/components/shared/JobsSearchPanel';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
-import PWAPrompt from '@/components/common/PWAPrompt';
-import TechSupportTab from '@/components/technician/TechSupportTab';
-import TechEmailInbox from '@/components/technician/TechEmailInbox';
-import CollectPaymentFlow from '@/components/shared/CollectPaymentFlow';
-import LocalityCombobox from '@/components/common/LocalityCombobox';
-import { apiCall, syncOfflineQueue, uploadOrQueueFile, clearOfflineQueue, removeQueueItem } from '@/lib/offlineSync';
+import { apiCall, getCachedJson, syncOfflineQueue, uploadOrQueueFile, clearOfflineQueue, removeQueueItem } from '@/lib/offlineSync';
 import { registerPlugin } from '@capacitor/core';
 import { resolveAdminSession } from '@/lib/auth-helpers';
+
+const modalLoadingFallback = (
+    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, color: '#fff', fontSize: 13, fontWeight: 600 }}>
+        Loading...
+    </div>
+);
+const tabLoadingFallback = (
+    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, color: 'var(--text-secondary)', fontSize: 13 }}>
+        Loading...
+    </div>
+);
+
+const JobDetailView = dynamic(() => import('@/components/technician/JobDetailView'), { ssr: false, loading: () => modalLoadingFallback });
+const ExpensesList = dynamic(() => import('@/components/technician/ExpensesList'), { ssr: false, loading: () => tabLoadingFallback });
+const CalendarView = dynamic(() => import('@/components/technician/CalendarView'), { ssr: false, loading: () => tabLoadingFallback });
+const PerformanceView = dynamic(() => import('@/components/technician/PerformanceView'), { ssr: false, loading: () => tabLoadingFallback });
+const RepairCalculator = dynamic(() => import('@/components/common/RepairCalculator'), { ssr: false, loading: () => modalLoadingFallback });
+const JobsTableView = dynamic(() => import('@/components/technician/JobsTableView'), { ssr: false, loading: () => tabLoadingFallback });
+const JobsSearchPanel = dynamic(() => import('@/components/shared/JobsSearchPanel'), { ssr: false });
+const PWAPrompt = dynamic(() => import('@/components/common/PWAPrompt'), { ssr: false });
+const TechSupportTab = dynamic(() => import('@/components/technician/TechSupportTab'), { ssr: false, loading: () => tabLoadingFallback });
+const TechEmailInbox = dynamic(() => import('@/components/technician/TechEmailInbox'), { ssr: false, loading: () => tabLoadingFallback });
+const CollectPaymentFlow = dynamic(() => import('@/components/shared/CollectPaymentFlow'), { ssr: false, loading: () => modalLoadingFallback });
+const LocalityCombobox = dynamic(() => import('@/components/common/LocalityCombobox'), { ssr: false });
 
 const isNativePlatform = () => {
     if (typeof window === 'undefined') return false;
@@ -978,10 +990,11 @@ function TechnicianApp() {
         }
     }, [dashboardView]);
 
-    const [scheduledJobsCount, setScheduledJobsCount] = useState(0);
     const [showPurchaseRequestsList, setShowPurchaseRequestsList] = useState(false);
     const [purchaseRequests, setPurchaseRequests] = useState([]);
     const [purchaseRequestsLoading, setPurchaseRequestsLoading] = useState(false);
+    const loggedSessionRef = useRef(null);
+    const lastProfileCheckRef = useRef(0);
 
     // Apply dark mode theme class initially and on change
     useEffect(() => {
@@ -1088,7 +1101,8 @@ function TechnicianApp() {
     }, [router]);
 
     useEffect(() => {
-        if (!technicianId) return;
+        if (!technicianId || loggedSessionRef.current === technicianId) return;
+        loggedSessionRef.current = technicianId;
         const logTechSession = async () => {
             try {
                 const isNative = isNativePlatform();
@@ -1116,8 +1130,9 @@ function TechnicianApp() {
                 console.warn('Failed to log tech session:', e);
             }
         };
-        logTechSession();
-    }, [technicianId, technicianData]);
+        const timer = setTimeout(logTechSession, 1200);
+        return () => clearTimeout(timer);
+    }, [technicianId]);
 
     useEffect(() => {
         if (showStockModal && technicianId) {
@@ -1378,7 +1393,7 @@ function TechnicianApp() {
                     }
                 } catch (e) {}
             },
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
         );
     };
 
@@ -1826,19 +1841,6 @@ function TechnicianApp() {
         if (config.activeTags) setActiveTags(config.activeTags);
     };
 
-    const fetchScheduledJobs = async () => {
-        if (!technicianId) return;
-        try {
-            const res = await apiCall(`/api/technician/jobs?technicianId=${technicianId}&status=scheduled`);
-            if (res && res.ok) {
-                const json = await res.json();
-                setScheduledJobsCount(json.data ? json.data.length : 0);
-            }
-        } catch (err) {
-            console.error('Error fetching scheduled jobs count:', err);
-        }
-    };
-
     const fetchPurchaseRequests = async () => {
         if (!technicianId) return;
         try {
@@ -1997,19 +1999,6 @@ function TechnicianApp() {
             setJobsWithQueueMerge(jobsList);
             setError(null);
 
-            // Silently warm/preload individual job details in the background
-            if (jobsList.length > 0) {
-                setTimeout(() => {
-                    jobsList.forEach(job => {
-                        apiCall(`/api/technician/jobs/${job.id}`).catch(() => {});
-                        apiCall(`/api/technician/jobs/${job.id}/interactions`).catch(() => {});
-                        apiCall(`/api/technician/jobs/${job.id}/quotation`).catch(() => {});
-                        apiCall(`/api/technician/jobs/${job.id}/invoice`).catch(() => {});
-                        apiCall(`/api/admin/interactions?job_id=${job.id}`).catch(() => {});
-                    });
-                }, 200);
-            }
-
             return jobsList;
         } catch (err) {
             console.error('Error fetching jobs:', err);
@@ -2035,15 +2024,19 @@ function TechnicianApp() {
         }
     };
 
-    const fetchProfile = async () => {
+    const fetchProfile = async ({ includeMdm = false } = {}) => {
         if (!technicianId) return;
         try {
-            const response = await apiCall(`/api/technician/profile?technicianId=${technicianId}`);
+            lastProfileCheckRef.current = Date.now();
+            const url = `/api/technician/profile?technicianId=${technicianId}${includeMdm ? '&includeMdm=1' : ''}`;
+            const response = await apiCall(url);
             if (response.ok) {
                 const data = await response.json();
                 if (data.success) {
                     setTechnicianData(data.technician);
-                    setMdmProfiles(data.mdmProfiles || null);
+                    if (includeMdm || data.mdmProfiles) {
+                        setMdmProfiles(data.mdmProfiles || null);
+                    }
                     // Update local storage to keep it fresh
                     try {
                         localStorage.setItem('technicianData', JSON.stringify(data.technician));
@@ -2066,11 +2059,10 @@ function TechnicianApp() {
         try {
             const [fetchedJobs] = await Promise.all([
                 fetchJobs(true),
-                fetchProfile(),
+                fetchProfile({ includeMdm: true }),
                 fetchIncentives(),
                 fetchPurchaseRequests(),
                 fetchPendingCashPayments(),
-                fetchScheduledJobs(),
                 apiCall('/api/products').catch(err => console.warn('Failed to cache products:', err)),
                 apiCall('/api/admin/print-settings').catch(err => console.warn('Failed to cache print settings:', err)),
                 apiCall('/api/admin/qrcodes').catch(err => console.warn('Failed to cache QR codes:', err)),
@@ -2078,18 +2070,14 @@ function TechnicianApp() {
                 apiCall(`/api/technician/leaves?technicianId=${technicianId}`).catch(err => console.warn('Failed to cache leaves:', err))
             ]);
 
-            // Specifically wait for all detailed job caches to be warmed/updated to make sure it's 100% complete
+            // Warm consolidated job detail cache (1 request per job instead of 5)
             const jobsData = fetchedJobs || [];
             if (jobsData.length > 0) {
-                const warmPromises = [];
-                jobsData.forEach(job => {
-                    warmPromises.push(apiCall(`/api/technician/jobs/${job.id}`).catch(() => {}));
-                    warmPromises.push(apiCall(`/api/technician/jobs/${job.id}/interactions`).catch(() => {}));
-                    warmPromises.push(apiCall(`/api/technician/jobs/${job.id}/quotation`).catch(() => {}));
-                    warmPromises.push(apiCall(`/api/technician/jobs/${job.id}/invoice`).catch(() => {}));
-                    warmPromises.push(apiCall(`/api/admin/interactions?job_id=${job.id}`).catch(() => {}));
-                });
-                await Promise.all(warmPromises);
+                await Promise.all(
+                    jobsData.map(job =>
+                        apiCall(`/api/technician/jobs/${job.id}?includeDetails=1`).catch(() => {})
+                    )
+                );
             }
 
             alert('Offline Sync Preload Complete! All jobs, product catalogs, stock, QR codes, and settings are now cached and ready for offline use.');
@@ -2141,14 +2129,13 @@ function TechnicianApp() {
         }
     };
 
-    // Instant session check on focus/visibility change
+    // Throttled session check on focus/visibility change (at most once per 60s, skipping external MDM call)
     useEffect(() => {
         if (!technicianId) return;
 
         const handleCheck = () => {
-            if (document.visibilityState === 'visible') {
-                // Fetching profile checks session immediately on the server
-                fetchProfile();
+            if (document.visibilityState === 'visible' && Date.now() - lastProfileCheckRef.current > 60000) {
+                fetchProfile({ includeMdm: false });
             }
         };
 
@@ -2161,23 +2148,49 @@ function TechnicianApp() {
         };
     }, [technicianId]);
 
-    // Fetch jobs and incentives when technician ID is available
+    // Stale-while-revalidate startup + essential boot fetches + deferred background warmups
     useEffect(() => {
         if (!technicianId) return;
 
-        fetchJobs(false);
-        fetchIncentives();
-        fetchProfile();
-        fetchScheduledJobs();
-        fetchPurchaseRequests();
+        // 1. Instant cache hydration (renders UI immediately in <50ms without waiting on 4G)
+        let hasCachedJobs = false;
+        const cachedJobsRes = getCachedJson(`/api/technician/jobs?technicianId=${technicianId}`);
+        if (cachedJobsRes && Array.isArray(cachedJobsRes.jobs)) {
+            setJobsWithQueueMerge(cachedJobsRes.jobs);
+            setLoading(false);
+            hasCachedJobs = true;
+        }
+        const cachedPay = getCachedJson(`/api/technician/payment?technicianId=${technicianId}`);
+        if (cachedPay?.success && Array.isArray(cachedPay.data)) {
+            setPendingCashPayments(cachedPay.data);
+        }
+        const cachedHandovers = getCachedJson(`/api/technician/cash-handovers?technicianId=${technicianId}&unsettled_only=true`);
+        if (cachedHandovers?.success && Array.isArray(cachedHandovers.handovers)) {
+            setCashHandovers(cachedHandovers.handovers);
+        }
+        const cachedIncentives = getCachedJson(`/api/technician/incentives?technicianId=${technicianId}`);
+        if (cachedIncentives?.success && cachedIncentives.data) {
+            setIncentiveData(cachedIncentives.data);
+        }
+        const cachedLeaves = getCachedJson(`/api/technician/leaves?technicianId=${technicianId}`);
+        if (cachedLeaves?.success && Array.isArray(cachedLeaves.leaves)) {
+            setLeaves(cachedLeaves.leaves);
+        }
+
+        // 2. Fetch only essential dashboard data immediately
+        fetchJobs(hasCachedJobs);
+        fetchProfile({ includeMdm: false });
         fetchPendingCashPayments();
 
-        // Silently warm/preload essential caches in background for offline use
-        apiCall('/api/products').catch(() => {});
-        apiCall('/api/admin/print-settings').catch(() => {});
-        apiCall('/api/admin/qrcodes').catch(() => {});
-        apiCall(`/api/technician/stock?technicianId=${technicianId}`).catch(() => {});
-        apiCall(`/api/technician/leaves?technicianId=${technicianId}`).catch(() => {});
+        // 3. Defer non-critical background preloads & MDM check so initial paint/network stays fast
+        const deferredTimer = setTimeout(() => {
+            fetchIncentives();
+            fetchProfile({ includeMdm: true });
+            apiCall('/api/products').catch(() => {});
+            apiCall('/api/admin/print-settings').catch(() => {});
+            apiCall('/api/admin/qrcodes').catch(() => {});
+            apiCall(`/api/technician/stock?technicianId=${technicianId}`).catch(() => {});
+        }, 1800);
 
         // Listen for offline sync completion to reload jobs list
         const handleSyncComplete = () => {
@@ -2187,10 +2200,8 @@ function TechnicianApp() {
         window.addEventListener('offline-sync-complete', handleSyncComplete);
 
         // 30-second polling — fallback in case Supabase realtime misses an event
-        // Realtime handles instant updates; polling is just a safety net
         const pollInterval = setInterval(() => {
             fetchJobs(true);
-            fetchScheduledJobs();
             fetchPendingCashPayments();
         }, 30000);
 
@@ -2205,19 +2216,25 @@ function TechnicianApp() {
                     table: 'jobs',
                     filter: `technician_id=eq.${technicianId}`
                 },
-                () => { 
-                    fetchJobs(true); 
-                    fetchScheduledJobs();
+                () => {
+                    fetchJobs(true);
                 }
             )
             .subscribe();
 
         return () => {
+            clearTimeout(deferredTimer);
             clearInterval(pollInterval);
             window.removeEventListener('offline-sync-complete', handleSyncComplete);
             supabase.removeChannel(channel);
         };
     }, [technicianId]);
+
+    useEffect(() => {
+        if (showPurchaseRequestsList && technicianId) {
+            fetchPurchaseRequests();
+        }
+    }, [showPurchaseRequestsList, technicianId]);
 
     // Logout handler
     const handleLogout = async () => {
@@ -4654,6 +4671,7 @@ function TechnicianApp() {
         }
 
         const openJobsCount = jobs.filter(j => j.status !== 'completed' && j.status !== 'closed' && j.status !== 'cancelled').length;
+        const scheduledJobsCount = jobs.filter(j => j.status === 'scheduled').length;
 
         const cardsData = [
             {

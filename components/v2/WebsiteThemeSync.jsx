@@ -31,6 +31,12 @@ export default function WebsiteThemeSync({ initialTheme }) {
     }, [initialTheme]);
 
     useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const p = window.location.pathname || '';
+            if (['/technician', '/partner', '/admin', '/login', '/newera', '/print'].some(prefix => p.startsWith(prefix))) {
+                return undefined;
+            }
+        }
         let cancelled = false;
         fetch('/api/v2/theme-config', { cache: 'no-store' })
             .then((res) => (res.ok ? res.json() : null))

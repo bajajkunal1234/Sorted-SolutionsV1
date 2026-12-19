@@ -5,6 +5,7 @@ export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url)
         const technicianId = searchParams.get('technicianId')
+        const includeMdm = searchParams.get('includeMdm') === '1'
 
         if (!technicianId) {
             return NextResponse.json(
@@ -35,7 +36,7 @@ export async function GET(request) {
         delete technician.current_session_token
 
         let mdmProfiles = null
-        if (technician.mdm_device_id) {
+        if (includeMdm && technician.mdm_device_id) {
             try {
                 const { getDeviceProfiles, associateKioskProfile, disassociateKioskProfile } = await import('@/lib/manageEngine')
                 const res = await getDeviceProfiles(technician.mdm_device_id)

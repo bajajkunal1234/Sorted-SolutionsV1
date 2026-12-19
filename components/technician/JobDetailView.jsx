@@ -2,21 +2,21 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, ArrowLeft, Phone, MapPin, Clock, FileText, CheckSquare, Wrench, Menu, Activity, Send, FilePlus, ChevronDown, CheckCircle, AlertCircle, Package, Shield, Loader2, Navigation, Camera, Upload, User } from 'lucide-react';
-import JobInteractionsTab from '@/app/admin/components/jobs/JobInteractionsTab';
-import SalesInvoiceForm from '@/app/admin/components/accounts/SalesInvoiceForm';
-import QuotationForm from '@/app/admin/components/accounts/QuotationForm';
+import dynamic from 'next/dynamic';
 import { transactionsAPI, printSettingsAPI } from '@/lib/adminAPI';
 import { logInteraction } from '@/lib/interactions';
-import RepairCalculator from '@/components/common/RepairCalculator';
-import DocumentWhatsAppPopup from '@/components/common/DocumentWhatsAppPopup';
-import LiveMap from '@/components/common/LiveMap';
-import CollectPaymentFlow from '@/components/shared/CollectPaymentFlow';
-import FeedbackAndCloseCallFlow from '@/components/shared/FeedbackAndCloseCallFlow';
-import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
-import { apiCall, uploadOrQueueFile } from '@/lib/offlineSync';
+import { apiCall, getCachedJson, uploadOrQueueFile } from '@/lib/offlineSync';
 import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import { formatMobileNumber } from '@/lib/utils/validation';
+
+const JobInteractionsTab = dynamic(() => import('@/app/admin/components/jobs/JobInteractionsTab'), { ssr: false });
+const SalesInvoiceForm = dynamic(() => import('@/app/admin/components/accounts/SalesInvoiceForm'), { ssr: false });
+const QuotationForm = dynamic(() => import('@/app/admin/components/accounts/QuotationForm'), { ssr: false });
+const RepairCalculator = dynamic(() => import('@/components/common/RepairCalculator'), { ssr: false });
+const DocumentWhatsAppPopup = dynamic(() => import('@/components/common/DocumentWhatsAppPopup'), { ssr: false });
+const CollectPaymentFlow = dynamic(() => import('@/components/shared/CollectPaymentFlow'), { ssr: false });
+const FeedbackAndCloseCallFlow = dynamic(() => import('@/components/shared/FeedbackAndCloseCallFlow'), { ssr: false });
 
 const PinDropMap = dynamic(() => import('@/components/common/PinDropMap'), {
     ssr: false,
@@ -1102,67 +1102,52 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
         };
     }, [editedJob?.status, editedJob?.id]);
 
-    // Fetch fresh job and interactions on mount
+    // Fetch fresh job + interactions + quotes + invoices in 1 consolidated call (with instant cache hydration)
     useEffect(() => {
+        if (!job?.id) return;
+
+        const applyDetailsPayload = (payload, fromCache = false) => {
+            if (!payload?.success || !payload?.job) return;
+
+            if (Array.isArray(payload.quotations)) {
+                setSavedQuotations(payload.quotations);
+                setSavedQuotation(payload.quotations[0] || null);
+            }
+            if (Array.isArray(payload.invoices) && payload.invoices.length > 0) {
+                setSavedInvoice(payload.invoices[0]);
+            }
+
+            const allInt = deduplicateInteractions([
+                ...(payload.interactions || []),
+                ...(payload.jobInteractions || []).map(ji => ({
+                    ...ji,
+                    performed_by_name: ji.user_name || ji.performed_by_name || 'Technician',
+                    description: ji.message || ji.description || '',
+                    timestamp: ji.created_at || ji.timestamp,
+                }))
+            ]);
+
+            const freshJob = { ...payload.job, interactions: allInt };
+            setEditedJob(freshJob);
+
+            if (!fromCache && payload.job.status !== job.status && onJobUpdate) {
+                onJobUpdate(freshJob);
+            }
+        };
+
+        // 1. Instant hydrate from cached consolidated details if present
+        const cachedDetails = getCachedJson(`/api/technician/jobs/${job.id}?includeDetails=1`);
+        if (cachedDetails) {
+            applyDetailsPayload(cachedDetails, true);
+        }
+
+        // 2. Refresh in 1 consolidated network call (replaces 5 separate calls)
         const fetchFreshData = async () => {
-            if (!job?.id) return;
             try {
-                // Fetch fresh job + both interaction sources simultaneously
-                // Note: skip admin/transactions here — requires admin auth, not available to technician
                 const t = Date.now();
-                const [jobRes, intRes, jobIntRes] = await Promise.all([
-                    apiCall(`/api/technician/jobs/${job.id}?t=${t}`),
-                    apiCall(`/api/admin/interactions?job_id=${job.id}&t=${t}`),
-                    apiCall(`/api/technician/jobs/${job.id}/interactions?t=${t}`),
-                ]);
-                const jobData = await jobRes.json();
-                const intData = await intRes.json().catch(() => ({ data: [] }));
-                const jobIntData = await jobIntRes.json().catch(() => ({ data: [] }));
-
-                // Try to load quotation and invoice from technician-accessible routes
-                try {
-                    const [quotaRes, invRes] = await Promise.all([
-                        apiCall(`/api/technician/jobs/${job.id}/quotation`),
-                        apiCall(`/api/technician/jobs/${job.id}/invoice`)
-                    ]);
-                    if (quotaRes.ok) {
-                        const quotaData = await quotaRes.json();
-                        if (quotaData.success && quotaData.data?.length > 0) {
-                            setSavedQuotations(quotaData.data);
-                            setSavedQuotation(quotaData.data[0]);
-                        } else {
-                            setSavedQuotations([]);
-                            setSavedQuotation(null);
-                        }
-                    }
-                    if (invRes.ok) {
-                        const invData = await invRes.json();
-                        // Support both formats depending on how /invoice route is built
-                        if (invData.success && invData.data?.length > 0) setSavedInvoice(invData.data[0]);
-                        else if (invData.success && invData.invoice) setSavedInvoice(invData.invoice);
-                    }
-                } catch (e) { /* silent fail */ }
-
-                if (jobData.success) {
-                    const allInt = deduplicateInteractions([
-                        ...(intData.data || []),
-                        ...(jobIntData.data || []).map(ji => ({
-                            ...ji,
-                            performed_by_name: ji.user_name || ji.performed_by_name || 'Technician',
-                            description: ji.message || ji.description || '',
-                            timestamp: ji.created_at || ji.timestamp,
-                        }))
-                    ]);
-
-                    const freshJob = { ...jobData.job, interactions: allInt };
-                    setEditedJob(freshJob);
-
-                    // Sync Kanban — if the DB status differs from the list's stale value, push
-                    // the update up so the card moves to the correct column immediately
-                    if (jobData.job.status !== job.status && onJobUpdate) {
-                        onJobUpdate(freshJob);
-                    }
-                }
+                const res = await apiCall(`/api/technician/jobs/${job.id}?includeDetails=1&t=${t}`);
+                const data = await res.json();
+                applyDetailsPayload(data, false);
             } catch (err) {
                 console.error('Failed to load fresh job details', err);
             }

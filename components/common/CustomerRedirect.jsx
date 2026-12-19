@@ -29,7 +29,7 @@ export default function CustomerRedirect() {
                 if (s?.role === 'technician') {
                     localStorage.removeItem('customerId');
                     localStorage.removeItem('customerData');
-                    router.replace('/technician');
+                    router.replace('/technician/dashboard');
                     return;
                 }
             }
