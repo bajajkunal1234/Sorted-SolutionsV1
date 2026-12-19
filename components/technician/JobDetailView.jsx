@@ -14,7 +14,8 @@ import CollectPaymentFlow from '@/components/shared/CollectPaymentFlow';
 import FeedbackAndCloseCallFlow from '@/components/shared/FeedbackAndCloseCallFlow';
 import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
-import { apiCall, uploadOrQueueFile, storeOfflineFile } from '@/lib/offlineSync';
+import { apiCall, uploadOrQueueFile } from '@/lib/offlineSync';
+import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import { formatMobileNumber } from '@/lib/utils/validation';
 
 const PinDropMap = dynamic(() => import('@/components/common/PinDropMap'), {
@@ -349,13 +350,13 @@ const VisitsLogTab = ({ visits = [], onTabChange, onViewDocument, partnerTheme =
                             {visit.beforeImages && visit.beforeImages.length > 0 && (
                                 <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
                                     {visit.beforeImages.map((url, idx) => (
-                                        <a key={idx} href={url} target="_blank" rel="noopener noreferrer" style={{ flexShrink: 0 }}>
-                                            <img 
-                                                src={url} 
-                                                alt={`Visit ${visit.visitNumber} check-in ${idx + 1}`} 
-                                                style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border-primary)' }} 
-                                            />
-                                        </a>
+                                        <SafeAttachmentThumb
+                                            key={`${idx}-${url}`}
+                                            url={url}
+                                            alt={`Visit ${visit.visitNumber} check-in ${idx + 1}`}
+                                            size={64}
+                                            borderRadius="8px"
+                                        />
                                     ))}
                                 </div>
                             )}
@@ -2182,6 +2183,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                 try {
                     const res = await apiCall(`/api/technician/jobs/${job.id}`, {
                         method: 'PUT',
+                        queueFirst: true,
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             action: 'verify_location',
@@ -2267,6 +2269,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
             try {
                 const res = await apiCall(`/api/technician/jobs/${job.id}`, {
                     method: 'PUT',
+                    queueFirst: true,
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         action: 'verify_location',
@@ -2340,19 +2343,58 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
         });
     };
 
+    const queuePhotoFilesLocally = async (items = [], fallbackPrefix = 'photo') => {
+        const resolvedUrls = [];
+        for (const item of items) {
+            if (item?.file) {
+                let compressed = item.file;
+                try {
+                    compressed = await compressImage(item.file);
+                } catch (compErr) {
+                    console.warn('[Photos] Client compression failed, using original file:', compErr);
+                }
+                const url = await uploadOrQueueFile(compressed, item.file.name || `${fallbackPrefix}.jpg`);
+                if (!url) {
+                    throw new Error('Failed to save photo locally for upload.');
+                }
+                resolvedUrls.push(url);
+            } else if (item?.url && !String(item.url).startsWith('blob:')) {
+                resolvedUrls.push(item.url);
+            }
+        }
+        return resolvedUrls;
+    };
+
+    const revokePreviewUrls = (items = []) => {
+        for (const item of items) {
+            if (item?.url && String(item.url).startsWith('blob:')) {
+                try { URL.revokeObjectURL(item.url); } catch (_) {}
+            }
+        }
+    };
+
     const handleBeforePhotosUpload = (event) => {
-        const files = Array.from(event.target.files);
+        const files = Array.from(event.target.files || []).filter(f => f && f.size > 0);
         const newPhotos = files.map(file => ({
             id: Date.now() + Math.random(),
             name: file.name,
             url: URL.createObjectURL(file),
             file
         }));
-        setBeforePhotos(prev => [...prev, ...newPhotos]);
+        if (newPhotos.length > 0) {
+            setBeforePhotos(prev => [...prev, ...newPhotos]);
+        }
+        event.target.value = '';
     };
 
     const removeBeforePhoto = (id) => {
-        setBeforePhotos(prev => prev.filter(p => p.id !== id));
+        setBeforePhotos(prev => {
+            const removed = prev.find(p => p.id === id);
+            if (removed?.url && String(removed.url).startsWith('blob:')) {
+                try { URL.revokeObjectURL(removed.url); } catch (_) {}
+            }
+            return prev.filter(p => p.id !== id);
+        });
     };
 
     const handleBeforePhotosSubmit = async () => {
@@ -2364,32 +2406,60 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
         setBeforePhotosLoading(true);
         const techName = editedJob.assigned_technician?.name || editedJob.technician_name || 'Technician';
         try {
-            // Capture snapshot of photos for background processing
             const photosToProcess = [...beforePhotos];
-            const localPreviewUrls = photosToProcess.map(p => p.url).filter(Boolean);
-
-            // Calculate visit number dynamically
             const vNum = getCurrentVisitNumber(editedJob);
 
-            const descText = beforePhotosDescription.trim() 
+            const descText = beforePhotosDescription.trim()
                 ? `Before Photos uploaded for Visit #${vNum}.\nNote: ${beforePhotosDescription.trim()}`
                 : `Before Photos uploaded for Visit #${vNum}.`;
 
             const pending = pendingArrivedDataRef.current;
-            const newStatus = 
-                editedJob.status === 'scheduled' ? 'diagnosing_quoting' : 
-                editedJob.status === 'parts_ordered' ? 'work_in_progress' : 
+            const now = pending?.arrivedAt || new Date().toISOString();
+            const newStatus =
+                editedJob.status === 'scheduled' ? 'diagnosing_quoting' :
+                editedJob.status === 'parts_ordered' ? 'work_in_progress' :
                 editedJob.status;
-            
-            // Close the location verification modal and transition UI instantly!
+
+            // 1. Store compressed photos locally in IndexedDB BEFORE closing the modal (0 network wait!)
+            const finalUrls = await queuePhotoFilesLocally(photosToProcess, 'before_photo');
+            if (finalUrls.length === 0) {
+                throw new Error('Selected photo could not be read. Please capture it again.');
+            }
+
+            // 2. Queue both job status/arrival update AND photo interaction synchronously on disk
+            //    so neither is lost if the technician switches apps or loses 4G immediately after.
+            await apiCall(`/api/technician/jobs/${job.id}`, {
+                method: 'PUT',
+                queueFirst: true,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: newStatus,
+                    arrived_at: now,
+                    updated_by_name: techName
+                })
+            });
+
+            await apiCall(`/api/technician/jobs/${job.id}/interactions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    type: 'before-photos-uploaded',
+                    category: 'job',
+                    description: descText,
+                    user_name: techName,
+                    metadata: { attachments: finalUrls, visit_number: vNum }
+                })
+            });
+
+            // 3. Transition UI immediately once safely persisted on device
             setShowLocationVerifyModal(false);
             setBeforePhotos([]);
             setBeforePhotosDescription('');
+            revokePreviewUrls(photosToProcess);
 
-            const now = new Date().toISOString();
             setEditedJob(prev => ({
                 ...prev,
-                arrived_at: pending?.arrivedAt || now,
+                arrived_at: now,
                 status: newStatus,
                 interactions: [
                     {
@@ -2397,13 +2467,12 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                         performed_by_name: techName,
                         description: descText,
                         timestamp: now,
-                        metadata: { attachments: localPreviewUrls, visit_number: vNum }
+                        metadata: { attachments: finalUrls, visit_number: vNum }
                     },
                     ...(prev.interactions || [])
                 ]
             }));
 
-            // Notify parent component about the updated job data
             const checkInLat = arrivalCoordsRef.current?.lat || pending?.jobData?.latitude || editedJob.location?.lat || null;
             const checkInLng = arrivalCoordsRef.current?.lng || pending?.jobData?.longitude || editedJob.location?.lng || null;
             try {
@@ -2417,7 +2486,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                     defect: editedJob.defect || editedJob.issue || '',
                     lat: checkInLat,
                     lng: checkInLng,
-                    time: pending?.arrivedAt || new Date().toISOString()
+                    time: now
                 }));
             } catch (e) {
                 console.warn('Failed to save Visit 1 check-in coordinates to localStorage:', e);
@@ -2426,80 +2495,39 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
             if (onJobUpdate) {
                 onJobUpdate({
                     ...editedJob,
-                    arrived_at: pending?.arrivedAt || new Date().toISOString(),
+                    arrived_at: now,
                     status: newStatus
                 });
             }
-
-            // Perform image compression, storage / direct upload, and API calls in the background!
-            (async () => {
-                try {
-                    const finalUrls = [];
-                    for (const photo of photosToProcess) {
-                        if (photo.file) {
-                            let compressed = photo.file;
-                            try {
-                                compressed = await compressImage(photo.file);
-                            } catch (compErr) {
-                                console.warn('[Photos] Check-in compression failed, using raw file:', compErr);
-                            }
-                            const url = await uploadOrQueueFile(compressed, photo.file.name || 'before_photo.jpg');
-                            if (url) finalUrls.push(url);
-                        }
-                    }
-
-                    // 2. Call the APIs with resolved URLs (Supabase URLs if online, placeholders if offline)
-                    const logPromise = apiCall(`/api/technician/jobs/${job.id}/interactions`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            type: 'before-photos-uploaded',
-                            category: 'job',
-                            description: descText,
-                            user_name: techName,
-                            metadata: { attachments: finalUrls, visit_number: vNum }
-                        })
-                    });
-
-                    const updatePromise = apiCall(`/api/technician/jobs/${job.id}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            status: newStatus,
-                            arrived_at: pending?.arrivedAt || now,
-                            updated_by_name: techName
-                        })
-                    });
-
-                    const [logRes, updateRes] = await Promise.all([logPromise, updatePromise]);
-                    if (!updateRes.ok) {
-                        const updateData = await updateRes.json();
-                        console.warn('[Offline] Background check-in update queued or failed:', updateData.error);
-                    }
-                } catch (e) {
-                    console.warn('[Offline] Background check-in updates queued or failed:', e);
-                }
-            })();
         } catch (err) {
-            alert('Failed to submit before photos: ' + err.message);
+            alert('Failed to save before photos: ' + (err.message || 'Unknown error'));
         } finally {
             setBeforePhotosLoading(false);
         }
     };
 
     const handleAfterPhotosUpload = (event) => {
-        const files = Array.from(event.target.files);
+        const files = Array.from(event.target.files || []).filter(f => f && f.size > 0);
         const newPhotos = files.map(file => ({
             id: Date.now() + Math.random(),
             name: file.name,
             url: URL.createObjectURL(file),
             file
         }));
-        setAfterPhotos(prev => [...prev, ...newPhotos]);
+        if (newPhotos.length > 0) {
+            setAfterPhotos(prev => [...prev, ...newPhotos]);
+        }
+        event.target.value = '';
     };
 
     const removeAfterPhoto = (id) => {
-        setAfterPhotos(prev => prev.filter(p => p.id !== id));
+        setAfterPhotos(prev => {
+            const removed = prev.find(p => p.id === id);
+            if (removed?.url && String(removed.url).startsWith('blob:')) {
+                try { URL.revokeObjectURL(removed.url); } catch (_) {}
+            }
+            return prev.filter(p => p.id !== id);
+        });
     };
 
     const handleAfterPhotosSubmit = async () => {
@@ -2512,65 +2540,52 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
         const techName = editedJob.assigned_technician?.name || editedJob.technician_name || 'Technician';
         try {
-            // Capture snapshot of photos for background processing
             const photosToProcess = [...afterPhotos];
-
-            const descText = afterPhotosDescription.trim() 
+            const descText = afterPhotosDescription.trim()
                 ? `After Photos uploaded.\nNote: ${afterPhotosDescription.trim()}`
                 : `After Photos uploaded.`;
 
-            // Close modal and transition UI instantly!
+            // 1. Store compressed photos locally in IndexedDB and queue interaction BEFORE closing modal (0 network wait!)
+            const finalUrls = await queuePhotoFilesLocally(photosToProcess, 'after_photo');
+            if (finalUrls.length === 0) {
+                throw new Error('Selected photo could not be read. Please capture it again.');
+            }
+
+            await apiCall(`/api/technician/jobs/${editedJob.id}/interactions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    type: 'after-photos-uploaded',
+                    category: 'job',
+                    description: descText,
+                    user_name: techName,
+                    metadata: { attachments: finalUrls }
+                })
+            });
+
+            const now = new Date().toISOString();
+            setEditedJob(prev => ({
+                ...prev,
+                interactions: [
+                    {
+                        type: 'after-photos-uploaded',
+                        performed_by_name: techName,
+                        description: descText,
+                        timestamp: now,
+                        metadata: { attachments: finalUrls }
+                    },
+                    ...(prev.interactions || [])
+                ]
+            }));
+
             setShowAfterPhotosModal(false);
             setAfterPhotos([]);
             setAfterPhotosDescription('');
+            revokePreviewUrls(photosToProcess);
             setHasUploadedPhotosLocal(true);
-            
+
             // Automatically open Collect Payment modal!
             setShowCollectPayment(true);
-
-            // Run compression, upload or offline storage, and real network requests in background!
-            (async () => {
-                try {
-                    const finalUrls = [];
-                    for (const photo of photosToProcess) {
-                        if (photo.file) {
-                            let compressed = photo.file;
-                            try {
-                                compressed = await compressImage(photo.file);
-                            } catch (compErr) {
-                                console.warn('[Photos] Checkout compression failed, using raw file:', compErr);
-                            }
-                            const url = await uploadOrQueueFile(compressed, photo.file.name || 'after_photo.jpg');
-                            if (url) finalUrls.push(url);
-                        }
-                    }
-
-                    // 2. Call the API to log the photos interaction
-                    await apiCall(`/api/technician/jobs/${editedJob.id}/interactions`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            type: 'after-photos-uploaded',
-                            category: 'job',
-                            description: descText,
-                            user_name: techName,
-                            metadata: { attachments: finalUrls }
-                        })
-                    });
-
-                    // Reload job state from server if online to immediately fetch the new interaction
-                    if (isOnline()) {
-                        const reloadRes = await apiCall(`/api/technician/jobs/${editedJob.id}`);
-                        const reloadData = await reloadRes.json();
-                        if (reloadData.success && reloadData.job) {
-                            setEditedJob(reloadData.job);
-                            if (onJobUpdate) onJobUpdate(reloadData.job);
-                        }
-                    }
-                } catch (bgErr) {
-                    console.warn('[Offline] Background photos save failed:', bgErr);
-                }
-            })();
         } catch (err) {
             alert('Failed to save after photos: ' + (err.message || 'Unknown error'));
         } finally {
@@ -2709,9 +2724,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
         }
 
         try {
-            // Capture snapshot of attachments
             const noteAttachments = [...(note.attachments || [])];
-            const localPreviewUrls = noteAttachments.map(att => att.url || (att.file ? URL.createObjectURL(att.file) : null)).filter(Boolean);
+            const finalUrls = await queuePhotoFilesLocally(noteAttachments, 'note_attachment');
 
             const payload = {
                 job_id: editedJob.id,
@@ -2722,67 +2736,25 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                 performed_by_name: techName,
                 source: 'Technician App',
                 timestamp: new Date().toISOString(),
-                metadata: { attachments: localPreviewUrls },
+                metadata: { attachments: finalUrls },
             };
+
+            await apiCall('/api/admin/interactions', {
+                method: 'POST',
+                queueFirst: true,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
 
             const tempId = `temp-note-${Date.now()}`;
-            const noteData = {
-                id: tempId,
-                ...payload
-            };
-
-            // Optimistically update notes feed instantly
             setEditedJob(prev => ({
                 ...prev,
-                interactions: [noteData, ...(prev.interactions || [])]
+                interactions: [{ id: tempId, ...payload }, ...(prev.interactions || [])]
             }));
-
-            setIsAddingNote(false);
-
-            // Perform image compression, storage / direct upload, and API call in background
-            (async () => {
-                try {
-                    const finalUrls = [];
-                    for (const att of noteAttachments) {
-                        if (att.file) {
-                            let comp = att.file;
-                            try { comp = await compressImage(att.file); } catch (_) {}
-                            const url = await uploadOrQueueFile(comp, att.file.name || 'note_attachment.jpg');
-                            if (url) finalUrls.push(url);
-                        } else if (att.url && !att.url.startsWith('blob:')) {
-                            finalUrls.push(att.url);
-                        }
-                    }
-
-                    const res = await apiCall('/api/admin/interactions', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            ...payload,
-                            metadata: { attachments: finalUrls }
-                        }),
-                    });
-                    
-                    const data = await res.json();
-                    if (data.success || data.queued) {
-                        if (data.success && data.data) {
-                            // Swap temp note with final server note (containing correct ID)
-                            setEditedJob(prev => ({
-                                ...prev,
-                                interactions: (prev.interactions || []).map(i => i.id === tempId ? data.data : i)
-                            }));
-                        }
-                    } else {
-                        console.warn('[Offline] Background note saving returned non-success:', data.error);
-                    }
-                } catch (e) {
-                    console.warn('[Offline] Background note saving queued or failed:', e);
-                }
-            })();
-
         } catch (err) {
             console.error('Failed to save note:', err);
             alert(`Failed to save note: ${err.message || 'Unknown error'}`);
+        } finally {
             setIsAddingNote(false);
         }
     };
@@ -2801,13 +2773,21 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
         }
 
         try {
-            // Capture snapshot of attachments
             const noteAttachments = [...(editedNote.attachments || [])];
-            const localPreviewUrls = noteAttachments.map(att => att.url || (att.file ? URL.createObjectURL(att.file) : null)).filter(Boolean);
+            const finalUrls = await queuePhotoFilesLocally(noteAttachments, 'note_attachment');
 
-            const tempHistoryId = `temp-edit-hist-${Date.now()}`;
-            const mockHistoryLog = {
-                id: tempHistoryId,
+            await apiCall('/api/admin/interactions', {
+                method: 'PATCH',
+                queueFirst: true,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: editedNote.id,
+                    description: editedNote.description,
+                    metadata: { ...editedNote.metadata, attachments: finalUrls }
+                })
+            });
+
+            const historyPayload = {
                 job_id: editedJob.id,
                 customer_id: editedJob.customerId || editedJob.customer_id || null,
                 type: 'note-edited',
@@ -2819,80 +2799,25 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                 metadata: editInteractionData.metadata,
             };
 
-            // Update UI state optimistically
-            setEditedJob(prev => {
-                const prevInts = prev.interactions || [];
-                const updatedInts = prevInts.map(int => 
-                    int.id === editedNote.id ? { ...int, description: editedNote.description, metadata: { ...int.metadata, attachments: localPreviewUrls } } : int
-                );
-                return { ...prev, interactions: [mockHistoryLog, ...updatedInts] };
+            await apiCall('/api/admin/interactions', {
+                method: 'POST',
+                queueFirst: true,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(historyPayload),
             });
 
-            setIsAddingNote(false);
-
-            // Perform file storage / direct upload and backend sync in background
-            (async () => {
-                try {
-                    const finalUrls = [];
-                    for (const att of noteAttachments) {
-                        if (att.file) {
-                            let comp = att.file;
-                            try { comp = await compressImage(att.file); } catch (_) {}
-                            const url = await uploadOrQueueFile(comp, att.file.name || 'note_attachment.jpg');
-                            if (url) finalUrls.push(url);
-                        } else if (att.url && !att.url.startsWith('blob:')) {
-                            finalUrls.push(att.url);
-                        }
-                    }
-
-                    // 2. Patch the original note
-                    await apiCall('/api/admin/interactions', {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            id: editedNote.id,
-                            description: editedNote.description,
-                            metadata: { ...editedNote.metadata, attachments: finalUrls }
-                        })
-                    });
-                    
-                    // 3. Log the history interaction
-                    await apiCall('/api/admin/interactions', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            job_id: editedJob.id,
-                            customer_id: editedJob.customerId || editedJob.customer_id || null,
-                            type: 'note-edited',
-                            category: editInteractionData.category || 'communication',
-                            description: editInteractionData.description,
-                            performed_by_name: techName,
-                            source: 'Technician App',
-                            timestamp: new Date().toISOString(),
-                            metadata: editInteractionData.metadata,
-                        }),
-                    });
-                    const postData = await postRes.json();
-
-                    if (patchRes.ok && patchData.success) {
-                        // Swap final patch details and final history details if successful
-                        setEditedJob(prev => {
-                            return {
-                                ...prev,
-                                interactions: (prev.interactions || []).map(i => i.id === tempHistoryId ? ((postRes.ok && postData.success) ? postData.data : mockHistoryLog) : i).map(int => 
-                                    int.id === editedNote.id ? patchData.data : int
-                                )
-                            };
-                        });
-                    }
-                } catch (bgErr) {
-                    console.warn('[Offline] Background edit note update failed/queued:', bgErr);
-                }
-            })();
-
+            const tempHistoryId = `temp-edit-hist-${Date.now()}`;
+            setEditedJob(prev => {
+                const prevInts = prev.interactions || [];
+                const updatedInts = prevInts.map(int =>
+                    int.id === editedNote.id ? { ...int, description: editedNote.description, metadata: { ...int.metadata, attachments: finalUrls } } : int
+                );
+                return { ...prev, interactions: [{ id: tempHistoryId, ...historyPayload }, ...updatedInts] };
+            });
         } catch (err) {
             console.error('Failed to edit note:', err);
-            alert(`Failed to edit note: ${err.message}`);
+            alert(`Failed to edit note: ${err.message || 'Unknown error'}`);
+        } finally {
             setIsAddingNote(false);
         }
     };
@@ -3504,12 +3429,13 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                               ]
                                                           }));
 
-                                                          // 2. Perform the location fetching and API call in the background asynchronously
+                                                          // 2. Queue the location/on-way update for background sync
                                                           (async () => {
                                                               try {
                                                                   const coords = await getCoordsWithTimeout(1500);
                                                                   const res = await apiCall(`/api/technician/jobs/${job.id}`, {
                                                                       method: 'PUT',
+                                                                      queueFirst: true,
                                                                       headers: { 'Content-Type': 'application/json' },
                                                                       body: JSON.stringify({ 
                                                                           action: 'mark_on_way', 
@@ -5130,29 +5056,99 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     
                                     const saveRepairNote = async (lat = null, lng = null) => {
                                         try {
-                                            // Capture snapshot of photos for background upload
                                             const photosToProcess = [...partsPhotos];
-
                                             const detailedNote = `[${partsActionType.toUpperCase()}] ${partsNoteText.trim()} | Est. Price Range: ₹${partsMinPrice} to ₹${partsMaxPrice} | Est. Time Range: ${partsMinDays} to ${partsMaxDays} days`;
-                                            
-                                            // Optimistically transition the UI immediately!
-                                            setEditedJob(prev => ({ 
-                                                ...prev, 
+                                            const now = new Date().toISOString();
+
+                                            // 1. Store compressed part photos in IndexedDB & queue API calls BEFORE closing modal
+                                            const finalUrls = await queuePhotoFilesLocally(photosToProcess, 'part_photo');
+                                            if (finalUrls.length === 0) {
+                                                throw new Error('Selected part photo could not be read. Please capture it again.');
+                                            }
+
+                                            const noteMeta = {
+                                                attachments: finalUrls,
+                                                parts_action: partsActionType,
+                                                note_text: partsNoteText.trim(),
+                                                min_price: partsMinPrice,
+                                                max_price: partsMaxPrice,
+                                                min_days: partsMinDays,
+                                                max_days: partsMaxDays
+                                            };
+
+                                            await apiCall(`/api/technician/jobs/${job.id}`, {
+                                                method: 'PUT',
+                                                queueFirst: true,
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({
+                                                    action: 'add_repair_note',
+                                                    repair_note: detailedNote,
+                                                    note_text: detailedNote,
+                                                    updated_by_name: techName,
+                                                    latitude: lat,
+                                                    longitude: lng,
+                                                    attachments: finalUrls,
+                                                    parts_action: partsActionType,
+                                                    metadata: noteMeta
+                                                })
+                                            });
+
+                                            const newInteraction = {
+                                                type: 'repair-note-added',
+                                                category: 'job',
+                                                description: `Technician added note and captured part photos (${partsActionType}): ${partsNoteText.trim()} (Est. Price: ₹${partsMinPrice}-${partsMaxPrice}, Est. Time: ${partsMinDays}-${partsMaxDays} days)`,
+                                                performed_by_name: techName,
+                                                timestamp: now,
+                                                metadata: noteMeta
+                                            };
+
+                                            await apiCall(`/api/technician/jobs/${job.id}/interactions`, {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({
+                                                    type: 'repair-note-added',
+                                                    category: 'job',
+                                                    description: newInteraction.description,
+                                                    user_name: techName,
+                                                    metadata: noteMeta
+                                                })
+                                            });
+
+                                            if (editedJob.status !== 'parts_ordered') {
+                                                await apiCall(`/api/technician/jobs/${job.id}`, {
+                                                    method: 'PUT',
+                                                    queueFirst: true,
+                                                    headers: { 'Content-Type': 'application/json' },
+                                                    body: JSON.stringify({
+                                                        status: 'parts_ordered',
+                                                        repair_note_added_at: now,
+                                                        updated_by_name: techName,
+                                                        source: 'Technician App',
+                                                        _changeLog: [`Status changed: ${editedJob.status} → parts_ordered`]
+                                                    })
+                                                });
+                                            }
+
+                                            // 2. Transition UI state immediately once safely queued
+                                            setEditedJob(prev => ({
+                                                ...prev,
                                                 status: 'parts_ordered',
-                                                repair_note_added_at: new Date().toISOString()
+                                                repair_note_added_at: now,
+                                                interactions: deduplicateInteractions([newInteraction, ...(prev.interactions || [])])
                                             }));
 
                                             if (onJobUpdate) {
                                                 onJobUpdate({
                                                     ...editedJob,
                                                     status: 'parts_ordered',
-                                                    repair_note_added_at: new Date().toISOString()
+                                                    repair_note_added_at: now
                                                 });
                                             }
 
                                             setShowPartsNoteModal(false);
                                             setPartsNoteText('');
                                             setPartsPhotos([]);
+                                            revokePreviewUrls(photosToProcess);
                                             setPartsMinPrice('');
                                             setPartsMaxPrice('');
                                             setPartsMinDays('');
@@ -5164,117 +5160,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                 setActiveForm('calculator');
                                             } else if (!hasAdvancePaymentLocal && !advancePaymentInt) {
                                                 setShowAdvanceConfirmModal(true);
-                                            } else {
-                                                // Reload job to show updated status after saving
-                                                (async () => {
-                                                    await new Promise(r => setTimeout(r, 1000));
-                                                    const res = await apiCall(`/api/technician/jobs/${editedJob.id}`);
-                                                    const data = await res.json();
-                                                    if (data.success && data.job) {
-                                                        const [intRes, jobIntRes] = await Promise.all([
-                                                            apiCall(`/api/admin/interactions?job_id=${editedJob.id}`),
-                                                            apiCall(`/api/technician/jobs/${editedJob.id}/interactions`)
-                                                        ]);
-                                                        const intData = await intRes.json().catch(() => ({ data: [] }));
-                                                        const jobIntData = await jobIntRes.json().catch(() => ({ data: [] }));
-                                                        const allInt = deduplicateInteractions([
-                                                            ...(intData.data || []),
-                                                            ...(jobIntData.data || []).map(ji => ({
-                                                                ...ji,
-                                                                performed_by_name: ji.user_name || ji.performed_by_name || 'Technician',
-                                                                description: ji.message || ji.description || '',
-                                                                timestamp: ji.created_at || ji.timestamp,
-                                                            }))
-                                                        ]);
-                                                        const freshJob = { ...data.job, interactions: allInt };
-                                                        setEditedJob(freshJob);
-                                                    }
-                                                })();
                                             }
-
-                                            // Perform background compression, storage / direct upload, and API calls!
-                                            (async () => {
-                                                try {
-                                                    const finalUrls = [];
-                                                    for (const item of photosToProcess) {
-                                                        if (item.file) {
-                                                            let comp = item.file;
-                                                            try { comp = await compressImage(item.file); } catch (_) {}
-                                                            const url = await uploadOrQueueFile(comp, item.file.name || 'part_photo.jpg');
-                                                            if (url) finalUrls.push(url);
-                                                        }
-                                                    }
-
-                                                    // 2. Add repair note (sets repair_note_added_at on job)
-                                                    const noteRes = await apiCall(`/api/technician/jobs/${job.id}`, {
-                                                        method: 'PUT',
-                                                        headers: { 'Content-Type': 'application/json' },
-                                                        body: JSON.stringify({ 
-                                                            action: 'add_repair_note', 
-                                                            repair_note: detailedNote, 
-                                                            note_text: detailedNote,
-                                                            updated_by_name: techName,
-                                                            latitude: lat,
-                                                            longitude: lng,
-                                                            attachments: finalUrls,
-                                                            parts_action: partsActionType,
-                                                            metadata: {
-                                                                attachments: finalUrls,
-                                                                parts_action: partsActionType,
-                                                                note_text: partsNoteText.trim(),
-                                                                min_price: partsMinPrice,
-                                                                max_price: partsMaxPrice,
-                                                                min_days: partsMinDays,
-                                                                max_days: partsMaxDays
-                                                            }
-                                                        })
-                                                    });
-                                                    const noteData = await noteRes.json();
-                                                    if (!noteRes.ok) throw new Error(noteData.error || 'Failed to add repair note');
-
-                                                    // 3. Log interaction with attachments
-                                                    const newInteraction = {
-                                                         type: 'repair-note-added',
-                                                         category: 'job',
-                                                         description: `Technician added note and captured part photos (${partsActionType}): ${partsNoteText.trim()} (Est. Price: ₹${partsMinPrice}-${partsMaxPrice}, Est. Time: ${partsMinDays}-${partsMaxDays} days)`,
-                                                         performed_by_name: techName,
-                                                         timestamp: new Date().toISOString(),
-                                                         metadata: {
-                                                             attachments: finalUrls,
-                                                             parts_action: partsActionType,
-                                                             note_text: partsNoteText.trim(),
-                                                             min_price: partsMinPrice,
-                                                             max_price: partsMaxPrice,
-                                                             min_days: partsMinDays,
-                                                             max_days: partsMaxDays
-                                                         }
-                                                     };
-
-                                                     await apiCall(`/api/technician/jobs/${job.id}/interactions`, {
-                                                         method: 'POST',
-                                                         headers: { 'Content-Type': 'application/json' },
-                                                         body: JSON.stringify({
-                                                             type: 'repair-note-added',
-                                                             category: 'job',
-                                                             description: newInteraction.description,
-                                                             user_name: techName,
-                                                             metadata: newInteraction.metadata
-                                                         })
-                                                     }).catch(() => {});
-
-                                                     setEditedJob(prev => ({
-                                                         ...prev,
-                                                         interactions: deduplicateInteractions([newInteraction, ...(prev.interactions || [])])
-                                                     }));
-
-                                                     // 4. Set status to parts_ordered
-                                                     await handleSaveStatus('parts_ordered');
-
-                                                 } catch (bgErr) {
-                                                     console.warn('[Offline] Background saveRepairNote failed/queued:', bgErr);
-                                                 }
-                                             })();
-
                                         } catch (err) {
                                             alert('Could not save parts ordered details: ' + err.message);
                                         } finally {

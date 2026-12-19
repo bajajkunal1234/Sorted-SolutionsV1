@@ -9,7 +9,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import { getStatusConfig } from '@/lib/jobStatuses';
 import { haversineKm } from '@/lib/partnerConfig';
-import { apiCall, uploadOrQueueFile, syncOfflineQueue, getPendingOfflineSummary, getOfflineFileObjectUrl } from '@/lib/offlineSync';
+import { apiCall, uploadOrQueueFile, syncOfflineQueue, getPendingOfflineSummary } from '@/lib/offlineSync';
+import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import PartnerRateCardCalculator from './PartnerRateCardCalculator';
 import PartnerCollectPaymentFlow from './PartnerCollectPaymentFlow';
 import PartnerCloseCallFlow from './PartnerCloseCallFlow';
@@ -32,28 +33,16 @@ const VISIT2_SLOTS = [
 ];
 
 function OfflineAwareThumb({ src }) {
-    const [resolved, setResolved] = useState(src);
-    useEffect(() => {
-        let active = true;
-        if (src && String(src).includes('/offline-file-placeholder?id=')) {
-            getOfflineFileObjectUrl(src).then(url => {
-                if (active && url) setResolved(url);
-            });
-        } else {
-            setResolved(src);
-        }
-        return () => { active = false; };
-    }, [src]);
-
     return (
-        <div style={{ position: 'relative', width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid #cbd5e1', backgroundColor: '#f1f5f9', flexShrink: 0 }}>
-            <img src={resolved} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            {String(src).includes('/offline-file-placeholder') && (
-                <span style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(180,83,9,0.9)', color: '#fff', fontSize: 8.5, fontWeight: 800, textAlign: 'center', padding: '1px 2px' }}>
-                    OFFLINE
-                </span>
-            )}
-        </div>
+        <SafeAttachmentThumb
+            url={src}
+            alt="Evidence"
+            size={64}
+            borderRadius="10px"
+            border="1px solid #cbd5e1"
+            clickable={false}
+            offlineBadgeLabel="OFFLINE"
+        />
     );
 }
 
@@ -144,11 +133,15 @@ export default function PartnerJobDetail({
     useEffect(() => {
         fetchDetail();
         refreshOfflineSummary();
+        const onSyncDone = () => { refreshOfflineSummary(); fetchDetail(); };
         window.addEventListener('offline-queue-changed', refreshOfflineSummary);
-        window.addEventListener('offline-sync-complete', () => { refreshOfflineSummary(); fetchDetail(); });
+        window.addEventListener('offline-sync-error', refreshOfflineSummary);
+        window.addEventListener('offline-sync-complete', onSyncDone);
         window.scrollTo({ top: 0, behavior: 'auto' });
         return () => {
             window.removeEventListener('offline-queue-changed', refreshOfflineSummary);
+            window.removeEventListener('offline-sync-error', refreshOfflineSummary);
+            window.removeEventListener('offline-sync-complete', onSyncDone);
         };
     }, [fetchDetail, refreshOfflineSummary]);
 
@@ -268,12 +261,18 @@ export default function PartnerJobDetail({
     });
 
     const handlePhotoCapture = async (event, setter, prefix) => {
-        const files = Array.from(event.target.files || []);
-        for (const f of files) {
-            const url = await uploadOrQueueFile(f, `${prefix}_${Date.now()}.jpg`);
-            setter(prev => [...prev, url]);
+        const files = Array.from(event.target.files || []).filter(f => f && f.size > 0);
+        try {
+            for (const f of files) {
+                const url = await uploadOrQueueFile(f, `${prefix}_${Date.now()}.jpg`);
+                setter(prev => [...prev, url]);
+            }
+        } catch (err) {
+            alert(err?.message || 'Unable to save photo locally. Please try capturing again.');
+        } finally {
+            event.target.value = '';
+            refreshOfflineSummary();
         }
-        refreshOfflineSummary();
     };
 
     const handleStartTrip = async () => {
@@ -418,13 +417,18 @@ export default function PartnerJobDetail({
 
             <div style={{ padding: 14, maxWidth: 480, margin: '0 auto', display: 'grid', gap: 12 }}>
                 {/* Persistent Offline Photo Queue Banner */}
-                {(offlineSummary.photoCount > 0 || offlineSummary.queueCount > 0) && (
-                    <div style={{ padding: '10px 12px', borderRadius: 12, backgroundColor: '#fffbeb', border: '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <div style={{ fontSize: 12, color: '#92400e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <WifiOff size={15} />
-                            <span>{offlineSummary.photoCount} offline photo(s) saved safely for upload</span>
+                {(offlineSummary.photoCount > 0 || offlineSummary.queueCount > 0 || offlineSummary.lastError) && (
+                    <div style={{ padding: '10px 12px', borderRadius: 12, backgroundColor: offlineSummary.failedCount > 0 ? '#fef2f2' : '#fffbeb', border: offlineSummary.failedCount > 0 ? '1px solid #fecaca' : '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <div style={{ fontSize: 12, color: offlineSummary.failedCount > 0 ? '#991b1b' : '#92400e', fontWeight: 700, display: 'grid', gap: 2 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <WifiOff size={15} />
+                                <span>{offlineSummary.photoCount} offline photo(s) / {offlineSummary.queueCount} pending sync</span>
+                            </div>
+                            {offlineSummary.lastError && (
+                                <span style={{ fontSize: 11, fontWeight: 600 }}>{offlineSummary.lastError}</span>
+                            )}
                         </div>
-                        <button type="button" onClick={() => syncOfflineQueue().then(refreshOfflineSummary)} style={{ padding: '5px 10px', borderRadius: 8, border: 'none', backgroundColor: '#b45309', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>
+                        <button type="button" onClick={() => syncOfflineQueue().then(refreshOfflineSummary)} style={{ padding: '5px 10px', borderRadius: 8, border: 'none', backgroundColor: offlineSummary.failedCount > 0 ? '#b91c1c' : '#b45309', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
                             Sync Now
                         </button>
                     </div>

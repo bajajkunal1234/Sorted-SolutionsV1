@@ -18,6 +18,7 @@ import AdminQuoteApprovalCard from './jobs/AdminQuoteApprovalCard';
 import AdminSmartAssignCard from './jobs/AdminSmartAssignCard';
 import { formatMobileNumber } from '@/lib/utils/validation';
 import { supabase } from '@/lib/supabase';
+import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 
 const deduplicateInteractions = (list) => {
     if (!Array.isArray(list)) return [];
@@ -682,13 +683,13 @@ const VisitsLogTab = ({ interactions = [], onTabChange, onViewDocument, onDelete
                             {visit.beforeImages && visit.beforeImages.length > 0 && (
                                 <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
                                     {visit.beforeImages.map((url, idx) => (
-                                        <a key={idx} href={url} target="_blank" rel="noopener noreferrer" style={{ flexShrink: 0 }}>
-                                            <img 
-                                                src={url} 
-                                                alt={`Visit ${visit.visitNumber} check-in ${idx + 1}`} 
-                                                style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border-primary)' }} 
-                                            />
-                                        </a>
+                                        <SafeAttachmentThumb
+                                            key={`${idx}-${url}`}
+                                            url={url}
+                                            alt={`Visit ${visit.visitNumber} check-in ${idx + 1}`}
+                                            size={64}
+                                            borderRadius="8px"
+                                        />
                                     ))}
                                 </div>
                             )}

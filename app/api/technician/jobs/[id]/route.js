@@ -162,6 +162,8 @@ export async function GET(request, { params }) {
             status: job.status || 'new_job_request',
             source: job.source || null,
             assignedTo: job.technician_id,
+            technician_name: job.technician_name || job.assigned_technician?.name || null,
+            assigned_technician: job.assigned_technician || null,
             assignedAt: job.created_at,
             dueDate: job.scheduled_date || job.due_date,
             confirmedVisitTime: job.scheduled_time || job.confirmed_visit_time,
@@ -354,7 +356,7 @@ export async function PUT(request, { params }) {
             }
 
             // 4. Log to interactions
-            await supabase.from('interactions').insert([{
+            const { error: intError } = await supabase.from('interactions').insert([{
                 job_id: id,
                 property_id: existing?.property_id && !String(existing.property_id).startsWith('inline') ? existing.property_id : null,
                 customer_id: customerId,
@@ -366,7 +368,10 @@ export async function PUT(request, { params }) {
                 performed_by: existing?.technician_id || null,
                 source: 'Technician App',
                 timestamp: verifiedAt
-            }]).catch(e => console.error('[verify_location] interaction log failed:', e.message));
+            }]);
+            if (intError) {
+                console.error('[verify_location] interaction log failed:', intError.message);
+            }
 
             return NextResponse.json({ success: true, job: updatedJob });
         }

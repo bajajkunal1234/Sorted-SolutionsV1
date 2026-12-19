@@ -673,11 +673,21 @@ function TechnicianApp() {
             setSyncItems([]);
             setSyncError(null);
         };
+        const handleSyncError = (e) => {
+            const msg = e?.detail?.error || localStorage.getItem('offline_sync_error');
+            if (msg) setSyncError(msg);
+            try {
+                const queue = JSON.parse(localStorage.getItem('offline_sync_queue') || '[]');
+                setPendingSyncCount(queue.length);
+                setSyncItems(queue);
+            } catch (err) {}
+        };
 
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
         window.addEventListener('offline-queue-changed', handleQueueChange);
         window.addEventListener('offline-sync-complete', handleSyncComplete);
+        window.addEventListener('offline-sync-error', handleSyncError);
 
         try {
             const initialQueue = JSON.parse(localStorage.getItem('offline_sync_queue') || '[]');
@@ -691,6 +701,7 @@ function TechnicianApp() {
             window.removeEventListener('offline', handleOffline);
             window.removeEventListener('offline-queue-changed', handleQueueChange);
             window.removeEventListener('offline-sync-complete', handleSyncComplete);
+            window.removeEventListener('offline-sync-error', handleSyncError);
         };
     }, []);
 
@@ -3678,6 +3689,11 @@ function TechnicianApp() {
                                         {hasFiles && (
                                             <span style={{ fontSize: '10px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
                                                 📸 Attachment(s) Queued Locally
+                                            </span>
+                                        )}
+                                        {item.lastError && (
+                                            <span style={{ fontSize: '10px', color: item.failed ? '#ef4444' : '#f59e0b', fontWeight: 600, wordBreak: 'break-word' }}>
+                                                {item.failed ? '⚠️ Failed: ' : '⏳ '}{item.lastError}
                                             </span>
                                         )}
                                     </div>

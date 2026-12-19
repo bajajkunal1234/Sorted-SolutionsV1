@@ -223,6 +223,8 @@ export async function GET(request) {
                 priority_note: job.priority_note || '',
                 status: job.status || 'new_job_request',
                 assignedTo: job.technician_id,
+                technician_name: job.technician_name || job.assigned_technician?.name || null,
+                assigned_technician: job.assigned_technician || null,
                 assignedAt: job.created_at,
                 dueDate: job.scheduled_date || job.due_date,
                 confirmedVisitTime: job.scheduled_time || job.confirmed_visit_time,

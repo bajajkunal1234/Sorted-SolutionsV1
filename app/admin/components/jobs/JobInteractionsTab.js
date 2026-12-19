@@ -8,6 +8,7 @@ import PurchaseInvoiceForm from '../accounts/PurchaseInvoiceForm';
 import QuotationForm from '../accounts/QuotationForm';
 import ReceiptVoucherForm from '../accounts/ReceiptVoucherForm';
 import PaymentVoucherForm from '../accounts/PaymentVoucherForm';
+import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 
 const renderDescription = (desc, type = '', mutedTheme = false) => {
     if (!desc) return null;
@@ -655,26 +656,13 @@ function JobInteractionsTab({ jobId, jobReference, interactions = [], onAddNote,
                                 {interaction.metadata?.attachments && interaction.metadata.attachments.length > 0 && (
                                     <div style={{ display: 'flex', gap: 'var(--spacing-xs)', flexWrap: 'wrap', marginBottom: 'var(--spacing-sm)' }}>
                                         {interaction.metadata.attachments.map((url, i) => (
-                                            <a
-                                                key={i}
-                                                href={url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    width: '60px',
-                                                    height: '60px',
-                                                    backgroundColor: 'var(--bg-secondary)',
-                                                    borderRadius: 'var(--radius-sm)',
-                                                    textDecoration: 'none',
-                                                    overflow: 'hidden',
-                                                    border: '1px solid var(--border-primary)'
-                                                }}
-                                            >
-                                                <img src={url} alt="Attachment" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                            </a>
+                                            <SafeAttachmentThumb
+                                                key={`${i}-${url}`}
+                                                url={url}
+                                                alt="Attachment"
+                                                size={60}
+                                                borderRadius="var(--radius-sm)"
+                                            />
                                         ))}
                                     </div>
                                 )}
