@@ -153,6 +153,21 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [reviewBooking, setReviewBooking] = useState(null);
     const [saveStatus, setSaveStatus] = useState(null);
+    const [jobSaveToast, setJobSaveToast] = useState(null);
+    const toastTimerRef = useRef(null);
+
+    const showJobToast = (msg) => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        setJobSaveToast(msg);
+        toastTimerRef.current = setTimeout(() => {
+            setJobSaveToast(null);
+            toastTimerRef.current = null;
+        }, 2500);
+    };
+
+    useEffect(() => () => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    }, []);
 
     // Active view state
     const [viewType, setViewType] = useState(DEFAULTS.viewType);
@@ -581,7 +596,24 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
 
     // ── CRUD ──────────────────────────────────────────────────────
     const handleCreateJob   = async (newJob) => { try { await jobsAPI.create(newJob); await fetchJobs(true); setShowCreateForm(false); } catch (err) { alert('Failed to create job: ' + err.message); } };
-    const handleUpdateJob   = async (updated, keepOpen = false) => { if (updated === 'deleted') { await fetchJobs(true); setSelectedJob(null); return; } try { await jobsAPI.update(updated.id, updated); await fetchJobs(true); if (keepOpen) { setSelectedJob(updated); } else { setSelectedJob(null); } } catch (err) { alert('Failed to update job: ' + err.message); } };
+    const handleUpdateJob   = async (updated, keepOpen = false) => {
+        if (updated === 'deleted') {
+            await fetchJobs(true);
+            setSelectedJob(null);
+            showJobToast('Job deleted');
+            return true;
+        }
+        try {
+            await jobsAPI.update(updated.id, updated);
+            await fetchJobs(true);
+            if (keepOpen) { setSelectedJob(updated); } else { setSelectedJob(null); }
+            showJobToast('Job changes saved');
+            return true;
+        } catch (err) {
+            alert('Failed to update job: ' + err.message);
+            return false;
+        }
+    };
     const handleUpdateJobFromForm = async (updated) => { try { await jobsAPI.update(editJobFormJob.id, updated); await fetchJobs(true); setEditJobFormJob(null); } catch (err) { alert('Failed to update job: ' + err.message); } };
 
     const handleJobClick    = (job) => { 
@@ -839,6 +871,30 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
             {showCreateForm && <CreateJobForm existingJobs={jobs} onClose={() => setShowCreateForm(false)} onCreate={handleCreateJob} />}
             {editJobFormJob && <CreateJobForm existingJob={editJobFormJob} onClose={() => setEditJobFormJob(null)} onCreate={handleUpdateJobFromForm} />}
             {calculatorJob && <RepairCalculator job={calculatorJob} onClose={() => setCalculatorJob(null)} onCreateQuotation={(items) => { const j = calculatorJob; setCalculatorJob(null); setSelectedJob({ ...j, _calculatorItems: items }); }} />}
+
+            {jobSaveToast && (
+                <div style={{
+                    position: 'fixed',
+                    bottom: 'calc(76px + env(safe-area-inset-bottom, 0px))',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 10500,
+                    backgroundColor: '#10b981',
+                    color: '#ffffff',
+                    padding: '10px 18px',
+                    borderRadius: '9999px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    whiteSpace: 'nowrap',
+                    pointerEvents: 'none'
+                }}>
+                    ✓ {jobSaveToast}
+                </div>
+            )}
         </div>
     );
 }

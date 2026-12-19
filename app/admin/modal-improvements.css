@@ -1220,4 +1220,17 @@ div.repair-calculator-modal > .repair-calculator-basket {
     max-height: 85dvh !important;
     overflow: visible !important;
 }
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.animate-spin {
+    animation: spin 1s linear infinite;
+}
 

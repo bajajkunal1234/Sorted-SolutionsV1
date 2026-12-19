@@ -770,6 +770,8 @@ function JobDetailModal({ job, onClose, onUpdate }) {
     const [advanceAmountLocal, setAdvanceAmountLocal] = useState(0);
     const [advancePaymentMethodLocal, setAdvancePaymentMethodLocal] = useState('');
     const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [saveSuccess, setSaveSuccess] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [newNote, setNewNote] = useState({ description: '', files: [] });
     const [activeForm, setActiveForm] = useState(null); // 'quotation' | 'sales-invoice' | 'calculator'
@@ -1340,16 +1342,21 @@ function JobDetailModal({ job, onClose, onUpdate }) {
         { id: 'actions', label: 'Billing/Actions', icon: Tag }
     ];
 
-    const handleSave = () => {
+    const handleSave = async () => {
+        if (saving || deleting) return;
+        setSaving(true);
+        setSaveSuccess(false);
+
         // Build changelog for interaction tracking
         const changes = [];
+        let resolvedTechName = editedJob.technician_name;
         if (editedJob.status !== job.status) changes.push(`Status changed: ${job.status} → ${editedJob.status}`);
         if (editedJob.priority !== job.priority) changes.push(`Priority changed: ${job.priority || 'normal'} → ${editedJob.priority || 'normal'}`);
         if (editedJob.technician_id !== job.technician_id) {
             const tech = technicians.find(t => t.id === editedJob.technician_id);
             const oldTech = technicians.find(t => t.id === job.technician_id);
             changes.push(`Technician reassigned: ${oldTech?.name || job.technician_name || 'Unassigned'} → ${tech?.name || 'Unassigned'}`);
-            if (tech) editedJob.technician_name = tech.name;
+            if (tech) resolvedTechName = tech.name;
         }
         if ((editedJob.scheduled_date || '') !== (job.scheduled_date || '')) changes.push(`Scheduled date updated to ${editedJob.scheduled_date || 'none'}`);
         if ((editedJob.scheduled_time || '') !== (job.scheduled_time || '')) changes.push(`Scheduled time updated to ${editedJob.scheduled_time || 'none'}`);
@@ -1370,7 +1377,7 @@ function JobDetailModal({ job, onClose, onUpdate }) {
             priority: editedJob.priority,
             priority_note: editedJob.priority_note,
             technician_id: editedJob.technician_id || null,
-            technician_name: editedJob.technician_name,
+            technician_name: resolvedTechName,
             scheduled_date: editedJob.scheduled_date,
             scheduled_time: editedJob.scheduled_time,
             notes: editedJob.notes,
@@ -1380,7 +1387,16 @@ function JobDetailModal({ job, onClose, onUpdate }) {
             amc_id: editedJob.amc_id || null,
             _changeLog: changes
         };
-        onUpdate(updatePayload);
+
+        try {
+            const result = await Promise.resolve(onUpdate?.(updatePayload));
+            if (result !== false) {
+                setSaveSuccess(true);
+                setTimeout(() => setSaveSuccess(false), 2500);
+            }
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleDelete = async () => {
@@ -1672,8 +1688,8 @@ function JobDetailModal({ job, onClose, onUpdate }) {
 
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '800px' }}>
+        <div className="modal-overlay" onClick={(e) => e.stopPropagation()}>
+            <div className="modal" style={{ maxWidth: '800px' }}>
                 {/* Header */}
                 <div className="modal-header" style={{ padding: '10px 14px', alignItems: 'flex-start', borderBottom: '1px solid var(--border-primary)' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1737,7 +1753,7 @@ function JobDetailModal({ job, onClose, onUpdate }) {
                             )}
                         </div>
                     </div>
-                    <button className="btn-icon" onClick={onClose} style={{ flexShrink: 0, padding: 4, marginLeft: 8, marginTop: -2 }}>
+                    <button type="button" className="btn-icon" onClick={onClose} disabled={saving || deleting} style={{ flexShrink: 0, padding: 4, marginLeft: 8, marginTop: -2, opacity: (saving || deleting) ? 0.5 : 1, cursor: (saving || deleting) ? 'not-allowed' : 'pointer' }}>
                         <X size={20} />
                     </button>
                 </div>
@@ -3129,19 +3145,45 @@ function JobDetailModal({ job, onClose, onUpdate }) {
                 {/* Footer */}
                 <div className="modal-footer">
                     <button
+                        type="button"
                         className="btn"
                         onClick={handleDelete}
-                        disabled={deleting}
-                        style={{ marginRight: 'auto', backgroundColor: '#ef444415', color: '#ef4444', border: '1px solid #ef444440', borderRadius: 'var(--radius-sm)', padding: '6px 14px', cursor: deleting ? 'not-allowed' : 'pointer', fontSize: 'var(--font-size-sm)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}
+                        disabled={deleting || saving}
+                        style={{ marginRight: 'auto', backgroundColor: '#ef444415', color: '#ef4444', border: '1px solid #ef444440', borderRadius: 'var(--radius-sm)', padding: '6px 14px', cursor: (deleting || saving) ? 'not-allowed' : 'pointer', fontSize: 'var(--font-size-sm)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', opacity: (deleting || saving) ? 0.6 : 1 }}
                     >
-                        {deleting ? '🗑 Deleting...' : '🗑 Delete Job'}
+                        {deleting ? <><Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> Deleting...</> : '🗑 Delete Job'}
                     </button>
-                    <button className="btn btn-secondary" onClick={onClose}>
+                    <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving || deleting}>
                         Cancel
                     </button>
-                    <button className="btn btn-primary" onClick={handleSave}>
-                        <Save size={16} />
-                        Save Changes
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleSave}
+                        disabled={saving || deleting}
+                        style={{
+                            minWidth: '132px',
+                            background: saveSuccess ? '#10b981' : undefined,
+                            opacity: saving ? 0.85 : 1,
+                            cursor: (saving || deleting) ? 'not-allowed' : 'pointer'
+                        }}
+                    >
+                        {saving ? (
+                            <>
+                                <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                                Saving...
+                            </>
+                        ) : saveSuccess ? (
+                            <>
+                                <CheckCircle size={16} />
+                                Saved!
+                            </>
+                        ) : (
+                            <>
+                                <Save size={16} />
+                                Save Changes
+                            </>
+                        )}
                     </button>
                 </div>
             </div>
