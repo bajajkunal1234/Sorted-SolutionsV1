@@ -23,9 +23,16 @@ export async function GET(request) {
 
     try {
         // Query the Geocoding API (which is authorized on the client's API key)
-        const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(q)}&key=${key}&region=in&components=country:IN`
-        const res = await fetch(url)
-        const data = await res.json()
+        const fetchGeocode = async (queryStr) => {
+            const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryStr)}&key=${key}&region=in&components=country:IN`;
+            const res = await fetch(url);
+            return res.json();
+        };
+
+        let data = await fetchGeocode(q);
+        if ((data.status !== 'OK' || !data.results?.length) && !q.toLowerCase().includes('mumbai')) {
+            data = await fetchGeocode(`${q.trim()}, Mumbai, Maharashtra`);
+        }
 
         if (data.status === 'OK') {
             const predictions = (data.results || []).map(r => {

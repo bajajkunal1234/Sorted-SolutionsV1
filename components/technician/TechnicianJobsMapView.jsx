@@ -121,27 +121,26 @@ function MapCenterController({ myLocation, jobsGroup, active }) {
 }
 
 // Follow live location when in navigation mode
-function MapFollowController({ myLocation, active }) {
+function MapFollowController({ myLocation, active, skipUntilRef }) {
     const map = useMap();
 
     useEffect(() => {
-        if (active && myLocation) {
-            map.setView([myLocation.lat, myLocation.lng], 17, { animate: true });
-        }
-    }, [myLocation, active, map]);
+        if (!active || !myLocation) return;
+        if (skipUntilRef?.current && Date.now() < skipUntilRef.current) return;
+        map.setView([myLocation.lat, myLocation.lng], 17, { animate: true });
+    }, [myLocation, active, map, skipUntilRef]);
 
     return null;
 }
 
 // Watch navigation bounds controller
-function MapInteractionController({ activeRoute, active }) {
+function MapInteractionController({ activeRoute }) {
     const map = useMap();
     useEffect(() => {
-        if (active) return; // Lock to navigation follower zoom level 17
         if (activeRoute && activeRoute.length > 1) {
-            map.fitBounds(L.latLngBounds(activeRoute), { padding: [40, 40] });
+            map.fitBounds(L.latLngBounds(activeRoute), { padding: [70, 70] });
         }
-    }, [activeRoute, map, active]);
+    }, [activeRoute, map]);
     return null;
 }
 
@@ -157,7 +156,7 @@ function RecenterController({ trigger, myLocation, onDone }) {
     return null;
 }
 
-export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
+export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob = null, onClearTargetJob = null }) {
     // Configurations state
     const [custMarkerType, setCustMarkerType] = useState('thin');
     const [supplierMarkerType, setSupplierMarkerType] = useState('thin');
@@ -169,9 +168,23 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
     const [showSelfLayer, setShowSelfLayer] = useState(true);
 
     // Geolocation and supplier overlays state
-    const [myLocation, setMyLocation] = useState(null);
+    const [myLocation, setMyLocation] = useState(() => {
+        if (typeof window === 'undefined') return null;
+        try {
+            const cached = localStorage.getItem('lastKnownCoordinates');
+            if (cached) {
+                const parsed = JSON.parse(cached);
+                const lat = Number(parsed?.latitude ?? parsed?.lat);
+                const lng = Number(parsed?.longitude ?? parsed?.lng);
+                if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+                    return { lat, lng };
+                }
+            }
+        } catch (_) {}
+        return null;
+    });
     const [suppliers, setSuppliers] = useState([]);
-    const [loadingConfigs, setLoadingConfigs] = useState(true);
+    const [loadingConfigs, setLoadingConfigs] = useState(false);
     const [showIndicators, setShowIndicators] = useState(false);
 
     // Routing path state
@@ -185,6 +198,11 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [voiceMuted, setVoiceMuted] = useState(false);
     const [activeDestCoords, setActiveDestCoords] = useState(null);
+    const [activeNavJob, setActiveNavJob] = useState(null);
+    const [resolvedTargetCoords, setResolvedTargetCoords] = useState(null);
+    const [navNotice, setNavNotice] = useState('');
+    const handledNavRequestRef = useRef(null);
+    const skipFollowUntilRef = useRef(0);
 
     const handleViewTypeChange = (type) => {
         setMapViewType(type);
@@ -407,9 +425,21 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
     };
 
     // Group jobs by property coordinates (filter other markers if navigating)
+    const mapJobsSource = (() => {
+        if (!targetJob) return jobs;
+        const alreadyInList = jobs.some(j => String(j.id) === String(targetJob.id));
+        const enrichedTarget = (resolvedTargetCoords && String(resolvedTargetCoords.jobId) === String(targetJob.id))
+            ? { ...targetJob, lat: resolvedTargetCoords.lat, lng: resolvedTargetCoords.lng }
+            : targetJob;
+        if (!alreadyInList) return [enrichedTarget, ...jobs];
+        return jobs.map(j => (String(j.id) === String(targetJob.id) && !getJobCoordinates(j) && resolvedTargetCoords)
+            ? { ...j, lat: resolvedTargetCoords.lat, lng: resolvedTargetCoords.lng }
+            : j);
+    })();
+
     const groupedJobs = {};
     if (showCustomersLayer) {
-        jobs.forEach(job => {
+        mapJobsSource.forEach(job => {
             const coords = getJobCoordinates(job);
             if (!coords) return;
             // When navigation is active, only render the active destination pin to keep map clean
@@ -453,7 +483,14 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
             const groupJobs = group.jobs || [];
             
             const allClosed = groupJobs.every(j => j.status === 'closed' || j.status === 'cancelled' || j.status === 'completed');
-            const anyInProgress = groupJobs.some(j => j.status === 'in_progress' || j.status === 'arrived' || j.status === 'on_way');
+            const anyInProgress = groupJobs.some(j =>
+                j.status === 'in_progress' ||
+                j.status === 'arrived' ||
+                j.status === 'on_way' ||
+                j.status === 'work_in_progress' ||
+                j.status === 'diagnosing_quoting' ||
+                (j.on_way_at && (!j.arrived_at || new Date(j.on_way_at) > new Date(j.arrived_at)))
+            );
             
             if (allClosed) {
                 color = '#10b981'; // Green
@@ -617,13 +654,15 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
     };
 
     // Calculate OSRM route from self location to property / supplier destination
-    const calculateRoute = async (destLat, destLng) => {
+    const calculateRoute = async (destLat, destLng, options = {}) => {
+        const { autoStart = false, job = null } = options;
         if (!myLocation) return;
         setLoadingRoute(true);
         setActiveRoute(null);
         setRouteInfo(null);
         setNavSteps([]);
         setActiveDestCoords({ lat: destLat, lng: destLng });
+        if (job) setActiveNavJob(job);
         
         try {
             const url = `https://router.project-osrm.org/route/v1/driving/${myLocation.lng},${myLocation.lat};${destLng},${destLat}?steps=true&geometries=geojson&overview=full`;
@@ -631,6 +670,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
             const data = await res.json();
             if (data.code === 'Ok' && data.routes.length > 0) {
                 const route = data.routes[0];
+                skipFollowUntilRef.current = Date.now() + 2500;
                 setActiveRoute(route.geometry.coordinates.map(([lng, lat]) => [lat, lng]));
                 setRouteInfo({
                     distance: route.distance,
@@ -645,13 +685,98 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
                     location: [s.maneuver.location[1], s.maneuver.location[0]]
                 })) || [];
                 setNavSteps(parsedSteps);
+                if (autoStart) {
+                    setNavigationActive(true);
+                    setCurrentStepIndex(0);
+                    setNavNotice('');
+                    speakInstruction("Starting navigation. " + (parsedSteps[0]?.instruction || "Head towards your destination."));
+                }
+                return;
             }
+            throw new Error('No driving route returned');
         } catch (err) {
-            console.error('OSRM Route calculation failed:', err);
+            console.error('OSRM Route calculation failed, using direct path fallback:', err);
+            const straightDist = getDistanceBetweenCoords(myLocation.lat, myLocation.lng, destLat, destLng);
+            const estSeconds = Math.max(60, Math.round((straightDist / 1000 / 22) * 3600));
+            skipFollowUntilRef.current = Date.now() + 2500;
+            setActiveRoute([
+                [myLocation.lat, myLocation.lng],
+                [destLat, destLng]
+            ]);
+            setRouteInfo({
+                distance: straightDist,
+                duration: estSeconds
+            });
+            const fallbackSteps = [{
+                instruction: 'Head towards the customer pin (tap Google Maps for live turn-by-turn)',
+                distance: straightDist,
+                modifier: 'straight',
+                location: [destLat, destLng]
+            }];
+            setNavSteps(fallbackSteps);
+            if (autoStart) {
+                setNavigationActive(true);
+                setCurrentStepIndex(0);
+                setNavNotice('');
+            }
         } finally {
             setLoadingRoute(false);
         }
     };
+
+    // Auto-start directions when targetJob arrives from "Start Job & Share Location"
+    useEffect(() => {
+        if (!targetJob) return;
+        const navKey = `${targetJob.id}-${targetJob._navRequestAt || 'default'}`;
+        if (handledNavRequestRef.current === navKey) return;
+
+        let cancelled = false;
+        const startTargetNavigation = async () => {
+            setActiveNavJob(targetJob);
+            let coords = getJobCoordinates(targetJob);
+
+            if (!coords) {
+                const addressQuery = [targetJob.address, targetJob.locality, targetJob.city, targetJob.pincode]
+                    .filter(Boolean)
+                    .join(', ');
+                if (addressQuery.length >= 3) {
+                    try {
+                        const geoRes = await fetch(`/api/geocode?q=${encodeURIComponent(addressQuery)}`);
+                        if (geoRes.ok) {
+                            const geoData = await geoRes.json();
+                            if (geoData.success && geoData.lat && geoData.lng) {
+                                coords = { lat: Number(geoData.lat), lng: Number(geoData.lng) };
+                                if (!cancelled) {
+                                    setResolvedTargetCoords({ jobId: targetJob.id, lat: coords.lat, lng: coords.lng });
+                                }
+                            }
+                        }
+                    } catch (_) {}
+                }
+            }
+
+            if (cancelled) return;
+
+            if (!coords) {
+                handledNavRequestRef.current = navKey;
+                setNavNotice('No saved map pin found for this customer. Use Google Maps or open job to check address.');
+                return;
+            }
+
+            setActiveDestCoords(coords);
+
+            if (!myLocation) {
+                setNavNotice('Waiting for your GPS location to plot directions...');
+                return; // Will re-run automatically once myLocation arrives
+            }
+
+            handledNavRequestRef.current = navKey;
+            await calculateRoute(coords.lat, coords.lng, { autoStart: true, job: targetJob });
+        };
+
+        startTargetNavigation();
+        return () => { cancelled = true; };
+    }, [targetJob, myLocation]);
 
     if (loadingConfigs) {
         return (
@@ -663,7 +788,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
     }
 
     return (
-        <div style={{ height: '540px', width: '100%', position: 'relative', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-primary)', zIndex: 0 }}>
+        <div style={{ height: 'clamp(460px, 68dvh, 720px)', width: '100%', position: 'relative', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-primary)', zIndex: 0 }}>
             {/* Inject CSS keyframe animation for marker pulse */}
             <style dangerouslySetInnerHTML={{ __html: `
                 @keyframes LeafletPulse {
@@ -792,8 +917,8 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
                 />
 
                 <MapCenterController myLocation={myLocation} jobsGroup={propertiesGroup} active={navigationActive} />
-                <MapFollowController myLocation={myLocation} active={navigationActive} />
-                <MapInteractionController activeRoute={activeRoute} active={navigationActive} />
+                <MapFollowController myLocation={myLocation} active={navigationActive} skipUntilRef={skipFollowUntilRef} />
+                <MapInteractionController activeRoute={activeRoute} />
                 <RecenterController trigger={recenterTrigger} myLocation={myLocation} onDone={() => setRecenterTrigger(0)} />
 
                 {/* Polyline Route Overlay */}
@@ -876,6 +1001,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
                                                     {routeInfo ? (
                                                         <button 
                                                             onClick={() => {
+                                                                setActiveNavJob(primaryJob);
                                                                 setNavigationActive(true);
                                                                 setCurrentStepIndex(0);
                                                                 speakInstruction("Starting navigation. " + (navSteps[0]?.instruction || "Head towards your destination."));
@@ -886,7 +1012,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
                                                         </button>
                                                     ) : (
                                                         <button 
-                                                            onClick={() => calculateRoute(group.lat, group.lng)}
+                                                            onClick={() => calculateRoute(group.lat, group.lng, { job: primaryJob })}
                                                             style={{ flex: 1, padding: '5px', backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '4px', cursor: 'pointer', fontSize: '10px', fontWeight: 'bold' }}
                                                         >
                                                             🗺️ Show Route
@@ -988,25 +1114,84 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
                 })}
             </MapContainer>
 
-            {/* ── NAVIGATION BOTTOM PANEL (STATS & DISMISS) ── */}
+            {/* ── NAVIGATION FALLBACK / GPS NOTICE BANNER ── */}
+            {navNotice && !navigationActive && (
+                <div style={{
+                    position: 'absolute',
+                    top: '14px',
+                    left: '14px',
+                    right: '14px',
+                    backgroundColor: 'rgba(15, 23, 42, 0.94)',
+                    backdropFilter: 'blur(8px)',
+                    border: '1px solid rgba(245, 158, 11, 0.45)',
+                    borderRadius: '14px',
+                    padding: '12px 14px',
+                    zIndex: 1001,
+                    color: '#fde68a',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.45)'
+                }}>
+                    <div>{navNotice}</div>
+                    {activeNavJob && (
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            {onJobClick && (
+                                <button
+                                    type="button"
+                                    onClick={() => onJobClick(activeNavJob)}
+                                    style={{ padding: '6px 10px', borderRadius: '8px', border: 'none', backgroundColor: '#8b5cf6', color: '#fff', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                    Mark Arrived / Open Job
+                                </button>
+                            )}
+                            <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([activeNavJob.address, activeNavJob.locality, activeNavJob.city].filter(Boolean).join(', '))}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ padding: '6px 10px', borderRadius: '8px', backgroundColor: 'rgba(56,189,248,0.18)', border: '1px solid rgba(56,189,248,0.4)', color: '#7dd3fc', fontSize: '11px', fontWeight: 700, textDecoration: 'none' }}
+                            >
+                                Google Maps Search
+                            </a>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setNavNotice('');
+                                    setActiveNavJob(null);
+                                    if (onClearTargetJob) onClearTargetJob();
+                                }}
+                                style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', backgroundColor: 'transparent', color: '#cbd5e1', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                            >
+                                Dismiss
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ── NAVIGATION BOTTOM PANEL (STATS, OPEN JOB & DISMISS) ── */}
             {navigationActive && routeInfo && (
                 <div style={{
                     position: 'absolute',
-                    bottom: '16px',
-                    left: '16px',
-                    right: '16px',
+                    bottom: '12px',
+                    left: '12px',
+                    right: '12px',
                     backgroundColor: 'rgba(15, 23, 42, 0.95)',
                     backdropFilter: 'blur(8px)',
                     border: '1px solid rgba(255, 255, 255, 0.08)',
                     borderRadius: '16px',
-                    padding: '16px',
+                    padding: '12px 14px',
                     zIndex: 1000,
                     boxShadow: '0 -4px 25px rgba(0,0,0,0.5)',
                     display: 'flex',
+                    flexWrap: 'wrap',
                     alignItems: 'center',
-                    justifyContent: 'space-between'
+                    justifyContent: 'space-between',
+                    gap: '10px'
                 }}>
-                    <div>
+                    <div style={{ minWidth: 0, flex: '1 1 140px' }}>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
                             <span style={{ fontSize: '20px', fontWeight: 900, color: '#10b981' }}>
                                 {Math.round(routeInfo.duration / 60)} min
@@ -1015,39 +1200,84 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick }) {
                                 ({((routeInfo.distance) / 1000).toFixed(1)} km)
                             </span>
                         </div>
-                        <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '2px', fontWeight: 500 }}>
-                            Arriving at {new Date(Date.now() + routeInfo.duration * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: '2px', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {activeNavJob ? `${activeNavJob.customerName || 'Customer'} • ` : ''}Arriving at {new Date(Date.now() + routeInfo.duration * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </div>
                     </div>
 
-                    <button
-                        onClick={() => {
-                            setNavigationActive(false);
-                            setActiveRoute(null);
-                            setRouteInfo(null);
-                            setNavSteps([]);
-                            setActiveDestCoords(null);
-                            if (typeof window !== 'undefined' && window.speechSynthesis) {
-                                window.speechSynthesis.cancel();
-                            }
-                        }}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '10px 18px',
-                            backgroundColor: '#ef4444',
-                            color: '#ffffff',
-                            fontWeight: 'bold',
-                            border: 'none',
-                            borderRadius: '12px',
-                            fontSize: '13px',
-                            cursor: 'pointer',
-                            boxShadow: '0 4px 10px rgba(239,68,68,0.2)'
-                        }}
-                    >
-                        <XCircle size={16} /> Exit
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {activeNavJob && onJobClick && (
+                            <button
+                                type="button"
+                                onClick={() => onJobClick(activeNavJob)}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '9px 12px',
+                                    backgroundColor: '#8b5cf6',
+                                    color: '#ffffff',
+                                    fontWeight: 'bold',
+                                    border: 'none',
+                                    borderRadius: '10px',
+                                    fontSize: '12px',
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                📍 Open Job / Arrived
+                            </button>
+                        )}
+                        {myLocation && activeDestCoords && (
+                            <a
+                                href={`https://www.google.com/maps/dir/?api=1&origin=${myLocation.lat},${myLocation.lng}&destination=${activeDestCoords.lat},${activeDestCoords.lng}&travelmode=driving`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                    padding: '9px 11px',
+                                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                                    border: '1px solid rgba(59, 130, 246, 0.45)',
+                                    color: '#93c5fd',
+                                    fontWeight: 'bold',
+                                    borderRadius: '10px',
+                                    fontSize: '12px',
+                                    textDecoration: 'none'
+                                }}
+                            >
+                                📲 Google Maps
+                            </a>
+                        )}
+                        <button
+                            onClick={() => {
+                                setNavigationActive(false);
+                                setActiveRoute(null);
+                                setRouteInfo(null);
+                                setNavSteps([]);
+                                setActiveDestCoords(null);
+                                setActiveNavJob(null);
+                                setNavNotice('');
+                                if (onClearTargetJob) onClearTargetJob();
+                                if (typeof window !== 'undefined' && window.speechSynthesis) {
+                                    window.speechSynthesis.cancel();
+                                }
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '9px 13px',
+                                backgroundColor: '#ef4444',
+                                color: '#ffffff',
+                                fontWeight: 'bold',
+                                border: 'none',
+                                borderRadius: '10px',
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                                boxShadow: '0 4px 10px rgba(239,68,68,0.2)'
+                            }}
+                        >
+                            <XCircle size={15} /> Exit
+                        </button>
+                    </div>
                 </div>
             )}
             {/* ── Marker Indicators Floating Dropdown ── */}

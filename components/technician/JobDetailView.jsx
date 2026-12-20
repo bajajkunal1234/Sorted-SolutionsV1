@@ -9,6 +9,11 @@ import { supabase } from '@/lib/supabase';
 import { apiCall, getCachedJson, uploadOrQueueFile } from '@/lib/offlineSync';
 import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import { formatMobileNumber } from '@/lib/utils/validation';
+import { registerPlugin } from '@capacitor/core';
+
+const GPSBridgePlugin = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() !== 'web'
+    ? registerPlugin('GPSBridgePlugin')
+    : null;
 
 const JobInteractionsTab = dynamic(() => import('@/app/admin/components/jobs/JobInteractionsTab'), { ssr: false });
 const SalesInvoiceForm = dynamic(() => import('@/app/admin/components/accounts/SalesInvoiceForm'), { ssr: false });
@@ -580,7 +585,7 @@ export const getCurrentVisitNumber = (job) => {
     return num;
 };
 
-export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = true, shouldHideAddress = false, fullScreen = false, partnerTheme = false }) {
+export default function JobDetailView({ job, onClose, onJobUpdate, onStartJobNavigate = null, isOnline = true, shouldHideAddress = false, fullScreen = false, partnerTheme = false }) {
     const uiTheme = partnerTheme
         ? {
               sheetBg: '#ffffff',
@@ -2029,8 +2034,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
         // Prompt Pin Check only if it is Visit 1 AND location hasn't been verified yet
         if (vNum === 1 && !isPinVerified) {
-            const existingLat = editedJob._raw_property?.latitude || editedJob.location?.lat || null;
-            const existingLng = editedJob._raw_property?.longitude || editedJob.location?.lng || null;
+            const existingLat = editedJob._raw_property?.latitude || editedJob.property?.latitude || editedJob.location?.lat || editedJob.latitude || null;
+            const existingLng = editedJob._raw_property?.longitude || editedJob.property?.longitude || editedJob.location?.lng || editedJob.longitude || null;
             setVerifyLat(existingLat);
             setVerifyLng(existingLng);
             setLocationVerifyStep('ask');
@@ -2136,7 +2141,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 const confirmMsg = `⚠️ Location Warning:\n\nThe pin location being confirmed is ${distKm.toFixed(1)} km away from the registered locality "${localityName}".\n\nAre you sure you want to verify this location? Click OK to save anyway, or CANCEL to drag the pin manually.`;
                                 if (!window.confirm(confirmMsg)) {
                                     // Redirect to manual update screen
-                                    setLocationVerifyStep('verify');
+                                    setLocationVerifyStep('update');
                                     setVerifyLat(finalLat);
                                     setVerifyLng(finalLng);
                                     return;
@@ -2839,24 +2844,39 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
 
     return (
         <>
-        <div style={fullScreen ? {
+        <div style={fullScreen ? (partnerTheme ? {
             width: '100%',
             minHeight: '100dvh',
-            backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-primary)',
+            backgroundColor: '#f8fafc',
             display: 'flex',
             flexDirection: 'column',
         } : {
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            width: '100%', height: '100dvh',
+            backgroundColor: 'var(--bg-primary)',
+            zIndex: 1050,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+        }) : {
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             backgroundColor: 'rgba(0, 0, 0, 0.5)', zIndex: 1000,
             display: 'flex', alignItems: 'flex-end', animation: 'fadeIn 0.2s ease-out'
         }}>
-            <div style={fullScreen ? {
-                backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-primary)',
+            <div style={fullScreen ? (partnerTheme ? {
+                backgroundColor: '#f8fafc',
                 width: '100%',
                 minHeight: '100dvh',
                 display: 'flex',
                 flexDirection: 'column',
             } : {
+                backgroundColor: 'var(--bg-primary)',
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden'
+            }) : {
                 backgroundColor: 'var(--bg-primary)', width: '100%', height: '90vh',
                 borderTopLeftRadius: 'var(--radius-xl)', borderTopRightRadius: 'var(--radius-xl)',
                 display: 'flex', flexDirection: 'column', animation: 'slideUp 0.3s ease-out',
@@ -2875,16 +2895,18 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                     zIndex: 30,
                     flexShrink: 0,
                 } : {
-                    padding: '10px 14px', borderBottom: '1px solid var(--border-primary)',
+                    padding: fullScreen ? 'calc(10px + env(safe-area-inset-top)) 14px 10px' : '10px 14px',
+                    borderBottom: '1px solid var(--border-primary)',
                     display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
+                    gap: fullScreen ? 10 : undefined,
                     backgroundColor: 'var(--bg-elevated)', flexShrink: 0
                 }}>
-                    {partnerTheme && (
+                    {(partnerTheme || fullScreen) && (
                         <button
                             type="button"
                             onClick={onClose}
                             aria-label="Back to jobs"
-                            style={{
+                            style={partnerTheme ? {
                                 width: 36,
                                 height: 36,
                                 borderRadius: 10,
@@ -2897,6 +2919,18 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                 cursor: 'pointer',
                                 flexShrink: 0,
                                 boxShadow: '0 2px 6px rgba(15,23,42,0.06)',
+                            } : {
+                                width: 36,
+                                height: 36,
+                                borderRadius: 10,
+                                border: '1px solid var(--border-primary)',
+                                backgroundColor: 'var(--bg-secondary)',
+                                color: 'var(--text-primary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                flexShrink: 0,
                             }}
                         >
                             <ArrowLeft size={18} />
@@ -2957,7 +2991,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                             );
                         })()}
                     </div>
-                    {!partnerTheme && (
+                    {(!partnerTheme && !fullScreen) && (
                         <button onClick={onClose} style={{
                             padding: '4px', backgroundColor: 'transparent',
                             border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', flexShrink: 0, marginLeft: 8, marginTop: -2
@@ -3008,7 +3042,7 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                 </div>
 
                 {/* Content Area */}
-                <div style={{ flex: 1, overflowY: fullScreen ? 'visible' : 'auto', padding: partnerTheme ? '14px' : '12px', backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-secondary)' }}>
+                <div style={{ flex: 1, minHeight: 0, overflowY: (partnerTheme && fullScreen) ? 'visible' : 'auto', padding: partnerTheme ? '14px' : '12px', paddingBottom: fullScreen && !partnerTheme ? 'calc(24px + env(safe-area-inset-bottom))' : (partnerTheme ? '14px' : '12px'), backgroundColor: partnerTheme ? '#f8fafc' : 'var(--bg-secondary)' }}>
                     {error && (
                         <div style={{ padding: '12px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <AlertCircle size={18} /> {error}
@@ -3398,10 +3432,8 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                     onClick={() => {
                                                           const techName = editedJob.assigned_technician?.name || editedJob.technician_name || 'Technician';
                                                           const nowStr = new Date().toISOString();
-                                                          
-                                                          // 1. Instantly update the local UI state so the button disappears and "On Way" state is visible!
-                                                          setEditedJob(prev => ({ 
-                                                              ...prev, 
+                                                          const updatedOnWayJob = {
+                                                              ...editedJob,
                                                               on_way_at: nowStr,
                                                               interactions: [
                                                                   {
@@ -3410,9 +3442,15 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                       description: `Technician is on the way (Visit #${currentVisitNum})`,
                                                                       timestamp: nowStr
                                                                   },
-                                                                  ...(prev.interactions || [])
+                                                                  ...(editedJob.interactions || [])
                                                               ]
-                                                          }));
+                                                          };
+                                                          
+                                                          // 1. Instantly update local and parent job state
+                                                          setEditedJob(updatedOnWayJob);
+                                                          if (onJobUpdate) {
+                                                              onJobUpdate(updatedOnWayJob);
+                                                          }
 
                                                           // 2. Queue the location/on-way update for background sync
                                                           (async () => {
@@ -3437,6 +3475,11 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                                                   console.warn('[Offline] Failed to sync on-way status in background:', err);
                                                               }
                                                           })();
+
+                                                          // 3. Switch Technician App to Jobs -> Map view with directions to customer
+                                                          if (onStartJobNavigate) {
+                                                              onStartJobNavigate(updatedOnWayJob);
+                                                          }
                                                       }}
                                                     disabled={loading}
                                                 >
@@ -4493,48 +4536,61 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     >← Back</button>
                                     <div>
                                         <h3 style={{ fontSize: 16, fontWeight: 800, color: uiTheme.headingColor, margin: 0 }}>Set Correct Pin Location</h3>
-                                        <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>Drag the pin or use your GPS to mark the exact spot</p>
+                                        <p style={{ fontSize: 12, color: uiTheme.subTextColor, margin: '2px 0 0' }}>Search Google for building/landmark, use GPS, or drag/tap the pin</p>
                                     </div>
                                 </div>
 
                                 {/* GPS Button */}
                                 <button
+                                    type="button"
                                     disabled={verifyGpsLoading}
-                                    onClick={() => {
-                                        if (!navigator.geolocation) { alert('GPS not available on this device'); return; }
+                                    onClick={async () => {
                                         setVerifyGpsLoading(true);
                                         setVerifyGpsSuccess(false);
 
-                                        const options = { enableHighAccuracy: true, timeout: 6000 };
+                                        const applyGpsCoords = (latValGps, lngValGps) => {
+                                            setVerifyLat(Number(latValGps));
+                                            setVerifyLng(Number(lngValGps));
+                                            setVerifyGpsLoading(false);
+                                            setVerifyGpsSuccess(true);
+                                            setTimeout(() => setVerifyGpsSuccess(false), 3000);
+                                        };
+
+                                        // 1. Native Android Capacitor bridge first
+                                        if (GPSBridgePlugin) {
+                                            try {
+                                                const pos = await GPSBridgePlugin.getCurrentLocation();
+                                                if (pos && pos.latitude && pos.longitude) {
+                                                    applyGpsCoords(pos.latitude, pos.longitude);
+                                                    return;
+                                                }
+                                            } catch (nativeErr) {
+                                                console.warn('Native GPS failed on verify location, falling back to browser GPS:', nativeErr);
+                                            }
+                                        }
+
+                                        // 2. Web Geolocation high accuracy -> low accuracy fallback
+                                        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+                                            setVerifyGpsLoading(false);
+                                            alert('GPS not available on this device. Search or drag the pin manually.');
+                                            return;
+                                        }
 
                                         navigator.geolocation.getCurrentPosition(
-                                            (pos) => {
-                                                setVerifyLat(pos.coords.latitude);
-                                                setVerifyLng(pos.coords.longitude);
-                                                setVerifyGpsLoading(false);
-                                                setVerifyGpsSuccess(true);
-                                                setTimeout(() => setVerifyGpsSuccess(false), 3000);
-                                            },
+                                            (pos) => applyGpsCoords(pos.coords.latitude, pos.coords.longitude),
                                             (err) => {
                                                 console.warn('High accuracy GPS request failed, trying fallback...', err);
-                                                // Fallback to low accuracy (Wi-Fi / Cell tower triangulation)
                                                 navigator.geolocation.getCurrentPosition(
-                                                    (pos) => {
-                                                        setVerifyLat(pos.coords.latitude);
-                                                        setVerifyLng(pos.coords.longitude);
-                                                        setVerifyGpsLoading(false);
-                                                        setVerifyGpsSuccess(true);
-                                                        setTimeout(() => setVerifyGpsSuccess(false), 3000);
-                                                    },
+                                                    (pos) => applyGpsCoords(pos.coords.latitude, pos.coords.longitude),
                                                     (fallbackErr) => {
                                                         console.error('GPS and fallback triangulation both failed:', fallbackErr);
                                                         setVerifyGpsLoading(false);
-                                                        alert('Could not get GPS. Try dragging the pin manually.');
+                                                        alert('Could not get GPS. Try searching on Google or dragging the pin manually.');
                                                     },
                                                     { enableHighAccuracy: false, timeout: 10000 }
                                                 );
                                             },
-                                            options
+                                            { enableHighAccuracy: true, timeout: 6000 }
                                         );
                                     }}
                                     style={{ width: '100%', padding: '12px', borderRadius: 12, border: `1px solid ${verifyGpsSuccess ? 'rgba(16,185,129,0.4)' : 'rgba(56,189,248,0.3)'}`, background: verifyGpsSuccess ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.1)', color: verifyGpsSuccess ? '#10b981' : '#38bdf8', fontWeight: 700, fontSize: 14, cursor: verifyGpsLoading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 12, opacity: verifyGpsLoading ? 0.7 : 1 }}
@@ -4542,29 +4598,30 @@ export default function JobDetailView({ job, onClose, onJobUpdate, isOnline = tr
                                     {verifyGpsLoading
                                         ? <><Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> Getting GPS...</>
                                         : verifyGpsSuccess
-                                            ? <><CheckCircle size={16} /> Location Set from GPS!</>
-                                            : <><Navigation size={16} /> Use My Current Location as Customer's Pin</>}
+                                            ? <><CheckCircle size={16} /> Location Set from GPS — drag pin to adjust!</>
+                                            : <><Navigation size={16} /> Use My Location</>}
                                 </button>
 
-                                {/* Drag pin map */}
-                                <div style={{ borderRadius: 14, overflow: 'hidden', marginBottom: 14, border: uiTheme.cardBorder }}>
+                                {/* Search Google + Drag/Tap Pin Map */}
+                                <div style={{ borderRadius: 14, padding: '10px', background: uiTheme.cardBg, marginBottom: 14, border: uiTheme.cardBorder }}>
                                     <PinDropMap
-                                        label="📍 Drag to exact customer location"
+                                        label="📍 Search building or tap/drag pin to adjust"
                                         building={editedJob._raw_property?.building_name || ''}
                                         street={editedJob.address || ''}
                                         localityQuery={editedJob.locality || ''}
                                         pincodeQuery={editedJob._raw_property?.pincode || ''}
                                         initialLat={verifyLat}
                                         initialLng={verifyLng}
-                                        onChange={({ lat, lng }) => { setVerifyLat(lat); setVerifyLng(lng); }}
-                                        height="200px"
-                                        hideSearch={true}
+                                        onChange={({ lat, lng }) => { setVerifyLat(Number(lat)); setVerifyLng(Number(lng)); }}
+                                        height="220px"
+                                        hideSearch={false}
+                                        theme={partnerTheme ? 'light' : 'dark'}
                                     />
                                 </div>
 
                                 {verifyLat && verifyLng && (
                                     <div style={{ fontSize: 11, color: '#64748b', textAlign: 'center', marginBottom: 12 }}>
-                                        📍 {verifyLat.toFixed(5)}, {verifyLng.toFixed(5)}
+                                        📍 {Number(verifyLat).toFixed(5)}, {Number(verifyLng).toFixed(5)}
                                     </div>
                                 )}
 

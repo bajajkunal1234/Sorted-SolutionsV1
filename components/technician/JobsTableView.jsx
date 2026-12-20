@@ -156,6 +156,7 @@ function JobsTableView({ jobs, onJobClick, getStatusColor, getTimeLeft, visibleC
 
         const isRepeat = job.warranty || String(job.description || '').toLowerCase().startsWith('repeat');
         const isOver100Hours = hoursCrossed >= 100;
+        const isPendingSummary = !!job._pendingVisitSummary;
 
         let rowBg = 'transparent';
         let rowBorder = '1px solid var(--border-primary)';
@@ -167,6 +168,10 @@ function JobsTableView({ jobs, onJobClick, getStatusColor, getTimeLeft, visibleC
         if (isOver100Hours) {
             rowBg = 'rgba(239, 68, 68, 0.08)';
             rowBorder = '1px solid rgba(239, 68, 68, 0.3)';
+        }
+        if (isPendingSummary) {
+            rowBg = 'rgba(249, 115, 22, 0.12)';
+            rowBorder = '2px solid #f97316';
         }
 
         return (
@@ -206,6 +211,24 @@ function JobsTableView({ jobs, onJobClick, getStatusColor, getTimeLeft, visibleC
                                             <div style={{ fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={jobTitle}>
                                                 {jobTitle}
                                             </div>
+                                            {isPendingSummary && (
+                                                <div style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '4px',
+                                                    width: 'fit-content',
+                                                    marginTop: '2px',
+                                                    padding: '1px 6px',
+                                                    borderRadius: '6px',
+                                                    backgroundColor: 'rgba(249, 115, 22, 0.18)',
+                                                    border: '1px solid rgba(249, 115, 22, 0.45)',
+                                                    color: '#fb923c',
+                                                    fontSize: '10px',
+                                                    fontWeight: 700
+                                                }}>
+                                                    ⏳ Pending Visit Summary
+                                                </div>
+                                            )}
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', position: 'relative', marginTop: '2px' }}>
                                                 <div style={{
                                                     width: '16px',

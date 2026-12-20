@@ -117,6 +117,7 @@ function TechnicianApp() {
     const router = useRouter();
     const [activeTab, setActiveTab] = useState('dashboard');
     const [viewMode, setViewMode] = useState('kanban');
+    const [navTargetJob, setNavTargetJob] = useState(null);
     const [hasClickedMap, setHasClickedMap] = useState(true);
     const [backPressToast, setBackPressToast] = useState('');
     const [pendingVisitSummary, setPendingVisitSummary] = useState(null);
@@ -148,6 +149,7 @@ function TechnicianApp() {
     const recognitionRef = useRef(null);
     const audioBlobRef = useRef(null);
     const beforeRecordTextRef = useRef('');
+    const unauthorizedLogoutTriggeredRef = useRef(false);
     const isRecordingRef = useRef(false);
     const visitNotesRef = useRef('');
 
@@ -254,6 +256,19 @@ function TechnicianApp() {
                 alert('Diagnostic Info:\nRunning Version: ' + (nativeAppVersion || 'Web') + '\nError: ' + err.name + ': ' + err.message);
             }
         }
+    };
+
+    const handlePostponeVisitSummary = () => {
+        if (!pendingVisitSummary) return;
+        try {
+            const saved = localStorage.getItem('postponed_visit_summaries');
+            const list = saved ? JSON.parse(saved) : [];
+            const filtered = list.filter(item => String(item.jobId) !== String(pendingVisitSummary.jobId));
+            const newList = [...filtered, pendingVisitSummary];
+            localStorage.setItem('postponed_visit_summaries', JSON.stringify(newList));
+            setPostponedSummaries(newList);
+        } catch (e) {}
+        setPendingVisitSummary(null);
     };
 
     const handleSubmitVisitSummary = async () => {
@@ -810,6 +825,16 @@ function TechnicianApp() {
     }, []);
 
     useEffect(() => {
+        if (!pendingVisitSummary) return;
+        const handler = () => handlePostponeVisitSummary();
+        window.backHandlers = window.backHandlers || [];
+        window.backHandlers.push(handler);
+        return () => {
+            window.backHandlers = (window.backHandlers || []).filter(h => h !== handler);
+        };
+    }, [pendingVisitSummary]);
+
+    useEffect(() => {
         if (!selectedJob) return;
         const handler = () => setSelectedJob(null);
         window.backHandlers = window.backHandlers || [];
@@ -1092,6 +1117,10 @@ function TechnicianApp() {
                 purgeAndRedirect();
                 return;
             }
+            if (typeof window !== 'undefined') {
+                window.__techUnauthorizedLogoutTriggered = false;
+            }
+            unauthorizedLogoutTriggeredRef.current = false;
             setTechnicianId(sessionData.technicianId);
             setTechnicianData(techData);
         } catch (err) {
@@ -1157,17 +1186,18 @@ function TechnicianApp() {
         if (typeof window === 'undefined') return;
 
         const handleUnauthorizedLogout = () => {
+            if (unauthorizedLogoutTriggeredRef.current || window.__techUnauthorizedLogoutTriggered) {
+                return;
+            }
+            unauthorizedLogoutTriggeredRef.current = true;
+            window.__techUnauthorizedLogoutTriggered = true;
+            window.removeEventListener('unauthorized-session-logout', handleUnauthorizedLogout);
+
             const isNative = isNativePlatform();
             if (isNative && GPSBridgePlugin) {
                 GPSBridgePlugin.clearTechnicianId().catch(() => {});
             }
-            if (technicianId) {
-                fetch('/api/customer/auth', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'logout', technician_id: technicianId })
-                }).catch(() => {});
-            }
+            // Clear only this device's local session (do NOT overwrite the new device's DB session_token)
             try {
                 localStorage.removeItem('user_session');
                 sessionStorage.removeItem('user_session');
@@ -1177,7 +1207,7 @@ function TechnicianApp() {
                 sessionStorage.removeItem('technicianData');
             } catch {}
             alert('You have been logged out because you logged in on another device.');
-            window.location.href = '/login';
+            window.location.replace('/login');
         };
 
         window.addEventListener('unauthorized-session-logout', handleUnauthorizedLogout);
@@ -1351,7 +1381,9 @@ function TechnicianApp() {
                         }),
                     });
                     if (res.status === 401) {
-                        window.dispatchEvent(new CustomEvent('unauthorized-session-logout'));
+                        if (!unauthorizedLogoutTriggeredRef.current && !window.__techUnauthorizedLogoutTriggered) {
+                            window.dispatchEvent(new CustomEvent('unauthorized-session-logout'));
+                        }
                     }
                 } catch (err) {
                     console.warn('Failed to post location ping:', err);
@@ -1389,7 +1421,9 @@ function TechnicianApp() {
                         }),
                     });
                     if (res.status === 401) {
-                        window.dispatchEvent(new CustomEvent('unauthorized-session-logout'));
+                        if (!unauthorizedLogoutTriggeredRef.current && !window.__techUnauthorizedLogoutTriggered) {
+                            window.dispatchEvent(new CustomEvent('unauthorized-session-logout'));
+                        }
                     }
                 } catch (e) {}
             },
@@ -1511,7 +1545,7 @@ function TechnicianApp() {
                         }),
                     })
                     .then((res) => {
-                        if (res.status === 401) {
+                        if (res.status === 401 && !unauthorizedLogoutTriggeredRef.current && !window.__techUnauthorizedLogoutTriggered) {
                             window.dispatchEvent(new CustomEvent('unauthorized-session-logout'));
                         }
                     })
@@ -2134,6 +2168,7 @@ function TechnicianApp() {
         if (!technicianId) return;
 
         const handleCheck = () => {
+            if (unauthorizedLogoutTriggeredRef.current || window.__techUnauthorizedLogoutTriggered) return;
             if (document.visibilityState === 'visible' && Date.now() - lastProfileCheckRef.current > 60000) {
                 fetchProfile({ includeMdm: false });
             }
@@ -2284,9 +2319,10 @@ function TechnicianApp() {
             'quotation_sent':    '#8b5cf6',
             'parts_ordered':     '#f97316',
             'work_in_progress':  '#10b981',
-            'cx_reschedule':     '#ec4899',
-            'cancelled':         '#ef4444',
-            'closed':            '#6b7280',
+            'cx_reschedule':         '#ec4899',
+            'pending_visit_summary': '#f97316',
+            'cancelled':             '#ef4444',
+            'closed':                '#6b7280',
         };
         return colors[status] || '#6b7280';
     };
@@ -2302,8 +2338,44 @@ function TechnicianApp() {
         return badges[priority] || badges.normal;
     };
 
+    // Merge postponed visit summaries into the Jobs tab list (including already-closed jobs)
+    const jobsWithPendingSummaries = (() => {
+        const summaryById = {};
+        for (const s of (postponedSummaries || [])) {
+            summaryById[String(s.jobId)] = s;
+        }
+        const enriched = jobs.map(j => {
+            const pendingSummary = summaryById[String(j.id)] || null;
+            return pendingSummary ? { ...j, _pendingVisitSummary: pendingSummary } : j;
+        });
+        const existingIds = new Set(jobs.map(j => String(j.id)));
+        for (const s of (postponedSummaries || [])) {
+            if (!existingIds.has(String(s.jobId))) {
+                enriched.push({
+                    id: s.jobId,
+                    job_number: s.jobNumber,
+                    customerName: s.customerName || 'Customer',
+                    locality: s.locality || '',
+                    appliance: s.appliance || '',
+                    subcategory: s.applianceType || '',
+                    description: s.appliance
+                        ? `${s.appliance}${s.applianceType ? ` (${s.applianceType})` : ''}`
+                        : `Job #${s.jobNumber || s.jobId}`,
+                    defect: s.defect || 'Visit summary pending',
+                    status: 'pending_visit_summary',
+                    priority: 'high',
+                    dueDate: s.time || new Date().toISOString(),
+                    created_at: s.time || new Date().toISOString(),
+                    location: (s.lat && s.lng) ? { lat: s.lat, lng: s.lng } : null,
+                    _pendingVisitSummary: s,
+                });
+            }
+        }
+        return enriched;
+    })();
+
     // Apply filters — closed/cancelled already excluded by API
-    const filteredJobs = jobs.filter(job => {
+    const filteredJobs = jobsWithPendingSummaries.filter(job => {
 
         const matchesSearch = !searchTerm ||
             (job.customerName?.toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
@@ -2357,8 +2429,11 @@ function TechnicianApp() {
         return true;
     });
 
-    // Sort jobs
+    // Sort jobs (always keep Pending Visit Summary cards prominently at the top)
     const sortedJobs = [...filteredJobs].sort((a, b) => {
+        const aPending = Boolean(a._pendingVisitSummary);
+        const bPending = Boolean(b._pendingVisitSummary);
+        if (aPending !== bPending) return aPending ? -1 : 1;
         let aVal, bVal;
         const priorityOrder = { urgent: 0, high: 1, normal: 2, low: 3 };
         switch (sortBy) {
@@ -2429,7 +2504,9 @@ function TechnicianApp() {
     sortedJobs.forEach(job => {
         let key;
         if (effectiveGroupBy === 'status') {
-            key = job.status ? job.status.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Unknown';
+            key = job._pendingVisitSummary
+                ? '⏳ Pending Visit Summary'
+                : (job.status ? job.status.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Unknown');
         } else if (effectiveGroupBy === 'due-date') {
             if (!job.dueDate) { key = 'No Date'; }
             else {
@@ -2520,6 +2597,11 @@ function TechnicianApp() {
     };
 
     const handleOpenJob = (job) => {
+        const pendingSummary = job?._pendingVisitSummary || postponedSummaries.find(s => String(s.jobId) === String(job?.id));
+        if (pendingSummary) {
+            setPendingVisitSummary(pendingSummary);
+            return;
+        }
         setSelectedJob(job);
     };
 
@@ -2963,6 +3045,8 @@ function TechnicianApp() {
                         <TechnicianJobsMapView
                             jobs={sortedJobs}
                             onJobClick={handleOpenJob}
+                            targetJob={navTargetJob}
+                            onClearTargetJob={() => setNavTargetJob(null)}
                         />
                     ) : viewMode === 'table' ? (
                         <JobsTableView
@@ -3012,6 +3096,7 @@ function TechnicianApp() {
 
                                             const isRepeat = job.warranty || String(job.description || '').toLowerCase().startsWith('repeat');
                                             const isOver100Hours = hoursCrossed >= 100;
+                                            const isPendingSummary = !!job._pendingVisitSummary;
 
                                             let cardBg = 'var(--bg-elevated)';
                                             let cardBorder = isUrgent ? '2px solid #ef4444' : '2px solid var(--border-primary)';
@@ -3026,6 +3111,10 @@ function TechnicianApp() {
                                             }
                                             if (isUrgent) {
                                                 cardBorder = '2px solid #ef4444';
+                                            }
+                                            if (isPendingSummary) {
+                                                cardBg = 'rgba(249, 115, 22, 0.12)';
+                                                cardBorder = '2px solid #f97316';
                                             }
 
                                             const shouldHideAddress = !isOnline && !isWorkingHours();
@@ -3049,6 +3138,11 @@ function TechnicianApp() {
 
                                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '8px', paddingRight: '48px' }}>
                                                         <div style={{ flex: 1, minWidth: 0 }}>
+                                                            {isPendingSummary && (
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginBottom: '6px', padding: '3px 8px', borderRadius: '8px', backgroundColor: 'rgba(249, 115, 22, 0.2)', border: '1px solid rgba(249, 115, 22, 0.5)', color: '#fb923c', fontSize: '10.5px', fontWeight: 700 }}>
+                                                                    ⏳ Pending Visit Summary · Tap to complete
+                                                                </div>
+                                                            )}
                                                             <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '2px', lineHeight: 1.2 }}>{job.description || job.product?.type || job.issueCategory || 'Service Job'}</div>
                                                             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>{job.customerName}{(job.product?.brand && job.product.brand !== 'Unknown') ? ` · ${job.product.brand}` : ''}</div>
                                                         </div>
@@ -3139,14 +3233,15 @@ function TechnicianApp() {
                                             const priority = getPriorityBadge(job.priority);
                                             const isDetail = viewMode === 'detail';
                                             const isUrgent = job.priority === 'urgent';
+                                            const isPendingSummary = !!job._pendingVisitSummary;
                                             
                                             // LIST MODE RENDERER
                                             if (viewMode === 'list') {
                                                 return (
-                                                    <div key={job.id} onClick={() => handleOpenJob(job)} style={{ backgroundColor: 'var(--bg-elevated)', border: `1px solid ${isUrgent ? '#ef4444' : 'var(--border-primary)'}`, borderRadius: 'var(--radius-md)', padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', transition: 'all 0.2s', boxShadow: isUrgent ? '0 0 0 1px rgba(239, 68, 68, 0.2)' : 'none' }}>
+                                                    <div key={job.id} onClick={() => handleOpenJob(job)} style={{ backgroundColor: isPendingSummary ? 'rgba(249, 115, 22, 0.12)' : 'var(--bg-elevated)', border: isPendingSummary ? '2px solid #f97316' : `1px solid ${isUrgent ? '#ef4444' : 'var(--border-primary)'}`, borderRadius: 'var(--radius-md)', padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', transition: 'all 0.2s', boxShadow: isUrgent ? '0 0 0 1px rgba(239, 68, 68, 0.2)' : 'none' }}>
                                                         <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '16px' }}>
-                                                            <div style={{ display: 'inline-block', padding: '3px 8px', backgroundColor: getStatusColor(job.status) + '20', color: getStatusColor(job.status), borderRadius: '6px', fontSize: '11px', fontWeight: 600, width: '90px', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                                {job.status ? job.status.replace(/[-_]/g, ' ').toUpperCase() : 'OPEN'}
+                                                            <div style={{ display: 'inline-block', padding: '3px 8px', backgroundColor: (isPendingSummary ? '#f97316' : getStatusColor(job.status)) + '20', color: isPendingSummary ? '#fb923c' : getStatusColor(job.status), borderRadius: '6px', fontSize: '11px', fontWeight: 600, width: '90px', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                                {isPendingSummary ? 'VISIT SUMMARY' : (job.status ? job.status.replace(/[-_]/g, ' ').toUpperCase() : 'OPEN')}
                                                             </div>
                                                             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '2px' }}>
                                                                 <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -3204,7 +3299,7 @@ function TechnicianApp() {
                                             const shouldHideAddress = !isOnline && !isWorkingHours();
 
                                             return (
-                                                <div key={job.id} style={{ backgroundColor: 'var(--bg-elevated)', border: `2px solid ${isUrgent ? '#ef4444' : 'var(--border-primary)'}`, borderRadius: 'var(--radius-lg)', padding: isDetail ? '16px' : '12px', cursor: 'pointer', transition: 'all var(--transition-normal)', boxShadow: isUrgent ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : 'none', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', flexShrink: 0 }} onClick={() => handleOpenJob(job)} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-2px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}>
+                                                <div key={job.id} style={{ backgroundColor: isPendingSummary ? 'rgba(249, 115, 22, 0.12)' : 'var(--bg-elevated)', border: isPendingSummary ? '2px solid #f97316' : `2px solid ${isUrgent ? '#ef4444' : 'var(--border-primary)'}`, borderRadius: 'var(--radius-lg)', padding: isDetail ? '16px' : '12px', cursor: 'pointer', transition: 'all var(--transition-normal)', boxShadow: isUrgent ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : 'none', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', flexShrink: 0 }} onClick={() => handleOpenJob(job)} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-2px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}>
                                                     <div style={{
                                                         position: 'absolute',
                                                         top: 0,
@@ -3222,6 +3317,11 @@ function TechnicianApp() {
 
                                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '8px', paddingRight: '48px' }}>
                                                         <div style={{ flex: 1, minWidth: 0 }}>
+                                                            {isPendingSummary && (
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginBottom: '6px', padding: '3px 8px', borderRadius: '8px', backgroundColor: 'rgba(249, 115, 22, 0.2)', border: '1px solid rgba(249, 115, 22, 0.5)', color: '#fb923c', fontSize: '10.5px', fontWeight: 700 }}>
+                                                                    ⏳ Pending Visit Summary · Tap to complete
+                                                                </div>
+                                                            )}
                                                             <div style={{ fontSize: isDetail ? '16px' : '13px', fontWeight: 700, marginBottom: '2px', lineHeight: 1.2 }}>{job.description || job.product?.type || job.issueCategory || 'Service Job'}</div>
                                                             <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 500 }}>
                                                                 {job.customerName}{(job.product?.brand && job.product.brand !== 'Unknown') ? <span style={{ color: 'var(--text-tertiary)' }}> · {job.product.brand}</span> : null}{job.description && job.product?.type ? <span style={{ color: 'var(--text-tertiary)' }}> · {job.product.type}</span> : null}
@@ -4737,33 +4837,6 @@ function TechnicianApp() {
                     </div>
                 </div>
 
-                {/* Pending Visit Summary Banners */}
-                {postponedSummaries.map((summary) => (
-                    <div 
-                        key={summary.jobId}
-                        onClick={() => setPendingVisitSummary(summary)}
-                        style={{
-                            background: 'linear-gradient(135deg, rgba(249, 115, 22, 0.12), rgba(249, 115, 22, 0.25))',
-                            border: '1px solid rgba(249, 115, 22, 0.4)',
-                            borderRadius: '12px',
-                            padding: '14px 16px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '12px',
-                            cursor: 'pointer',
-                            color: '#ffedd5',
-                            boxShadow: 'var(--shadow-sm)',
-                            marginBottom: '4px'
-                        }}
-                    >
-                        <AlertCircle size={20} color="#fb923c" style={{ flexShrink: 0 }} />
-                        <div style={{ flex: 1, fontSize: '13px', lineHeight: 1.4 }}>
-                            <strong>Pending Visit Summary:</strong> You have a pending summary for Job <strong>#{summary.jobNumber}</strong>. Tap here to write notes and submit.
-                        </div>
-                        <ChevronRight size={16} color="#fb923c" />
-                    </div>
-                ))}
-
                 {/* Duty Status Card */}
                 <div 
                     className="card"
@@ -5485,8 +5558,8 @@ function TechnicianApp() {
                         {activeTab === 'calendar' && (
                             <CalendarView 
                                 technicianId={technicianId} 
-                                jobs={jobs} 
-                                onSelectJob={setSelectedJob}
+                                jobs={jobsWithPendingSummaries} 
+                                onSelectJob={handleOpenJob}
                                 setActiveTab={setActiveTab}
                                 technicianData={technicianData}
                             />
@@ -5725,10 +5798,11 @@ function TechnicianApp() {
 
 
 
-            {/* Job Detail Modal */}
+            {/* Job Detail Full Page */}
             {selectedJob && (
                 <JobDetailView
                     job={selectedJob}
+                    fullScreen={true}
                     onClose={() => {
                         const closedJobId = selectedJob.id;
                         setSelectedJob(null);
@@ -5744,6 +5818,21 @@ function TechnicianApp() {
                         } catch (e) {
                             console.error('Error checking postponed summary on close:', e);
                         }
+                    }}
+                    onStartJobNavigate={(navJob) => {
+                        setSelectedJob(null);
+                        setShowSupport(false);
+                        setShowEmailInbox(false);
+                        setShowPurchaseRequestsList(false);
+                        setShowStockModal(false);
+                        setShowCashFlowModal(false);
+                        setActiveTab('jobs');
+                        setViewMode('map');
+                        try {
+                            localStorage.setItem('tech_clicked_map_v1', 'true');
+                        } catch {}
+                        setHasClickedMap(true);
+                        setNavTargetJob({ ...navJob, _navRequestAt: Date.now() });
                     }}
                     isOnline={isOnline}
                     shouldHideAddress={!isOnline && !isWorkingHours()}
@@ -6319,31 +6408,43 @@ function TechnicianApp() {
                 />
             )}
 
-            {/* Visit Summary Modal (Distance-based checkout) */}
+            {/* Visit Summary Bottom Sheet (Distance-based checkout / Pending summary) */}
             {pendingVisitSummary && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0, left: 0, right: 0, bottom: 0,
-                    backgroundColor: 'rgba(0, 0, 0, 0.85)',
-                    backdropFilter: 'blur(8px)',
-                    zIndex: 9999,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '16px'
-                }}>
-                    <div style={{
-                        width: '100%',
-                        maxWidth: '500px',
-                        maxHeight: '90vh',
-                        background: 'linear-gradient(180deg, #1e293b, #0f172a)',
-                        border: '1px solid rgba(255,255,255,0.08)',
-                        borderRadius: '24px',
-                        padding: '24px',
-                        overflowY: 'auto',
-                        color: '#f8fafc',
-                        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)'
-                    }}>
+                <div
+                    onClick={handlePostponeVisitSummary}
+                    style={{
+                        position: 'fixed',
+                        top: 0, left: 0, right: 0, bottom: 0,
+                        backgroundColor: 'rgba(0, 0, 0, 0.72)',
+                        backdropFilter: 'blur(8px)',
+                        zIndex: 9999,
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        justifyContent: 'center',
+                        padding: 0,
+                        animation: 'fadeIn 0.2s ease-out'
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%',
+                            maxWidth: '560px',
+                            maxHeight: '92dvh',
+                            background: 'linear-gradient(180deg, #1e293b, #0f172a)',
+                            borderTop: '1px solid rgba(255,255,255,0.12)',
+                            borderLeft: '1px solid rgba(255,255,255,0.08)',
+                            borderRight: '1px solid rgba(255,255,255,0.08)',
+                            borderBottom: 'none',
+                            borderRadius: '24px 24px 0 0',
+                            padding: '12px 20px calc(24px + env(safe-area-inset-bottom))',
+                            overflowY: 'auto',
+                            color: '#f8fafc',
+                            boxShadow: '0 -12px 35px rgba(0, 0, 0, 0.55)',
+                            animation: 'slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1)'
+                        }}
+                    >
+                        <div style={{ width: 42, height: 4, background: 'rgba(255,255,255,0.2)', borderRadius: 2, margin: '0 auto 16px' }} />
                         <div style={{ textAlign: 'center', marginBottom: '20px' }}>
                             <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '16px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.25)', marginBottom: '12px' }}>
                                 <MapPin size={28} color="#f87171" />
@@ -6559,17 +6660,7 @@ function TechnicianApp() {
                             </button>
                             
                             <button
-                                onClick={() => {
-                                    try {
-                                        const saved = localStorage.getItem('postponed_visit_summaries');
-                                        const list = saved ? JSON.parse(saved) : [];
-                                        const filtered = list.filter(item => String(item.jobId) !== String(pendingVisitSummary.jobId));
-                                        const newList = [...filtered, pendingVisitSummary];
-                                        localStorage.setItem('postponed_visit_summaries', JSON.stringify(newList));
-                                        setPostponedSummaries(newList);
-                                    } catch (e) {}
-                                    setPendingVisitSummary(null);
-                                }}
+                                onClick={handlePostponeVisitSummary}
                                 style={{
                                     flex: 1,
                                     padding: '14px',

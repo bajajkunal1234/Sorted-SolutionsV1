@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -52,6 +52,17 @@ function DraggableMarker({ position, onMove }) {
     );
 }
 
+function MapClickHandler({ readOnly, onMove }) {
+    useMapEvents({
+        click(e) {
+            if (!readOnly && e?.latlng && onMove) {
+                onMove({ lat: e.latlng.lat, lng: e.latlng.lng });
+            }
+        }
+    });
+    return null;
+}
+
 function MapController({ center }) {
     const map = useMap();
 
@@ -93,17 +104,21 @@ export default function PinDropMap({
     label,
     readOnly = false,
     hideSearch = false,
+    theme = 'dark',
 }) {
-    const hasCoords = !!(initialLat && initialLng);
-    const [position, setPosition] = useState(hasCoords ? [initialLat, initialLng] : MUMBAI_CENTER);
-    const [mapCenter, setMapCenter] = useState(hasCoords ? [initialLat, initialLng] : null);
+    const isLight = theme === 'light';
+    const hasCoords = !!(initialLat && initialLng && !isNaN(Number(initialLat)) && !isNaN(Number(initialLng)));
+    const [position, setPosition] = useState(hasCoords ? [Number(initialLat), Number(initialLng)] : MUMBAI_CENTER);
+    const [mapCenter, setMapCenter] = useState(hasCoords ? [Number(initialLat), Number(initialLng)] : null);
     const [geocoding, setGeocoding] = useState(false);
-    const [searchStatus, setSearchStatus] = useState('');
-    const [foundAddress, setFoundAddress] = useState('');
+    const [searchStatus, setSearchStatus] = useState(hasCoords ? 'found' : '');
+    const [foundAddress, setFoundAddress] = useState(hasCoords ? 'Pin location ready' : '');
 
     const debounceRef = useRef(null);
     const lastKey = useRef('');
     const userDragged = useRef(false);
+    const hasExplicitCoordsRef = useRef(hasCoords);
+    const lastLocalMoveRef = useRef('');
 
     // Google Maps Autocomplete states
     const [searchTerm, setSearchTerm] = useState('');
@@ -140,8 +155,11 @@ export default function PinDropMap({
 
         let placed = false;
         for (const q of queries) {
+            if (hasExplicitCoordsRef.current || userDragged.current) break;
             const result = await geocode(q);
+            if (hasExplicitCoordsRef.current || userDragged.current) break;
             if (result) {
+                hasExplicitCoordsRef.current = true;
                 placePin(result);
                 setSearchStatus('found');
                 const labelText =
@@ -159,16 +177,16 @@ export default function PinDropMap({
         setGeocoding(false);
     }, [placePin]);
 
-    // Debounced trigger when address text fields change
+    // Debounced trigger when address text fields change (only if no explicit/GPS/saved coords yet)
     useEffect(() => {
-        if (readOnly) return;
+        if (readOnly || hasExplicitCoordsRef.current || userDragged.current) return;
         if (!building && !street && !localityQuery && !pincodeQuery) return;
 
         const key = `${building}|${street}|${localityQuery}|${pincodeQuery}`;
         if (debounceRef.current) clearTimeout(debounceRef.current);
 
         debounceRef.current = setTimeout(() => {
-            if (key === lastKey.current) return;
+            if (key === lastKey.current || hasExplicitCoordsRef.current || userDragged.current) return;
             lastKey.current = key;
             userDragged.current = false;
             runSearch(building, street, localityQuery, pincodeQuery);
@@ -177,26 +195,55 @@ export default function PinDropMap({
         return () => clearTimeout(debounceRef.current);
     }, [building, street, localityQuery, pincodeQuery, readOnly, runSearch]);
 
-    // Sync pre-stored coords
+    // Sync pre-stored or GPS-updated coords
     useEffect(() => {
-        if (initialLat && initialLng) {
-            const p = [initialLat, initialLng];
+        const latNum = Number(initialLat);
+        const lngNum = Number(initialLng);
+        if (initialLat != null && initialLng != null && !isNaN(latNum) && !isNaN(lngNum)) {
+            hasExplicitCoordsRef.current = true;
+            const moveKey = `${latNum},${lngNum}`;
+            const p = [latNum, lngNum];
             setPosition(p);
-            setMapCenter(p);
+            if (lastLocalMoveRef.current !== moveKey) {
+                setMapCenter(p);
+            }
         }
     }, [initialLat, initialLng]);
 
     const handleMove = (coords) => {
         userDragged.current = true;
+        hasExplicitCoordsRef.current = true;
+        lastLocalMoveRef.current = `${coords.lat},${coords.lng}`;
         setPosition([coords.lat, coords.lng]);
         setSearchStatus('found');
+        setFoundAddress('Pin adjusted');
         if (onChange) onChange(coords);
     };
 
     const handleSearch = () => {
         userDragged.current = false;
+        hasExplicitCoordsRef.current = false;
         lastKey.current = '';
-        runSearch(building, street, localityQuery, pincodeQuery);
+        if (searchTerm.trim().length >= 2) {
+            fetchPredictions(searchTerm.trim());
+        } else {
+            runSearch(building, street, localityQuery, pincodeQuery);
+        }
+    };
+
+    const fetchPredictions = async (queryText) => {
+        setSearching(true);
+        try {
+            const res = await fetch(`/api/admin/places-autocomplete?q=${encodeURIComponent(queryText)}`);
+            const data = await res.json();
+            if (data.success) {
+                setPredictions(data.predictions || []);
+            }
+        } catch (err) {
+            console.error('Autocomplete fetch error:', err);
+        } finally {
+            setSearching(false);
+        }
     };
 
     // Autocomplete searching logic
@@ -207,20 +254,9 @@ export default function PinDropMap({
             setPredictions([]);
             return;
         }
-        searchDebounceRef.current = setTimeout(async () => {
-            setSearching(true);
-            try {
-                const res = await fetch(`/api/admin/places-autocomplete?q=${encodeURIComponent(val)}`);
-                const data = await res.json();
-                if (data.success) {
-                    setPredictions(data.predictions || []);
-                }
-            } catch (err) {
-                console.error('Autocomplete fetch error:', err);
-            } finally {
-                setSearching(false);
-            }
-        }, 450);
+        searchDebounceRef.current = setTimeout(() => {
+            fetchPredictions(val);
+        }, 400);
     };
 
     const handleSelectPrediction = (pred) => {
@@ -231,6 +267,7 @@ export default function PinDropMap({
         setPosition(coords);
         setMapCenter(coords);
         userDragged.current = false;
+        hasExplicitCoordsRef.current = true;
         setSearchStatus('found');
         setFoundAddress('Google Maps location ✅');
 
@@ -274,50 +311,92 @@ export default function PinDropMap({
             {/* Google Places Autocomplete search bar */}
             {!readOnly && !hideSearch && (
                 <div style={{ position: 'relative', marginBottom: 8 }}>
-                    <div style={{ position: 'relative' }}>
-                        <input
-                            type="text"
-                            value={searchTerm}
-                            onChange={(e) => handleSearchChange(e.target.value)}
-                            placeholder="🔍 Search building, society or landmark on Google Maps..."
+                    <div style={{ display: 'flex', gap: 6, position: 'relative' }}>
+                        <div style={{ position: 'relative', flex: 1 }}>
+                            <input
+                                type="text"
+                                value={searchTerm}
+                                onChange={(e) => handleSearchChange(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        if (searchTerm.trim().length >= 2) {
+                                            fetchPredictions(searchTerm.trim());
+                                        }
+                                    }
+                                }}
+                                placeholder="🔍 Search building, society or landmark on Google..."
+                                style={{
+                                    width: '100%',
+                                    padding: '10px 66px 10px 12px',
+                                    borderRadius: 10,
+                                    border: isLight ? '1px solid #cbd5e1' : '1px solid rgba(56,189,248,0.28)',
+                                    background: isLight ? '#f8fafc' : 'rgba(255, 255, 255, 0.06)',
+                                    color: isLight ? '#0f172a' : '#f8fafc',
+                                    fontSize: 13,
+                                    outline: 'none',
+                                    boxSizing: 'border-box'
+                                }}
+                            />
+                            {searching && (
+                                <div style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: isLight ? '#2563eb' : '#38bdf8', fontSize: 11, fontWeight: 600 }}>
+                                    Searching...
+                                </div>
+                            )}
+                            {!searching && searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setSearchTerm(''); setPredictions([]); }}
+                                    style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 13, padding: '2px 4px' }}
+                                    title="Clear search"
+                                >
+                                    ✕
+                                </button>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => searchTerm.trim().length >= 2 ? fetchPredictions(searchTerm.trim()) : handleSearch()}
+                            disabled={searching || geocoding}
                             style={{
-                                width: '100%',
-                                padding: '10px 12px 10px 12px',
+                                padding: '0 12px',
                                 borderRadius: 10,
-                                border: '1px solid rgba(56,189,248,0.25)',
-                                background: 'rgba(255, 255, 255, 0.05)',
-                                color: '#f8fafc',
-                                fontSize: 13,
-                                outline: 'none',
-                                boxSizing: 'border-box'
+                                border: isLight ? '1px solid #cbd5e1' : '1px solid rgba(56,189,248,0.3)',
+                                background: isLight ? '#eff6ff' : 'rgba(56,189,248,0.12)',
+                                color: isLight ? '#1e3a5f' : '#38bdf8',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
                             }}
-                        />
-                        {searching && (
-                            <div style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#38bdf8', fontSize: 11 }}>
-                                Searching...
-                            </div>
-                        )}
+                        >
+                            Find
+                        </button>
                     </div>
                     {predictions.length > 0 && (
                         <div style={{
                             position: 'absolute', top: '100%', left: 0, right: 0,
-                            background: '#1e293b', border: '1px solid rgba(255,255,255,0.1)',
-                            borderRadius: 10, marginTop: 4, zIndex: 1000, overflow: 'hidden',
-                            boxShadow: '0 4px 20px rgba(0,0,0,0.5)', maxThemeHeight: '200px', overflowY: 'auto'
+                            background: isLight ? '#ffffff' : '#1e293b',
+                            border: isLight ? '1px solid #cbd5e1' : '1px solid rgba(255,255,255,0.14)',
+                            borderRadius: 10, marginTop: 4, zIndex: 1000,
+                            boxShadow: '0 8px 24px rgba(0,0,0,0.35)', maxHeight: '200px', overflowY: 'auto'
                         }}>
                             {predictions.map(pred => (
                                 <div
                                     key={pred.place_id}
                                     onClick={() => handleSelectPrediction(pred)}
                                     style={{
-                                        padding: '10px 12px', color: '#cbd5e1', fontSize: 12,
-                                        cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)',
-                                        display: 'flex', alignItems: 'center', gap: 6
+                                        padding: '10px 12px',
+                                        color: isLight ? '#1e293b' : '#cbd5e1',
+                                        fontSize: 12,
+                                        cursor: 'pointer',
+                                        borderBottom: isLight ? '1px solid #f1f5f9' : '1px solid rgba(255,255,255,0.06)',
+                                        display: 'flex', alignItems: 'flex-start', gap: 6
                                     }}
-                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(56,189,248,0.1)'}
+                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = isLight ? '#eff6ff' : 'rgba(56,189,248,0.12)'}
                                     onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                 >
-                                    📍 <span>{pred.description}</span>
+                                    <span>📍</span> <span>{pred.description}</span>
                                 </div>
                             ))}
                         </div>
@@ -327,7 +406,7 @@ export default function PinDropMap({
 
             {!readOnly && !hideSearch && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                    <div style={{ flex: 1, padding: '7px 12px', background: barBg, border: `1px solid ${barBorder}`, borderRadius: 8, fontSize: 12, color: textColor, fontWeight: 500 }}>
+                    <div style={{ flex: 1, padding: '7px 12px', background: barBg, border: `1px solid ${barBorder}`, borderRadius: 8, fontSize: 12, color: isLight ? '#334155' : textColor, fontWeight: 500 }}>
                         {statusText}
                     </div>
                     <button
@@ -337,11 +416,11 @@ export default function PinDropMap({
                         style={{
                             padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
                             border: '1px solid rgba(99,102,241,0.4)', background: 'rgba(99,102,241,0.12)',
-                            color: '#818cf8', cursor: geocoding ? 'not-allowed' : 'pointer',
+                            color: isLight ? '#4f46e5' : '#818cf8', cursor: geocoding ? 'not-allowed' : 'pointer',
                             whiteSpace: 'nowrap', opacity: geocoding ? 0.5 : 1,
                         }}
                     >
-                        {geocoding ? '...' : '🔍 Search'}
+                        {geocoding ? '...' : '🔍 Address'}
                     </button>
                 </div>
             )}
@@ -358,6 +437,7 @@ export default function PinDropMap({
                         attribution='&copy; Google Maps'
                     />
                     {mapCenter && <MapController center={mapCenter} />}
+                    <MapClickHandler readOnly={readOnly} onMove={handleMove} />
                     {readOnly
                         ? <Marker position={position} icon={pinIcon} />
                         : <DraggableMarker position={position} onMove={handleMove} />
