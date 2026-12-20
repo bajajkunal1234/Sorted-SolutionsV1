@@ -116,6 +116,8 @@ export default function PartnerApp() {
     const [authError, setAuthError] = useState('');
     const [authBusy, setAuthBusy] = useState(false);
     const [confirmOtherDevice, setConfirmOtherDevice] = useState(false);
+    const [usingStaticOtp, setUsingStaticOtp] = useState(false);
+    const [staticOtpLength, setStaticOtpLength] = useState(4);
     const confirmationResultRef = useRef(null);
     const recaptchaVerifierRef = useRef(null);
     const verifiedOtpRef = useRef({ phone10: '', firebaseUid: null, verified: false });
@@ -154,14 +156,13 @@ export default function PartnerApp() {
         try {
             localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(s));
             localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(partnerObj));
-            // Keep technicianSession synced so shared JobDetailView calls work seamlessly
-            localStorage.setItem('technicianSession', JSON.stringify(s));
-            localStorage.setItem('technicianData', JSON.stringify(partnerObj));
         } catch {}
         setAuthOtpSent(false);
         setAuthOtpCode('');
         setAuthError('');
         setConfirmOtherDevice(false);
+        setUsingStaticOtp(false);
+        setStaticOtpLength(4);
     };
 
     const clearAllSession = async () => {
@@ -175,8 +176,6 @@ export default function PartnerApp() {
         try {
             localStorage.removeItem(STORAGE_KEY_SESSION);
             localStorage.removeItem(STORAGE_KEY_DATA);
-            localStorage.removeItem('technicianSession');
-            localStorage.removeItem('technicianData');
         } catch {}
         resetOtpRefs();
         setAuthPhone('');
@@ -185,6 +184,8 @@ export default function PartnerApp() {
         setAuthOtpCode('');
         setAuthError('');
         setConfirmOtherDevice(false);
+        setUsingStaticOtp(false);
+        setStaticOtpLength(4);
         setSession(null);
         setPartner(null);
         setDashboard(null);
@@ -205,14 +206,12 @@ export default function PartnerApp() {
                     }
                 }
 
-                const rawSess =
-                    localStorage.getItem(STORAGE_KEY_SESSION) ||
-                    localStorage.getItem('technicianSession');
+                const rawSess = localStorage.getItem(STORAGE_KEY_SESSION);
                 if (rawSess) {
                     const parsed = JSON.parse(rawSess);
                     if (parsed?.technicianId && parsed?.session_token) {
                         setSession(parsed);
-                        const cachedPartner = localStorage.getItem(STORAGE_KEY_DATA) || localStorage.getItem('technicianData');
+                        const cachedPartner = localStorage.getItem(STORAGE_KEY_DATA);
                         if (cachedPartner) {
                             try { setPartner(JSON.parse(cachedPartner)); } catch {}
                         }
@@ -261,7 +260,7 @@ export default function PartnerApp() {
         }
     }, [session, fetchDashboard]);
 
-    // Firebase OTP Send
+    // Firebase OTP Send (or Static Login OTP for designated test/training partners without SMS)
     const handleSendOtp = async () => {
         setAuthError('');
         const phone10 = authPhone.replace(/\D/g, '').slice(-10);
@@ -269,25 +268,41 @@ export default function PartnerApp() {
             setAuthError('Please enter a valid 10-digit mobile number.');
             return;
         }
-        if (authMode === 'join' && !authName.trim()) {
-            const check = await fetch(`/api/partner/auth?phone=${phone10}`).then(r => r.json()).catch(() => ({}));
-            if (!check?.exists) {
-                setAuthError('Please enter your full name to join.');
-                return;
-            }
+
+        const check = await fetch(`/api/partner/auth?phone=${phone10}`).then(r => r.json()).catch(() => ({}));
+        if (check?.blockPartnerLogin) {
+            setAuthError(check.error || 'This number belongs to a Company Technician account. Please use /login.');
+            return;
         }
-        if (authMode === 'login') {
-            const check = await fetch(`/api/partner/auth?phone=${phone10}`).then(r => r.json()).catch(() => ({}));
-            if (check?.success && !check?.exists) {
-                setAuthError('No partner account found for this mobile number. Tap "New Partner Join" to get started.');
-                return;
-            }
-            if (check?.isFired) {
-                setAuthError('This partner account has been deactivated by Sorted Solutions.');
-                return;
-            }
+        if (check?.isFired) {
+            setAuthError('This partner account has been deactivated by Sorted Solutions.');
+            return;
         }
 
+        if (check?.exists && check?.usesStaticOtp) {
+            const len = Number(check.otpLength || 4);
+            resetOtpRefs();
+            setAuthMode('login');
+            setUsingStaticOtp(true);
+            setStaticOtpLength(len);
+            setAuthOtpCode('');
+            setConfirmOtherDevice(false);
+            setAuthOtpSent(true);
+            showToast(`Enter your ${len}-digit Partner Login OTP (no SMS sent)`);
+            return;
+        }
+
+        if (authMode === 'join' && !authName.trim() && !check?.exists) {
+            setAuthError('Please enter your full name to join.');
+            return;
+        }
+        if (authMode === 'login' && check?.success && !check?.exists) {
+            setAuthError('No partner account found for this mobile number. Tap "New Partner Join" to get started.');
+            return;
+        }
+
+        setUsingStaticOtp(false);
+        setStaticOtpLength(4);
         setAuthBusy(true);
         try {
             resetOtpRefs();
@@ -318,28 +333,35 @@ export default function PartnerApp() {
             setAuthError('Please enter a valid 10-digit mobile number.');
             return;
         }
-        if (!authOtpSent || (!verifiedOtpRef.current.verified && !confirmationResultRef.current)) {
-            setAuthError('Please request and verify Mobile OTP first.');
-            return;
-        }
-        if (!verifiedOtpRef.current.verified && authOtpCode.trim().length !== 6) {
-            setAuthError('Please enter the 6-digit SMS OTP.');
-            return;
+        if (usingStaticOtp) {
+            if (!authOtpSent || authOtpCode.trim().length !== staticOtpLength) {
+                setAuthError(`Please enter your ${staticOtpLength}-digit Partner Login OTP.`);
+                return;
+            }
+        } else {
+            if (!authOtpSent || (!verifiedOtpRef.current.verified && !confirmationResultRef.current)) {
+                setAuthError('Please request and verify Mobile OTP first.');
+                return;
+            }
+            if (!verifiedOtpRef.current.verified && authOtpCode.trim().length !== 6) {
+                setAuthError('Please enter the 6-digit SMS OTP.');
+                return;
+            }
         }
 
         setAuthBusy(true);
         try {
-            let firebaseUid = verifiedOtpRef.current.verified && verifiedOtpRef.current.phone10 === phone10
+            let firebaseUid = (!usingStaticOtp && verifiedOtpRef.current.verified && verifiedOtpRef.current.phone10 === phone10)
                 ? verifiedOtpRef.current.firebaseUid
                 : null;
 
-            if (!verifiedOtpRef.current.verified || verifiedOtpRef.current.phone10 !== phone10) {
+            if (!usingStaticOtp && (!verifiedOtpRef.current.verified || verifiedOtpRef.current.phone10 !== phone10)) {
                 const cred = await confirmationResultRef.current.confirm(authOtpCode.trim());
                 firebaseUid = cred?.user?.uid || null;
                 verifiedOtpRef.current = { phone10, firebaseUid, verified: true };
             }
 
-            if (authMode === 'join') {
+            if (authMode === 'join' && !usingStaticOtp) {
                 const res = await fetch('/api/partner/auth', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -363,7 +385,7 @@ export default function PartnerApp() {
                 return;
             }
 
-            // OTP Login Mode
+            // OTP Login Mode (supports both Firebase OTP and server-verified Static Partner Login OTP)
             const res = await fetch('/api/partner/auth', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -371,6 +393,7 @@ export default function PartnerApp() {
                     action: 'login_otp',
                     phone: phone10,
                     firebaseUid,
+                    staticOtpCode: usingStaticOtp ? authOtpCode.trim() : undefined,
                     confirm_logout_other_device: confirmOtherDevice,
                 }),
             });
@@ -659,7 +682,7 @@ export default function PartnerApp() {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, borderRadius: 12, backgroundColor: '#f1f5f9' }}>
                             <button
                                 type="button"
-                                onClick={() => { resetOtpRefs(); setAuthMode('join'); setAuthError(''); setAuthOtpSent(false); setAuthOtpCode(''); setConfirmOtherDevice(false); }}
+                                onClick={() => { resetOtpRefs(); setAuthMode('join'); setAuthError(''); setAuthOtpSent(false); setAuthOtpCode(''); setConfirmOtherDevice(false); setUsingStaticOtp(false); setStaticOtpLength(4); }}
                                 style={{
                                     padding: '10px 8px', borderRadius: 9, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
                                     backgroundColor: authMode === 'join' ? '#ffffff' : 'transparent',
@@ -671,7 +694,7 @@ export default function PartnerApp() {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => { resetOtpRefs(); setAuthMode('login'); setAuthError(''); setAuthOtpSent(false); setAuthOtpCode(''); setConfirmOtherDevice(false); }}
+                                onClick={() => { resetOtpRefs(); setAuthMode('login'); setAuthError(''); setAuthOtpSent(false); setAuthOtpCode(''); setConfirmOtherDevice(false); setUsingStaticOtp(false); setStaticOtpLength(4); }}
                                 style={{
                                     padding: '10px 8px', borderRadius: 9, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
                                     backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
@@ -719,6 +742,8 @@ export default function PartnerApp() {
                                         setAuthOtpSent(false);
                                         setAuthOtpCode('');
                                         setConfirmOtherDevice(false);
+                                        setUsingStaticOtp(false);
+                                        setStaticOtpLength(4);
                                     }
                                 }}
                                 placeholder="10-digit mobile number"
@@ -728,13 +753,15 @@ export default function PartnerApp() {
 
                         {authOtpSent && (
                             <div>
-                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#166534', marginBottom: 4 }}>Enter 6-Digit SMS OTP *</label>
+                                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#166534', marginBottom: 4 }}>
+                                    {usingStaticOtp ? `Enter ${staticOtpLength}-Digit Partner Login OTP *` : 'Enter 6-Digit SMS OTP *'}
+                                </label>
                                 <input
                                     type="tel"
-                                    maxLength={6}
+                                    maxLength={usingStaticOtp ? staticOtpLength : 6}
                                     value={authOtpCode}
-                                    onChange={e => setAuthOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                    placeholder="••••••"
+                                    onChange={e => setAuthOtpCode(e.target.value.replace(/\D/g, '').slice(0, usingStaticOtp ? staticOtpLength : 6))}
+                                    placeholder={usingStaticOtp ? '•'.repeat(staticOtpLength) : '••••••'}
                                     style={{ width: '100%', padding: '12px', borderRadius: 10, border: '1.5px solid #0f172a', fontSize: 18, fontWeight: 800, letterSpacing: 6, textAlign: 'center', boxSizing: 'border-box', color: '#0f172a', backgroundColor: '#ffffff' }}
                                 />
                             </div>
@@ -779,19 +806,21 @@ export default function PartnerApp() {
                                     <button
                                         type="button"
                                         disabled={authBusy}
-                                        onClick={() => { resetOtpRefs(); setAuthOtpSent(false); setAuthOtpCode(''); setAuthError(''); setConfirmOtherDevice(false); }}
+                                        onClick={() => { resetOtpRefs(); setAuthOtpSent(false); setAuthOtpCode(''); setAuthError(''); setConfirmOtherDevice(false); setUsingStaticOtp(false); setStaticOtpLength(4); }}
                                         style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer' }}
                                     >
                                         ← Change Number
                                     </button>
-                                    <button
-                                        type="button"
-                                        disabled={authBusy}
-                                        onClick={handleSendOtp}
-                                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#1e3a5f', cursor: 'pointer' }}
-                                    >
-                                        Resend OTP
-                                    </button>
+                                    {!usingStaticOtp && (
+                                        <button
+                                            type="button"
+                                            disabled={authBusy}
+                                            onClick={handleSendOtp}
+                                            style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#1e3a5f', cursor: 'pointer' }}
+                                        >
+                                            Resend OTP
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         )}

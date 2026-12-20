@@ -6,7 +6,9 @@ import {
     findTechnicianByPhone,
     generatePartnerToken,
     getClientIp,
+    getPartnerStaticOtpConfig,
     sanitizePartner,
+    verifyPartnerStaticOtpCode,
 } from '@/lib/partnerAuth';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
 import { fireNotification } from '@/lib/fire-notification';
@@ -40,6 +42,8 @@ export async function GET(request) {
             });
         }
 
+        const staticCfg = await getPartnerStaticOtpConfig(supabase, phone10);
+
         return NextResponse.json({
             success: true,
             exists: true,
@@ -50,6 +54,8 @@ export async function GET(request) {
             onboarding_status: existing.onboarding_status || 'approved',
             partner_tier: existing.partner_tier || 'freelance',
             name: existing.name || '',
+            usesStaticOtp: Boolean(staticCfg),
+            otpLength: Number(staticCfg?.otpLength || 4),
         });
     } catch (error) {
         console.error('[GET /api/partner/auth]', error);
@@ -67,10 +73,18 @@ export async function POST(request) {
         if (action === 'logout') {
             const { technicianId } = body;
             if (technicianId) {
-                await supabase
+                const { data: techRow } = await supabase
                     .from('technicians')
-                    .update({ current_session_token: null, updated_at: new Date().toISOString() })
-                    .eq('id', technicianId);
+                    .select('id, phone')
+                    .eq('id', technicianId)
+                    .maybeSingle();
+                const staticCfg = techRow?.phone ? await getPartnerStaticOtpConfig(supabase, techRow.phone) : null;
+                if (!staticCfg?.allowMultiSession) {
+                    await supabase
+                        .from('technicians')
+                        .update({ current_session_token: null, updated_at: new Date().toISOString() })
+                        .eq('id', technicianId);
+                }
             }
             return NextResponse.json({ success: true });
         }
@@ -110,7 +124,17 @@ export async function POST(request) {
                     return NextResponse.json({ success: false, error: 'This partner account has been terminated. Please contact Sorted Support.' }, { status: 403 });
                 }
 
-                const sessionToken = generatePartnerToken();
+                const staticCfg = await getPartnerStaticOtpConfig(supabase, phone10);
+                if (staticCfg && !verifyPartnerStaticOtpCode(phone10, body.staticOtpCode, staticCfg)) {
+                    return NextResponse.json({
+                        success: false,
+                        error: 'Invalid login OTP. Please enter your Partner Login OTP.',
+                    }, { status: 401 });
+                }
+
+                const sessionToken = (staticCfg?.allowMultiSession && existing.current_session_token)
+                    ? existing.current_session_token
+                    : generatePartnerToken();
                 const ip = getClientIp(request);
 
                 const updates = {
@@ -263,7 +287,17 @@ export async function POST(request) {
                 return NextResponse.json({ success: false, error: 'This account has been deactivated.' }, { status: 403 });
             }
 
-            if (partner.current_session_token && !body.confirm_logout_other_device) {
+            const staticCfg = await getPartnerStaticOtpConfig(supabase, phone10);
+            if (staticCfg) {
+                if (!verifyPartnerStaticOtpCode(phone10, body.staticOtpCode, staticCfg)) {
+                    return NextResponse.json({
+                        success: false,
+                        error: 'Invalid Partner Login OTP. Please check and try again.',
+                    }, { status: 401 });
+                }
+            }
+
+            if (!staticCfg?.allowMultiSession && partner.current_session_token && !body.confirm_logout_other_device) {
                 return NextResponse.json({
                     success: false,
                     require_confirmation: true,
@@ -271,7 +305,9 @@ export async function POST(request) {
                 }, { status: 409 });
             }
 
-            const sessionToken = generatePartnerToken();
+            const sessionToken = (staticCfg?.allowMultiSession && partner.current_session_token)
+                ? partner.current_session_token
+                : generatePartnerToken();
             const ip = getClientIp(request);
 
             const { data: updated, error: upErr } = await supabase
