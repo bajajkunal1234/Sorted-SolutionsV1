@@ -1,5 +1,6 @@
 package in.sortedsolutions.technician;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -9,9 +10,13 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.provider.Settings;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -45,6 +50,13 @@ public class GPSBridgePlugin extends Plugin {
     private static final String PREFS_NAME = "SortedSolutionsGPS";
     private static final String KEY_TECH_ID = "technician_id";
     private static final String KEY_SESSION_TOKEN = "session_token";
+    private static final String KEY_APP_MODE = "app_mode";
+    private static final String KEY_PARTNER_TRIP_ACTIVE = "partner_trip_active";
+    private static final String KEY_ACTIVE_JOB_ID = "active_job_id";
+    private static final Set<String> EXTERNAL_SCHEMES = new HashSet<>(Arrays.asList(
+        "upi", "tez", "phonepe", "paytmmp", "bhim", "gpay",
+        "whatsapp", "tel", "mailto", "geo", "google.navigation"
+    ));
 
     private void startBackgroundServiceInternal() {
         Context context = getContext();
@@ -60,10 +72,64 @@ public class GPSBridgePlugin extends Plugin {
         }
     }
 
+    private void stopBackgroundServiceInternal() {
+        Context context = getContext();
+        try {
+            Intent serviceIntent = new Intent(context, BackgroundLocationService.class);
+            context.stopService(serviceIntent);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    @Override
+    public Boolean shouldOverrideLoad(Uri url) {
+        if (url == null || url.getScheme() == null) return null;
+        String scheme = url.getScheme().toLowerCase();
+        Context context = getContext();
+
+        if ("intent".equals(scheme)) {
+            try {
+                Intent parsed = Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME);
+                if (parsed != null) {
+                    parsed.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (parsed.resolveActivity(context.getPackageManager()) != null) {
+                        context.startActivity(parsed);
+                        return true;
+                    }
+                    String fallbackUrl = parsed.getStringExtra("browser_fallback_url");
+                    if (fallbackUrl != null && !fallbackUrl.isEmpty()) {
+                        Intent fbIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl));
+                        fbIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        context.startActivity(fbIntent);
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            return true;
+        }
+
+        if (EXTERNAL_SCHEMES.contains(scheme)) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, url);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+            } catch (ActivityNotFoundException e) {
+                e.printStackTrace();
+            }
+            return true;
+        }
+
+        return null;
+    }
+
     @PluginMethod
     public void setTechnicianId(PluginCall call) {
         String id = call.getString("id");
         String sessionToken = call.getString("sessionToken");
+        String appMode = call.getString("appMode", "technician");
         if (id == null || id.isEmpty()) {
             call.reject("Technician ID is required");
             return;
@@ -73,6 +139,7 @@ public class GPSBridgePlugin extends Plugin {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
         editor.putString(KEY_TECH_ID, id);
+        editor.putString(KEY_APP_MODE, "partner".equals(appMode) ? "partner" : "technician");
         if (sessionToken != null) {
             editor.putString(KEY_SESSION_TOKEN, sessionToken);
         } else {
@@ -80,8 +147,13 @@ public class GPSBridgePlugin extends Plugin {
         }
         editor.apply();
 
+        boolean isPartner = "partner".equals(appMode);
+        boolean partnerTripActive = prefs.getBoolean(KEY_PARTNER_TRIP_ACTIVE, false);
+
         if (getPermissionState("location") == PermissionState.GRANTED) {
-            startBackgroundServiceInternal();
+            if (!isPartner || partnerTripActive) {
+                startBackgroundServiceInternal();
+            }
             JSObject ret = new JSObject();
             ret.put("success", true);
             call.resolve(ret);
@@ -93,13 +165,56 @@ public class GPSBridgePlugin extends Plugin {
     @PermissionCallback
     private void locationPermissionCallback(PluginCall call) {
         if (getPermissionState("location") == PermissionState.GRANTED) {
-            startBackgroundServiceInternal();
+            SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String appMode = prefs.getString(KEY_APP_MODE, "technician");
+            boolean partnerTripActive = prefs.getBoolean(KEY_PARTNER_TRIP_ACTIVE, false);
+            if (!"partner".equals(appMode) || partnerTripActive) {
+                startBackgroundServiceInternal();
+            }
             JSObject ret = new JSObject();
             ret.put("success", true);
             call.resolve(ret);
         } else {
             call.reject("Location permission is required for tracking");
         }
+    }
+
+    @PluginMethod
+    public void setPartnerTripActive(PluginCall call) {
+        Boolean active = call.getBoolean("active", false);
+        String jobId = call.getString("jobId", "");
+        boolean isActive = Boolean.TRUE.equals(active);
+
+        Context context = getContext();
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit()
+            .putString(KEY_APP_MODE, "partner")
+            .putBoolean(KEY_PARTNER_TRIP_ACTIVE, isActive)
+            .putString(KEY_ACTIVE_JOB_ID, jobId != null ? jobId : "")
+            .apply();
+
+        String techId = prefs.getString(KEY_TECH_ID, "");
+        if (isActive && !techId.isEmpty() && getPermissionState("location") == PermissionState.GRANTED) {
+            startBackgroundServiceInternal();
+        } else if (!isActive) {
+            stopBackgroundServiceInternal();
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("active", isActive);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getServerConfig(PluginCall call) {
+        JSObject ret = new JSObject();
+        Context context = getContext();
+        String serverUrl = getBridge() != null ? getBridge().getServerUrl() : "https://sortedsolutions.in/partner";
+        ret.put("serverUrl", serverUrl != null ? serverUrl : "https://sortedsolutions.in/partner");
+        ret.put("appName", context.getString(R.string.app_name));
+        ret.put("applicationId", context.getPackageName());
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -238,11 +353,16 @@ public class GPSBridgePlugin extends Plugin {
     public void clearTechnicianId(PluginCall call) {
         Context context = getContext();
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit().remove(KEY_TECH_ID).remove(KEY_SESSION_TOKEN).apply();
+        prefs.edit()
+            .remove(KEY_TECH_ID)
+            .remove(KEY_SESSION_TOKEN)
+            .remove(KEY_APP_MODE)
+            .remove(KEY_PARTNER_TRIP_ACTIVE)
+            .remove(KEY_ACTIVE_JOB_ID)
+            .apply();
 
         // Stop background location service immediately
-        Intent serviceIntent = new Intent(context, BackgroundLocationService.class);
-        context.stopService(serviceIntent);
+        stopBackgroundServiceInternal();
 
         JSObject ret = new JSObject();
         ret.put("success", true);

@@ -69,8 +69,16 @@ public class BackgroundLocationService extends Service {
         }
     }
 
+    private boolean isPartnerMode() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return "partner".equals(prefs.getString("app_mode", "technician"));
+    }
+
     private boolean isWorkingHours() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (isPartnerMode()) {
+            return prefs.getBoolean("partner_trip_active", false);
+        }
         String dutyStatus = prefs.getString("duty_status", "");
         // If technician is actively on duty, always treat as active shift hours 24/7!
         if ("on_duty".equals(dutyStatus)) {
@@ -83,9 +91,14 @@ public class BackgroundLocationService extends Service {
 
     private Notification buildForegroundNotification() {
         createNotificationChannel();
+        boolean partnerMode = isPartnerMode();
         boolean workingHours = isWorkingHours();
-        String title = workingHours ? "Sorted Solutions GPS Active" : "Sorted Solutions GPS - Idle Mode";
-        String content = workingHours ? "Tracking precise GPS location (Shift Active)." : "Tracking approximate network location.";
+        String title = partnerMode
+            ? "Sorted Partner · Live Trip GPS"
+            : (workingHours ? "Sorted Solutions GPS Active" : "Sorted Solutions GPS - Idle Mode");
+        String content = partnerMode
+            ? "Sharing live en-route / job GPS with customer & dispatch."
+            : (workingHours ? "Tracking precise GPS location (Shift Active)." : "Tracking approximate network location.");
         
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
@@ -98,10 +111,15 @@ public class BackgroundLocationService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // Check if technician ID exists
+        // Check if technician/partner ID exists
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         String technicianId = prefs.getString(KEY_TECH_ID, "");
         if (technicianId.isEmpty()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if (isPartnerMode() && !prefs.getBoolean("partner_trip_active", false)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -179,6 +197,10 @@ public class BackgroundLocationService extends Service {
         pingRunnable = new Runnable() {
             @Override
             public void run() {
+                if (isPartnerMode() && !isWorkingHours()) {
+                    stopSelf();
+                    return;
+                }
                 // Periodically update listeners and notification in case working hours transitioned
                 startLocationUpdates();
                 NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -195,8 +217,10 @@ public class BackgroundLocationService extends Service {
                     }
                 }).start();
 
-                // Schedule next run: 1 minute during working hours, 15 minutes outside of working hours
-                long delay = isWorkingHours() ? 1 * 60 * 1000 : 15 * 60 * 1000;
+                // Partner active trip: 30s; Technician shift: 1m; Technician idle: 15m
+                long delay = isPartnerMode()
+                    ? 30 * 1000
+                    : (isWorkingHours() ? 1 * 60 * 1000 : 15 * 60 * 1000);
                 handler.postDelayed(this, delay);
             }
         };
@@ -208,7 +232,13 @@ public class BackgroundLocationService extends Service {
     private void sendLocationToServer(String technicianId, Location loc) {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL("https://sortedsolutions.in/api/technician/location");
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            boolean partnerMode = isPartnerMode();
+            String endpoint = partnerMode
+                ? "https://sortedsolutions.in/api/partner/location"
+                : "https://sortedsolutions.in/api/technician/location";
+
+            URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json; utf-8");
@@ -217,11 +247,14 @@ public class BackgroundLocationService extends Service {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
 
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
             boolean isOnline = prefs.getBoolean("is_online", true);
             boolean working = isWorkingHours();
             String precision = working ? "precise" : "approx";
-            String dutyStatus = prefs.getString("duty_status", isOnline ? "on_duty" : "offline");
+            String dutyStatus = partnerMode
+                ? "on_job"
+                : prefs.getString("duty_status", isOnline ? "on_duty" : "offline");
+            String trackingSource = partnerMode ? "native_partner" : "native_service";
+            boolean isOnJob = partnerMode && prefs.getBoolean("partner_trip_active", false);
 
             String sessionToken = prefs.getString("session_token", "");
             if (sessionToken != null && !sessionToken.isEmpty()) {
@@ -294,15 +327,15 @@ public class BackgroundLocationService extends Service {
             if (loc != null) {
                 jsonPayload = String.format(
                     Locale.US,
-                    "{\"technician_id\":\"%s\",\"latitude\":%f,\"longitude\":%f,\"is_on_job\":false,\"tracking_source\":\"native_service\",\"is_online\":%b,\"duty_status\":\"%s\",\"location_precision\":\"%s\",\"session_token\":\"%s\",\"battery_level\":%d,\"connectivity_status\":\"%s\",\"is_mocked\":%b}",
-                    technicianId, loc.getLatitude(), loc.getLongitude(), isOnline, dutyStatus, precision, sessionToken, batteryLevel, connectivityStatus, isMocked
+                    "{\"technician_id\":\"%s\",\"latitude\":%f,\"longitude\":%f,\"is_on_job\":%b,\"tracking_source\":\"%s\",\"is_online\":%b,\"duty_status\":\"%s\",\"location_precision\":\"%s\",\"session_token\":\"%s\",\"battery_level\":%d,\"connectivity_status\":\"%s\",\"is_mocked\":%b}",
+                    technicianId, loc.getLatitude(), loc.getLongitude(), isOnJob, trackingSource, isOnline, dutyStatus, precision, sessionToken, batteryLevel, connectivityStatus, isMocked
                 );
             } else {
                 // Heartbeat payload without GPS coordinates - keeps battery, connectivity, and duty status fresh
                 jsonPayload = String.format(
                     Locale.US,
-                    "{\"technician_id\":\"%s\",\"is_on_job\":false,\"tracking_source\":\"native_service\",\"is_online\":%b,\"duty_status\":\"%s\",\"location_precision\":\"%s\",\"session_token\":\"%s\",\"battery_level\":%d,\"connectivity_status\":\"%s\",\"is_mocked\":false}",
-                    technicianId, isOnline, dutyStatus, precision, sessionToken, batteryLevel, connectivityStatus
+                    "{\"technician_id\":\"%s\",\"is_on_job\":%b,\"tracking_source\":\"%s\",\"is_online\":%b,\"duty_status\":\"%s\",\"location_precision\":\"%s\",\"session_token\":\"%s\",\"battery_level\":%d,\"connectivity_status\":\"%s\",\"is_mocked\":false}",
+                    technicianId, isOnJob, trackingSource, isOnline, dutyStatus, precision, sessionToken, batteryLevel, connectivityStatus
                 );
             }
 

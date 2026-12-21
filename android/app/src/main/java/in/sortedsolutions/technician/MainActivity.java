@@ -149,13 +149,14 @@ public class MainActivity extends BridgeActivity {
             }
 
             // 2. Define custom sound channels mapping to res/raw/ files (create only if missing)
-            String[] sounds = {"alerta_breaking_bad", "complete", "lg_woodpecker", "milomilo", "money"};
-            String[] channelNames = {"Alerta Breaking Bad", "Complete Chime", "Woodpecker Alert", "Milo Milo Ring", "Cash Register Money"};
+            String[] sounds = {"alerta_breaking_bad", "complete", "lg_woodpecker", "milomilo", "money", "alerta_breaking_bad"};
+            String[] channelIds = {"alerta_breaking_bad_v3", "complete_v3", "lg_woodpecker_v3", "milomilo_v3", "money_v3", "partner_offer_v3"};
+            String[] channelNames = {"Alerta Breaking Bad", "Complete Chime", "Woodpecker Alert", "Milo Milo Ring", "Cash Register Money", "Partner Exclusive Job Offers"};
 
             for (int i = 0; i < sounds.length; i++) {
                 String soundName = sounds[i];
                 String channelName = channelNames[i];
-                String channelId = soundName + "_v3";
+                String channelId = channelIds[i];
 
                 if (manager.getNotificationChannel(channelId) != null) {
                     continue;
@@ -235,9 +236,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    @Override
-    protected void onPause() {
-        super.onPause();
+    private void flushCookiesSafely() {
         try {
             android.webkit.CookieManager.getInstance().flush();
         } catch (Exception e) {
@@ -246,12 +245,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onStop() {
+    public void onPause() {
+        super.onPause();
+        flushCookiesSafely();
+    }
+
+    @Override
+    public void onStop() {
         super.onStop();
-        try {
-            android.webkit.CookieManager.getInstance().flush();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        flushCookiesSafely();
     }
 }

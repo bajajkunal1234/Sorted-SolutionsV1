@@ -34,6 +34,8 @@ import MapSettingsTab from './reports/MapSettingsTab';
 import InstalledDevicesReport from './reports/InstalledDevicesReport';
 
 import { categoryGroups, settingsByCategory } from '@/lib/data/websiteSettingsData';
+import { DEFAULT_PARTNER_SETTINGS } from '@/lib/partnerConfig';
+import { probeApkAvailability, triggerApkNavigation, handlePartnerApkDownloadClick } from '@/lib/apkDownload';
 
 import SQLRunnerPage from '../system/sql/page';
 
@@ -47,12 +49,41 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, head
     const [isDarkMode, setIsDarkMode] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [isMobile, setIsMobile] = useState(false);
+    const [partnerApkUrl, setPartnerApkUrl] = useState(DEFAULT_PARTNER_SETTINGS.appFeatures.partnerApkUrl);
+    const [partnerApkInfo, setPartnerApkInfo] = useState({ checked: false, available: null, sizeLabel: null });
 
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth < 768);
         handleResize();
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        const loadPartnerApk = async () => {
+            let resolvedUrl = DEFAULT_PARTNER_SETTINGS.appFeatures.partnerApkUrl;
+            try {
+                const res = await fetch('/api/partner/settings', { cache: 'no-store' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data?.success && data.settings?.appFeatures?.partnerApkUrl) {
+                        resolvedUrl = data.settings.appFeatures.partnerApkUrl;
+                    }
+                }
+            } catch {
+                // Keep default APK URL fallback
+            }
+            if (!cancelled) {
+                setPartnerApkUrl(resolvedUrl);
+            }
+            const info = await probeApkAvailability(resolvedUrl);
+            if (!cancelled) {
+                setPartnerApkInfo(info);
+            }
+        };
+        loadPartnerApk();
+        return () => { cancelled = true; };
     }, []);
 
     useEffect(() => {
@@ -242,18 +273,12 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, head
                     </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center', flexWrap: 'wrap' }}>
                     <a
                         href="/downloads/admin-app.apk"
                         download="admin-app.apk"
                         className="btn btn-primary"
-                        onClick={(e) => {
-                            if (typeof window !== 'undefined' && window.Capacitor) {
-                                e.preventDefault();
-                                const baseUrl = typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.host}` : 'https://sortedsolutions.in';
-                                window.open(`${baseUrl}/downloads/admin-app.apk`, '_system');
-                            }
-                        }}
+                        onClick={(e) => triggerApkNavigation(e, '/downloads/admin-app.apk', '/downloads/admin-app.apk')}
                         style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -268,13 +293,7 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, head
                         href="/downloads/technician-app-v10.apk"
                         download="technician-app-v10.apk"
                         className="btn btn-secondary"
-                        onClick={(e) => {
-                            if (typeof window !== 'undefined' && window.Capacitor) {
-                                e.preventDefault();
-                                const baseUrl = typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.host}` : 'https://sortedsolutions.in';
-                                window.open(`${baseUrl}/downloads/technician-app-v10.apk`, '_system');
-                            }
-                        }}
+                        onClick={(e) => triggerApkNavigation(e, '/downloads/technician-app-v10.apk', '/downloads/technician-app-v10.apk')}
                         style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -284,6 +303,34 @@ function ReportsTab({ initialSection, initialSubSection, initialTechSubTab, head
                         title="Download Tech App v10 APK"
                     >
                         <Download size={18} />
+                    </a>
+                    <a
+                        href={partnerApkUrl}
+                        download="SortedPartner.apk"
+                        className="btn btn-secondary"
+                        onClick={(e) => handlePartnerApkDownloadClick(e, partnerApkUrl, partnerApkInfo.available)}
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px',
+                            padding: '10px 12px',
+                            border: '1px solid rgba(245, 158, 11, 0.45)',
+                            backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                            color: '#f59e0b',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            whiteSpace: 'nowrap',
+                            textDecoration: 'none'
+                        }}
+                        title={
+                            partnerApkInfo.checked && partnerApkInfo.available === false
+                                ? `Partner App APK not uploaded yet (${partnerApkUrl})`
+                                : `Download Partner App APK${partnerApkInfo.sizeLabel ? ` (${partnerApkInfo.sizeLabel})` : ''}`
+                        }
+                    >
+                        <Download size={16} />
+                        <span>Partner APK</span>
                     </a>
                     <button
                         onClick={toggleDarkMode}

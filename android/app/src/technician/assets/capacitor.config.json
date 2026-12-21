@@ -1,0 +1,23 @@
+{
+  "appId": "in.sortedsolutions.technician",
+  "appName": "Sorted Technician",
+  "webDir": "android-web-placeholder",
+  "server": {
+    "url": "https://sortedsolutions.in/technician/dashboard",
+    "errorPath": "offline.html",
+    "cleartext": true
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "body",
+      "style": "DARK"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}

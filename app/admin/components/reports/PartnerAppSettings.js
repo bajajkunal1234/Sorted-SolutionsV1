@@ -5,10 +5,11 @@ import dynamic from 'next/dynamic';
 import {
     Save, Loader2, CheckCircle2, AlertCircle, UserCheck, Settings,
     Award, Smartphone, Plus, Trash2, Eye, MapPin, ShieldCheck,
-    Wallet, ExternalLink, X, Check, RefreshCcw, Ban, Power, History, PauseCircle,
+    Wallet, ExternalLink, Download, X, Check, RefreshCcw, Ban, Power, History, PauseCircle,
     Search, Briefcase, Clock, PhoneCall, Wrench, Languages, Mail
 } from 'lucide-react';
 import { DEFAULT_PARTNER_SETTINGS, DEFAULT_BLOCK_REASONS, SKILL_DEPTH_OPTIONS, TIER_ORDER, resolveTierConfig } from '@/lib/partnerConfig';
+import { probeApkAvailability, handlePartnerApkDownloadClick } from '@/lib/apkDownload';
 
 const DEPTH_LABEL_MAP = Object.fromEntries(SKILL_DEPTH_OPTIONS.map(d => [d.id, d.label]));
 
@@ -228,6 +229,16 @@ export default function PartnerAppSettings({ initialSubTab }) {
     const ob = settings.onboarding || DEFAULT_PARTNER_SETTINGS.onboarding;
     const req = ob.requiredFields || {};
     const appCfg = settings.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
+    const partnerApkUrl = appCfg.partnerApkUrl || DEFAULT_PARTNER_SETTINGS.appFeatures.partnerApkUrl;
+    const [partnerApkInfo, setPartnerApkInfo] = useState({ checked: false, available: null, sizeLabel: null });
+
+    useEffect(() => {
+        let cancelled = false;
+        probeApkAvailability(partnerApkUrl).then(info => {
+            if (!cancelled) setPartnerApkInfo(info);
+        });
+        return () => { cancelled = true; };
+    }, [partnerApkUrl]);
     const gatesCfg = settings.pipelineGates || DEFAULT_PARTNER_SETTINGS.pipelineGates;
     const finCfg = settings.finance || DEFAULT_PARTNER_SETTINGS.finance;
     const blockReasonsList = settings.blockReasons || DEFAULT_BLOCK_REASONS;
@@ -289,7 +300,30 @@ export default function PartnerAppSettings({ initialSubTab }) {
                     </p>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <a
+                        href={partnerApkUrl}
+                        download="SortedPartner.apk"
+                        onClick={(e) => handlePartnerApkDownloadClick(e, partnerApkUrl, partnerApkInfo.available)}
+                        className="btn btn-secondary"
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            textDecoration: 'none',
+                            fontSize: 12.5,
+                            border: '1px solid rgba(245, 158, 11, 0.45)',
+                            color: '#f59e0b',
+                            backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        }}
+                        title={
+                            partnerApkInfo.checked && partnerApkInfo.available === false
+                                ? `Partner APK not uploaded yet (${partnerApkUrl})`
+                                : `Download Partner Android APK${partnerApkInfo.sizeLabel ? ` (${partnerApkInfo.sizeLabel})` : ''}`
+                        }
+                    >
+                        <Download size={14} /> Download Partner APK
+                    </a>
                     <a
                         href="/partner"
                         target="_blank"
@@ -982,6 +1016,27 @@ export default function PartnerAppSettings({ initialSubTab }) {
                             <div>
                                 <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Help Desk WhatsApp</label>
                                 <input style={inputStyle} value={appCfg.helpWhatsapp || ''} onChange={e => setSettings(p => ({ ...p, appFeatures: { ...p.appFeatures, helpWhatsapp: e.target.value } }))} />
+                            </div>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Partner Android APK URL</label>
+                                <input
+                                    style={inputStyle}
+                                    placeholder="/downloads/partner-app.apk"
+                                    value={appCfg.partnerApkUrl || ''}
+                                    onChange={e => setSettings(p => ({ ...p, appFeatures: { ...p.appFeatures, partnerApkUrl: e.target.value } }))}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Min Native App Version</label>
+                                <input
+                                    style={inputStyle}
+                                    placeholder="2.0.0"
+                                    value={appCfg.minAppVersion || ''}
+                                    onChange={e => setSettings(p => ({ ...p, appFeatures: { ...p.appFeatures, minAppVersion: e.target.value } }))}
+                                />
                             </div>
                         </div>
 

@@ -4,6 +4,7 @@
   "webDir": "android-web-placeholder",
   "server": {
     "url": "https://sortedsolutions.in/admin",
+    "errorPath": "offline.html",
     "cleartext": true
   },
   "plugins": {

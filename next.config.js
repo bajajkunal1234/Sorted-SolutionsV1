@@ -131,6 +131,18 @@ const nextConfig = {
                 ],
             },
             {
+                source: '/firebase-messaging-sw.js',
+                headers: [
+                    { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate, no-transform' },
+                ],
+            },
+            {
+                source: '/offline.html',
+                headers: [
+                    { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate, no-transform' },
+                ],
+            },
+            {
                 source: '/(checkout|customer|booking|technician|tech|admin|login|newera|print|sitemap-page)/:path*',
                 headers: [
                     { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate, no-transform' },

@@ -16,10 +16,12 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String technicianId = prefs.getString(KEY_TECH_ID, "");
-            boolean isOnline = prefs.getBoolean("is_online", true);
+            String appMode = prefs.getString("app_mode", "technician");
+            boolean partnerTripActive = prefs.getBoolean("partner_trip_active", false);
 
-            // If a technician is logged in, start the background service immediately (24/7 tracking)
-            if (!technicianId.isEmpty()) {
+            // Technician mode restarts 24/7 shift tracking; Partner mode only restarts if a live trip was active
+            boolean shouldStart = !technicianId.isEmpty() && (!"partner".equals(appMode) || partnerTripActive);
+            if (shouldStart) {
                 Intent serviceIntent = new Intent(context, BackgroundLocationService.class);
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

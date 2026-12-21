@@ -6,7 +6,10 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "cap:sync:partner": "node scripts/cap-sync-flavor.js partner",
+    "cap:sync:technician": "node scripts/cap-sync-flavor.js technician",
+    "cap:sync:admin": "node scripts/cap-sync-flavor.js admin"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^1.2.26",

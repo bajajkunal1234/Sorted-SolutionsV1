@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Smartphone, Download, RefreshCcw, Search, CheckCircle, XCircle, Info, Copy, Check, Globe, Shield, Clock } from 'lucide-react';
+import { triggerApkNavigation, handlePartnerApkDownloadClick } from '@/lib/apkDownload';
 
 export default function InstalledDevicesReport() {
     const [loading, setLoading] = useState(true);
@@ -62,13 +63,20 @@ export default function InstalledDevicesReport() {
         );
     }
 
-    const { techApp, adminApp, activity } = data || {};
+    const { techApp, partnerApp, adminApp, activity } = data || {};
+    const partnerApkUrl = partnerApp?.apkUrl || '/downloads/partner-app.apk';
 
-    const filteredTechs = (techApp?.list || []).filter(t => 
-        t.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (t.mdmDeviceId && t.mdmDeviceId.includes(searchTerm)) ||
-        (t.lastIp && t.lastIp.includes(searchTerm))
-    );
+    const filterDeviceRows = (rows = []) => {
+        const q = searchTerm.toLowerCase();
+        return rows.filter(item =>
+            item.name.toLowerCase().includes(q) ||
+            (item.mdmDeviceId && item.mdmDeviceId.includes(searchTerm)) ||
+            (item.lastIp && item.lastIp.includes(searchTerm))
+        );
+    };
+
+    const filteredTechs = filterDeviceRows(techApp?.list);
+    const filteredPartners = filterDeviceRows(partnerApp?.list);
 
     const filteredAdmins = (adminApp?.list || []).filter(a => 
         a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -130,10 +138,75 @@ export default function InstalledDevicesReport() {
                     <a 
                         href="/downloads/technician-app-v10.apk" 
                         download="SortedTechnician_v10.apk"
+                        onClick={(e) => triggerApkNavigation(e, '/downloads/technician-app-v10.apk', '/downloads/technician-app-v10.apk')}
                         className="btn btn-primary"
                         style={{ marginTop: 'var(--spacing-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', padding: '8px' }}
                     >
                         <Download size={14} /> Download Technician APK
+                    </a>
+                </div>
+
+                {/* Partner App Card */}
+                <div style={{
+                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.05) 100%)',
+                    border: '1px solid rgba(245, 158, 11, 0.25)',
+                    borderRadius: 'var(--border-radius-lg)',
+                    padding: 'var(--spacing-md)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    minHeight: '170px',
+                    position: 'relative',
+                    overflow: 'hidden'
+                }}>
+                    <div style={{ position: 'absolute', right: '-10px', top: '-10px', opacity: 0.1, color: '#f59e0b' }}>
+                        <Smartphone size={100} />
+                    </div>
+                    <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <div>
+                                <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 'bold', letterSpacing: '0.05em' }}>Partner Mobile App</span>
+                                <h3 style={{ margin: 'var(--spacing-xs) 0 0 0', color: 'var(--text-primary)', fontSize: 'var(--font-size-lg)' }}>Version {partnerApp?.latestVersion || '2.0.0'}</h3>
+                            </div>
+                            <span style={{ fontSize: '10px', background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
+                                {partnerApp?.apkAvailable ? (partnerApp?.apkSize || 'APK Ready') : 'Upload Pending'}
+                            </span>
+                        </div>
+                        
+                        <div style={{ display: 'flex', gap: 'var(--spacing-md)', marginTop: 'var(--spacing-md)' }}>
+                            <div>
+                                <div style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'bold', color: 'var(--text-primary)' }}>{partnerApp?.installedDevices || 0}</div>
+                                <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Registered Devices</div>
+                            </div>
+                            <div style={{ width: '1px', backgroundColor: 'rgba(255,255,255,0.1)' }}></div>
+                            <div>
+                                <div style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'bold', color: '#f59e0b' }}>{partnerApp?.loggedInDevices || 0}</div>
+                                <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Active Logins</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <a 
+                        href={partnerApkUrl}
+                        download="SortedPartner.apk"
+                        onClick={(e) => handlePartnerApkDownloadClick(e, partnerApkUrl, partnerApp?.apkAvailable)}
+                        className="btn btn-secondary"
+                        style={{
+                            marginTop: 'var(--spacing-md)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                            width: '100%',
+                            padding: '8px',
+                            border: '1px solid rgba(245, 158, 11, 0.45)',
+                            backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                            color: '#f59e0b',
+                            fontWeight: 700,
+                            textDecoration: 'none'
+                        }}
+                    >
+                        <Download size={14} /> Download Partner APK
                     </a>
                 </div>
 
@@ -180,6 +253,7 @@ export default function InstalledDevicesReport() {
                     <a 
                         href="/downloads/admin-app.apk" 
                         download="SortedAdmin_v1.apk"
+                        onClick={(e) => triggerApkNavigation(e, '/downloads/admin-app.apk', '/downloads/admin-app.apk')}
                         className="btn btn-secondary"
                         style={{ marginTop: 'var(--spacing-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', padding: '8px' }}
                     >
@@ -247,6 +321,13 @@ export default function InstalledDevicesReport() {
                             Technician Devices ({filteredTechs.length})
                         </button>
                         <button 
+                            className={`btn ${activeTab === 'partner' ? 'btn-primary' : ''}`}
+                            onClick={() => { setActiveTab('partner'); setSearchTerm(''); }}
+                            style={{ padding: '6px 12px', fontSize: 'var(--font-size-xs)' }}
+                        >
+                            Partner Devices ({filteredPartners.length})
+                        </button>
+                        <button 
                             className={`btn ${activeTab === 'admin' ? 'btn-primary' : ''}`}
                             onClick={() => { setActiveTab('admin'); setSearchTerm(''); }}
                             style={{ padding: '6px 12px', fontSize: 'var(--font-size-xs)' }}
@@ -298,6 +379,8 @@ export default function InstalledDevicesReport() {
                     <div>
                         {activeTab === 'tech' ? (
                             <span><strong>Technician hardware info:</strong> Shows unique MDM hardware tokens registered on each technician profile. If a device has a <strong>session token</strong>, they are currently logged into the app.</span>
+                        ) : activeTab === 'partner' ? (
+                            <span><strong>Service Partner devices:</strong> Shows Service Partners onboarded to the dedicated <code>/partner</code> app (<code>in.sortedsolutions.partner</code>), registered FCM/device IDs, and active sessions.</span>
                         ) : activeTab === 'admin' ? (
                             <span><strong>Registered admin devices:</strong> Displays FCM push notification tokens generated when the admin app is opened/initialized on a physical device.</span>
                         ) : (
@@ -358,11 +441,14 @@ export default function InstalledDevicesReport() {
                             )}
                         </tbody>
                     </table>
-                ) : activeTab === 'tech' ? (
+                ) : activeTab === 'tech' || activeTab === 'partner' ? (() => {
+                    const isPartnerTab = activeTab === 'partner';
+                    const deviceRows = isPartnerTab ? filteredPartners : filteredTechs;
+                    return (
                     <table className="table" style={{ margin: 0, fontSize: 'var(--font-size-xs)' }}>
                         <thead>
                             <tr style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)' }}>
-                                <th style={{ padding: '12px var(--spacing-sm)', fontWeight: 600 }}>Technician Name</th>
+                                <th style={{ padding: '12px var(--spacing-sm)', fontWeight: 600 }}>{isPartnerTab ? 'Partner Name' : 'Technician Name'}</th>
                                 <th style={{ padding: '12px var(--spacing-sm)', fontWeight: 600 }}>MDM Hardware ID</th>
                                 <th style={{ padding: '12px var(--spacing-sm)', fontWeight: 600 }}>Platform</th>
                                 <th style={{ padding: '12px var(--spacing-sm)', fontWeight: 600 }}>Device / Browser</th>
@@ -374,8 +460,8 @@ export default function InstalledDevicesReport() {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredTechs.length > 0 ? (
-                                filteredTechs.map((tech) => (
+                            {deviceRows.length > 0 ? (
+                                deviceRows.map((tech) => (
                                     <tr key={tech.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.05)' }}>
                                         <td style={{ padding: '12px var(--spacing-sm)', fontWeight: 500, color: 'var(--text-primary)' }}>{tech.name}</td>
                                         <td style={{ padding: '12px var(--spacing-sm)' }}>
@@ -438,12 +524,15 @@ export default function InstalledDevicesReport() {
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan={9} style={{ padding: 'var(--spacing-lg)', textAlign: 'center', color: 'var(--text-secondary)' }}>No technicians found matching filter.</td>
+                                    <td colSpan={9} style={{ padding: 'var(--spacing-lg)', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                                        {isPartnerTab ? 'No partners found matching filter.' : 'No technicians found matching filter.'}
+                                    </td>
                                 </tr>
                             )}
                         </tbody>
                     </table>
-                ) : (
+                    );
+                })() : (
                     <table className="table" style={{ margin: 0, fontSize: 'var(--font-size-xs)' }}>
                         <thead>
                             <tr style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)' }}>

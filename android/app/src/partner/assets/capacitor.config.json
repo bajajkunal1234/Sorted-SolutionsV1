@@ -1,0 +1,23 @@
+{
+  "appId": "in.sortedsolutions.partner",
+  "appName": "Sorted Partner",
+  "webDir": "android-web-placeholder",
+  "server": {
+    "url": "https://sortedsolutions.in/partner",
+    "errorPath": "offline.html",
+    "cleartext": true
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "body",
+      "style": "DARK"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}

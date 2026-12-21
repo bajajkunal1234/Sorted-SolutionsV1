@@ -5,10 +5,10 @@ import dynamic from 'next/dynamic';
 import {
     Home, FileText, Clock, Target, Wallet, Menu, Bell, AlertTriangle,
     Calendar, ChevronRight, ArrowRight, HelpCircle, X, CheckCircle2,
-    MapPin, Wrench, ShieldCheck, LogOut, Phone, MessageCircle,
+    MapPin, ShieldCheck, LogOut, Phone, MessageCircle,
     Sparkles, Lock, Award, IndianRupee, RefreshCw, Loader2, User,
     SlidersHorizontal, ChevronDown, Check, Briefcase, Ban, PauseCircle,
-    WifiOff, CreditCard
+    WifiOff, CreditCard, Smartphone, Wifi
 } from 'lucide-react';
 import {
     DEFAULT_PARTNER_SETTINGS,
@@ -25,7 +25,23 @@ import { JOB_STATUSES } from '@/lib/jobStatuses';
 import PartnerOnboardingWizard from './PartnerOnboardingWizard';
 import PartnerJobDetail from './PartnerJobDetail';
 import { loadRazorpayScript } from '@/lib/razorpayClient';
-import { getPendingOfflineSummary, syncOfflineQueue } from '@/lib/offlineSync';
+import { apiCall, getCachedJson, getPendingOfflineSummary, syncOfflineQueue } from '@/lib/offlineSync';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
+
+function isNativeCapacitor() {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.Capacitor?.isNativePlatform ? window.Capacitor.isNativePlatform() : (window.Capacitor?.getPlatform && window.Capacitor.getPlatform() !== 'web'));
+}
+
+function getNativeGpsBridge() {
+    if (!isNativeCapacitor()) return null;
+    try {
+        const plugins = window.Capacitor?.Plugins || {};
+        if (plugins.GPSBridgePlugin) return plugins.GPSBridgePlugin;
+        if (window.Capacitor?.registerPlugin) return window.Capacitor.registerPlugin('GPSBridgePlugin');
+    } catch {}
+    return null;
+}
 
 const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
     ssr: false,
@@ -96,6 +112,7 @@ export default function PartnerApp() {
     const [showAvailabilityModal, setShowAvailabilityModal] = useState(false);
     const [showCoverageModal, setShowCoverageModal] = useState(false);
     const [showTopupModal, setShowTopupModal] = useState(false);
+    const [showAppHealthModal, setShowAppHealthModal] = useState(false);
     const [activeJobModal, setActiveJobModal] = useState(null);
 
     // Action Feedback States
@@ -106,6 +123,16 @@ export default function PartnerApp() {
     const [actionBusy, setActionBusy] = useState(false);
     const [offlineSummary, setOfflineSummary] = useState({ queueCount: 0, photoCount: 0, lastError: null });
     const [syncingOffline, setSyncingOffline] = useState(false);
+    const [isDeviceOnline, setIsDeviceOnline] = useState(true);
+    const [nativeHealth, setNativeHealth] = useState({
+        isNative: false,
+        appVersion: 'Web PWA',
+        gpsEnabled: null,
+        batteryOptimizedIgnored: null,
+    });
+    const pendingDeepLinkJobIdRef = useRef(null);
+    const activeTabRef = useRef(activeTab);
+    useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
 
     // Pre-Auth (Join / Login via OTP on Homepage) State
     const [authMode, setAuthMode] = useState('join'); // 'join' | 'login'
@@ -173,6 +200,10 @@ export default function PartnerApp() {
                 body: JSON.stringify({ action: 'logout', technicianId: session.technicianId }),
             }).catch(() => {});
         }
+        const gpsBridge = getNativeGpsBridge();
+        if (gpsBridge?.clearTechnicianId) {
+            gpsBridge.clearTechnicianId().catch(() => {});
+        }
         try {
             localStorage.removeItem(STORAGE_KEY_SESSION);
             localStorage.removeItem(STORAGE_KEY_DATA);
@@ -193,16 +224,34 @@ export default function PartnerApp() {
         setDrawerOpen(false);
     };
 
-    // Load public Partner App settings + restore saved session
+    // Register Service Worker + Load cached Partner App settings + restore saved session instantly
     useEffect(() => {
         let mounted = true;
+        if (typeof window !== 'undefined') {
+            setIsDeviceOnline(navigator.onLine !== false);
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
+            }
+            try {
+                const params = new URLSearchParams(window.location.search || '');
+                const tabParam = params.get('tab');
+                const jobParam = params.get('jobId') || params.get('job_id');
+                if (tabParam && ['home', 'new', 'ongoing', 'target', 'money'].includes(tabParam)) {
+                    setActiveTab(tabParam);
+                }
+                if (jobParam) {
+                    pendingDeepLinkJobIdRef.current = jobParam;
+                }
+            } catch {}
+        }
+
         async function boot() {
             try {
-                const settingsRes = await fetch('/api/partner/settings').then(r => r.json()).catch(() => null);
-                if (mounted && settingsRes?.success) {
-                    setSettings(settingsRes.settings || DEFAULT_PARTNER_SETTINGS);
-                    if (Array.isArray(settingsRes.appliances) && settingsRes.appliances.length > 0) {
-                        setAppliancesCatalog(settingsRes.appliances);
+                const cachedSettings = getCachedJson('/api/partner/settings');
+                if (mounted && cachedSettings?.success) {
+                    setSettings(cachedSettings.settings || DEFAULT_PARTNER_SETTINGS);
+                    if (Array.isArray(cachedSettings.appliances) && cachedSettings.appliances.length > 0) {
+                        setAppliancesCatalog(cachedSettings.appliances);
                     }
                 }
 
@@ -215,6 +264,22 @@ export default function PartnerApp() {
                         if (cachedPartner) {
                             try { setPartner(JSON.parse(cachedPartner)); } catch {}
                         }
+                        const cachedDash = getCachedJson(`/api/partner/dashboard?technicianId=${parsed.technicianId}`);
+                        if (mounted && cachedDash?.success) {
+                            setDashboard(cachedDash);
+                            if (cachedDash.partner) setPartner(cachedDash.partner);
+                            if (cachedDash.settings) setSettings(cachedDash.settings);
+                        }
+                    }
+                }
+
+                if (mounted) setBooting(false);
+
+                const settingsRes = await apiCall('/api/partner/settings').then(r => r.json()).catch(() => null);
+                if (mounted && settingsRes?.success) {
+                    setSettings(settingsRes.settings || DEFAULT_PARTNER_SETTINGS);
+                    if (Array.isArray(settingsRes.appliances) && settingsRes.appliances.length > 0) {
+                        setAppliancesCatalog(settingsRes.appliances);
                     }
                 }
             } finally {
@@ -228,24 +293,31 @@ export default function PartnerApp() {
     const fetchDashboard = useCallback(async (sessOverride = null) => {
         const activeSess = sessOverride || session;
         if (!activeSess?.technicianId || !activeSess?.session_token) return;
-        setLoadingDash(true);
+        const dashUrl = `/api/partner/dashboard?technicianId=${activeSess.technicianId}`;
+        const cachedDash = getCachedJson(dashUrl);
+        if (!cachedDash?.success) {
+            setLoadingDash(true);
+        }
         try {
-            const res = await fetch(`/api/partner/dashboard?technicianId=${activeSess.technicianId}`, {
+            const res = await apiCall(dashUrl, {
                 headers: { 'x-session-token': activeSess.session_token },
                 cache: 'no-store',
             });
-            const data = await res.json();
-            if (res.status === 401 || res.status === 403 || res.status === 404) {
+            const isOfflineServed = Boolean(res.headers?.get('x-offline-cached') || res.headers?.get('x-offline-fallback'));
+            if (!isOfflineServed && (res.status === 401 || res.status === 403 || res.status === 404)) {
                 clearAllSession();
                 return;
             }
-            if (data.success) {
+            const data = await res.json();
+            if (data?.success && (data.partner || data.todayJobs)) {
                 setDashboard(data);
-                setPartner(data.partner);
+                if (data.partner) setPartner(data.partner);
                 if (data.settings) setSettings(data.settings);
-                try {
-                    localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data.partner));
-                } catch {}
+                if (data.partner) {
+                    try {
+                        localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data.partner));
+                    } catch {}
+                }
             }
         } catch (err) {
             console.error('[PartnerApp] fetchDashboard error:', err);
@@ -259,6 +331,157 @@ export default function PartnerApp() {
             fetchDashboard();
         }
     }, [session, fetchDashboard]);
+
+    // Register FCM Push Notifications (Web + Capacitor Android) for Partner
+    const pushState = usePushNotifications({
+        userType: session?.technicianId ? 'technician' : null,
+        userId: session?.technicianId || null,
+    });
+
+    // Listen to foreground pushes & notification click deep links
+    useEffect(() => {
+        if (typeof window === 'undefined' || !session?.technicianId) return undefined;
+        const onPushReceived = (ev) => {
+            const title = ev?.detail?.title || 'New Update';
+            showToast(title);
+            fetchDashboard();
+        };
+        const onNotifOpened = (ev) => {
+            const link = ev?.detail?.link;
+            const jobId = ev?.detail?.jobId;
+            if (jobId) {
+                pendingDeepLinkJobIdRef.current = String(jobId);
+            }
+            if (link) {
+                try {
+                    const u = new URL(link, window.location.origin);
+                    const t = u.searchParams.get('tab');
+                    const j = u.searchParams.get('jobId') || u.searchParams.get('job_id');
+                    if (t && ['home', 'new', 'ongoing', 'target', 'money'].includes(t)) {
+                        setActiveTab(t);
+                    }
+                    if (j) pendingDeepLinkJobIdRef.current = String(j);
+                } catch {}
+            }
+            fetchDashboard();
+        };
+        window.addEventListener('app-push-received', onPushReceived);
+        window.addEventListener('app-notification-opened', onNotifOpened);
+        return () => {
+            window.removeEventListener('app-push-received', onPushReceived);
+            window.removeEventListener('app-notification-opened', onNotifOpened);
+        };
+    }, [session?.technicianId, fetchDashboard, showToast]);
+
+    // Auto-open deep-linked job once dashboard hydrates
+    useEffect(() => {
+        const targetId = pendingDeepLinkJobIdRef.current;
+        if (!targetId || !dashboard) return;
+        const allJobs = [
+            ...(dashboard.todayJobs || []),
+            ...(dashboard.newScheduledJobs || []),
+            ...(dashboard.ongoingJobs || []),
+        ];
+        const found = allJobs.find(j => String(j.id) === String(targetId) || String(j.job_number) === String(targetId));
+        if (found) {
+            pendingDeepLinkJobIdRef.current = null;
+            setActiveJobModal(found);
+        }
+    }, [dashboard]);
+
+    // Native Capacitor Bridge: Partner Background Service registration + Health Diagnostics + App Resume + Back Button
+    const refreshNativeHealth = useCallback(async () => {
+        const isNative = isNativeCapacitor();
+        const bridge = getNativeGpsBridge();
+        if (!isNative || !bridge) {
+            setNativeHealth({ isNative: false, appVersion: 'Web / PWA', gpsEnabled: null, batteryOptimizedIgnored: null });
+            return;
+        }
+        try {
+            const [verRes, gpsRes] = await Promise.all([
+                bridge.getAppVersion ? bridge.getAppVersion().catch(() => null) : Promise.resolve(null),
+                bridge.isGpsEnabled ? bridge.isGpsEnabled().catch(() => null) : Promise.resolve(null),
+            ]);
+            setNativeHealth(prev => ({
+                ...prev,
+                isNative: true,
+                appVersion: verRes?.version || prev.appVersion || 'Native APK',
+                gpsEnabled: gpsRes?.enabled ?? prev.gpsEnabled,
+            }));
+        } catch {}
+    }, []);
+
+    useEffect(() => {
+        refreshNativeHealth();
+        const bridge = getNativeGpsBridge();
+        if (!session?.technicianId || !bridge) return;
+        if (bridge.setTechnicianId) {
+            bridge.setTechnicianId({
+                id: String(session.technicianId),
+                sessionToken: session.session_token || '',
+                appMode: 'partner',
+            }).then(() => {
+                if (bridge.checkAndRequestBatteryOptimization) {
+                    bridge.checkAndRequestBatteryOptimization()
+                        .then((r) => setNativeHealth(prev => ({ ...prev, batteryOptimizedIgnored: r?.isIgnoring ?? null })))
+                        .catch(() => {});
+                }
+                refreshNativeHealth();
+            }).catch(() => {});
+        }
+    }, [session?.technicianId, session?.session_token, refreshNativeHealth]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !isNativeCapacitor()) return undefined;
+        let backListener = null;
+        let stateListener = null;
+        let lastBackPress = 0;
+
+        (async () => {
+            try {
+                const { App } = await import('@capacitor/app');
+                backListener = await App.addListener('backButton', () => {
+                    if (window.__partnerBackHandlers && window.__partnerBackHandlers.length > 0) {
+                        const fn = window.__partnerBackHandlers[window.__partnerBackHandlers.length - 1];
+                        fn();
+                        return;
+                    }
+                    if (showAppHealthModal) { setShowAppHealthModal(false); return; }
+                    if (showTopupModal) { setShowTopupModal(false); return; }
+                    if (showHelpModal) { setShowHelpModal(false); return; }
+                    if (showEmergencyModal) { setShowEmergencyModal(false); return; }
+                    if (showNotificationsModal) { setShowNotificationsModal(false); return; }
+                    if (showAvailabilityModal) { setShowAvailabilityModal(false); return; }
+                    if (showCoverageModal) { setShowCoverageModal(false); return; }
+                    if (drawerOpen) { setDrawerOpen(false); return; }
+                    if (showWizard) { setShowWizard(false); return; }
+                    if (activeTabRef.current !== 'home') {
+                        setActiveTab('home');
+                        return;
+                    }
+                    const now = Date.now();
+                    if (now - lastBackPress < 2000) {
+                        App.exitApp();
+                    } else {
+                        lastBackPress = now;
+                        showToast('Press back again to exit Sorted Partner');
+                    }
+                });
+                stateListener = await App.addListener('appStateChange', ({ isActive }) => {
+                    if (isActive) {
+                        syncOfflineQueue({ includeFailed: false }).catch(() => {});
+                        fetchDashboard();
+                        refreshNativeHealth();
+                    }
+                });
+            } catch {}
+        })();
+
+        return () => {
+            backListener?.remove?.();
+            stateListener?.remove?.();
+        };
+    }, [showAppHealthModal, showTopupModal, showHelpModal, showEmergencyModal, showNotificationsModal, showAvailabilityModal, showCoverageModal, drawerOpen, showWizard, fetchDashboard, refreshNativeHealth, showToast]);
 
     // Firebase OTP Send (or Static Login OTP for designated test/training partners without SMS)
     const handleSendOtp = async () => {
@@ -577,16 +800,31 @@ export default function PartnerApp() {
     }, [refreshOfflineStatus, showToast]);
 
     useEffect(() => {
-        if (!session?.technicianId) return;
-        refreshOfflineStatus();
-        const onOnline = () => { handleSyncOfflineNow(); };
+        if (typeof window === 'undefined') return undefined;
+        const onOnline = () => {
+            setIsDeviceOnline(true);
+            if (session?.technicianId) {
+                handleSyncOfflineNow();
+                fetchDashboard();
+            }
+        };
+        const onOffline = () => {
+            setIsDeviceOnline(false);
+        };
         window.addEventListener('online', onOnline);
-        const timer = setInterval(refreshOfflineStatus, 15000);
+        window.addEventListener('offline', onOffline);
+
+        let timer = null;
+        if (session?.technicianId) {
+            refreshOfflineStatus();
+            timer = setInterval(refreshOfflineStatus, 15000);
+        }
         return () => {
             window.removeEventListener('online', onOnline);
-            clearInterval(timer);
+            window.removeEventListener('offline', onOffline);
+            if (timer) clearInterval(timer);
         };
-    }, [session?.technicianId, refreshOfflineStatus, handleSyncOfflineNow]);
+    }, [session?.technicianId, refreshOfflineStatus, handleSyncOfflineNow, fetchDashboard]);
 
     const handleSubmitTopup = async () => {
         setActionBusy(true);
@@ -930,6 +1168,27 @@ export default function PartnerApp() {
                         textAlign: 'center',
                     }}>
                         {toast.msg}
+                    </div>
+                )}
+
+                {/* Live Offline Connection Banner (cache-first mode active) */}
+                {!isDeviceOnline && (
+                    <div style={{
+                        padding: '8px 14px',
+                        backgroundColor: '#0f172a',
+                        color: '#f8fafc',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <WifiOff size={14} color="#fbbf24" style={{ flexShrink: 0 }} />
+                            <span>Offline Mode — Viewing cached jobs &amp; rate card</span>
+                        </div>
+                        <span style={{ fontSize: 10.5, color: '#94a3b8', whiteSpace: 'nowrap' }}>Auto-sync ready</span>
                     </div>
                 )}
 
@@ -2201,6 +2460,7 @@ export default function PartnerApp() {
                                     { icon: Calendar, label: 'Availability & Weekly Off', onClick: () => { setShowAvailabilityModal(true); setDrawerOpen(false); }, show: isApproved },
                                     { icon: Target, label: 'Targets & Promotion Path', onClick: () => { setActiveTab('target'); setDrawerOpen(false); }, show: isApproved },
                                     { icon: Wallet, label: 'Money, Credits & Wallet', onClick: () => { setActiveTab('money'); setDrawerOpen(false); }, show: isApproved },
+                                    { icon: Smartphone, label: 'App Health & Offline Sync', onClick: () => { refreshNativeHealth(); refreshOfflineStatus(); setShowAppHealthModal(true); setDrawerOpen(false); }, show: true },
                                     { icon: HelpCircle, label: 'Help, SOPs & Support', onClick: () => { setShowHelpModal(true); setDrawerOpen(false); }, show: true },
                                 ].filter(item => item.show).map((item, idx) => {
                                     const Icon = item.icon;
@@ -2221,21 +2481,6 @@ export default function PartnerApp() {
                                         </button>
                                     );
                                 })}
-
-                                {isApproved && (
-                                    <a
-                                        href="/technician/dashboard"
-                                        style={{
-                                            display: 'flex', alignItems: 'center', gap: 12,
-                                            padding: '12px 12px', borderRadius: 10, textDecoration: 'none',
-                                            color: '#1e3a5f', fontSize: 13, fontWeight: 700, marginTop: 6,
-                                            backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1',
-                                        }}
-                                    >
-                                        <Wrench size={17} />
-                                        <span>Open Classic Tech Portal</span>
-                                    </a>
-                                )}
                             </div>
 
                             <div style={{ padding: 14, borderTop: '1px solid #e2e8f0' }}>
@@ -2430,6 +2675,91 @@ export default function PartnerApp() {
                                 >
                                     <Phone size={15} /> Call Control Room Now
                                 </a>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ═══════════════ APP HEALTH & OFFLINE SYNC MODAL ═══════════════ */}
+                {showAppHealthModal && (
+                    <div onClick={() => setShowAppHealthModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, backgroundColor: '#ffffff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 'calc(20px + env(safe-area-inset-bottom))', display: 'grid', gap: 10 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+                                    <Smartphone size={18} /> App Health &amp; Offline Sync
+                                </h3>
+                                <button type="button" onClick={() => setShowAppHealthModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                            </div>
+
+                            <div style={{ display: 'grid', gap: 8, fontSize: 12.5 }}>
+                                <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ color: '#475569', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        <Wifi size={14} color={isDeviceOnline ? '#047857' : '#dc2626'} /> Connection
+                                    </span>
+                                    <strong style={{ color: isDeviceOnline ? '#047857' : '#dc2626' }}>
+                                        {isDeviceOnline ? 'Online' : 'Offline (Cached Mode)'}
+                                    </strong>
+                                </div>
+                                <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ color: '#475569' }}>App Build</span>
+                                    <strong style={{ color: '#0f172a' }}>{nativeHealth.appVersion}</strong>
+                                </div>
+                                <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ color: '#475569' }}>Push Alerts (Lead Ringtone)</span>
+                                    {pushState.permissionState === 'granted' ? (
+                                        <strong style={{ color: '#047857' }}>Enabled ✓</strong>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => pushState.promptNow?.()}
+                                            style={{ padding: '5px 10px', borderRadius: 8, border: 'none', backgroundColor: '#0f172a', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                        >
+                                            Enable Alerts
+                                        </button>
+                                    )}
+                                </div>
+                                {nativeHealth.isNative && (
+                                    <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ color: '#475569' }}>Device GPS</span>
+                                        {nativeHealth.gpsEnabled ? (
+                                            <strong style={{ color: '#047857' }}>Enabled ✓</strong>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => getNativeGpsBridge()?.openLocationSettings?.().catch(() => {})}
+                                                style={{ padding: '5px 10px', borderRadius: 8, border: 'none', backgroundColor: '#b45309', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                            >
+                                                Turn On GPS
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                                <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ color: '#475569' }}>Offline Queue</span>
+                                    <strong style={{ color: '#0f172a' }}>
+                                        {offlineSummary.photoCount} photo(s) · {offlineSummary.queueCount} action(s)
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 8 }}>
+                                <button
+                                    type="button"
+                                    disabled={syncingOffline}
+                                    onClick={handleSyncOfflineNow}
+                                    style={{ flex: 1, padding: 11, borderRadius: 10, border: 'none', backgroundColor: '#0f172a', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                >
+                                    {syncingOffline ? 'Syncing...' : 'Sync Offline Queue'}
+                                </button>
+                                {nativeHealth.isNative && (
+                                    <button
+                                        type="button"
+                                        onClick={() => getNativeGpsBridge()?.openAppSettings?.().catch(() => {})}
+                                        style={{ flex: 1, padding: 11, borderRadius: 10, border: '1px solid #cbd5e1', backgroundColor: '#fff', color: '#0f172a', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                                    >
+                                        Android Permissions
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>

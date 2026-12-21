@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Search, Plus, Minus, X, Wrench, Package, AlertTriangle, Loader2, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { apiCall, getCachedJson } from '@/lib/offlineSync';
 
 export default function PartnerRateCardCalculator({
     jobCategory = 'ac',
@@ -28,34 +29,46 @@ export default function PartnerRateCardCalculator({
     const [quoteNote, setQuoteNote] = useState('');
 
     useEffect(() => {
+        if (typeof window === 'undefined' || !onClose) return undefined;
+        const handler = () => onClose();
+        window.__partnerBackHandlers = [...(window.__partnerBackHandlers || []), handler];
+        return () => {
+            window.__partnerBackHandlers = (window.__partnerBackHandlers || []).filter(h => h !== handler);
+        };
+    }, [onClose]);
+
+    useEffect(() => {
+        const applyRateCardJson = (json) => {
+            if (!json?.success || !Array.isArray(json.categories)) return;
+            setCategories(json.categories);
+            const low = String(jobCategory || '').toLowerCase();
+            const match = json.categories.find(c =>
+                (low.includes('ac') && c.slug === 'ac-repair') ||
+                (low.includes('wash') && c.slug === 'washing-machine-repair') ||
+                ((low.includes('fridge') || low.includes('refrigerator')) && c.slug === 'refrigerator-repair') ||
+                ((low.includes('oven') || low.includes('micro')) && c.slug === 'oven-repair') ||
+                ((low.includes('water') || low.includes('ro')) && c.slug === 'water-purifier-repair') ||
+                ((low.includes('hob') || low.includes('chimney')) && c.slug === 'hob-repair')
+            );
+            if (match) setSelectedCatSlug(match.slug);
+            else if (json.categories[0]) setSelectedCatSlug(json.categories[0].slug);
+        };
+
         const load = async () => {
-            setLoading(true);
+            const url = `/api/partner/rate-card?technicianId=${encodeURIComponent(technicianId || '')}`;
+            const cached = getCachedJson(url);
+            if (cached?.success && Array.isArray(cached.categories)) {
+                applyRateCardJson(cached);
+                setLoading(false);
+            } else {
+                setLoading(true);
+            }
             try {
-                const res = await fetch('/api/partner/rate-card', {
-                    headers: {
-                        'x-session-token': sessionToken || '',
-                    },
-                });
-                const url = `/api/partner/rate-card?technicianId=${encodeURIComponent(technicianId || '')}`;
-                const dataRes = await fetch(url, {
+                const dataRes = await apiCall(url, {
                     headers: { 'x-session-token': sessionToken || '' },
                 });
                 const json = await dataRes.json();
-                if (json.success && Array.isArray(json.categories)) {
-                    setCategories(json.categories);
-                    const low = String(jobCategory || '').toLowerCase();
-                    const match = json.categories.find(c =>
-                        (low.includes('ac') && c.slug === 'ac-repair') ||
-                        (low.includes('wash') && c.slug === 'washing-machine-repair') ||
-                        ((low.includes('fridge') || low.includes('refrigerator')) && c.slug === 'refrigerator-repair') ||
-                        ((low.includes('oven') || low.includes('micro')) && c.slug === 'oven-repair') ||
-                        ((low.includes('water') || low.includes('ro')) && c.slug === 'water-purifier-repair') ||
-                        ((low.includes('hob') || low.includes('chimney')) && c.slug === 'hob-repair')
-                    );
-                    if (match) setSelectedCatSlug(match.slug);
-                    else if (json.categories[0]) setSelectedCatSlug(json.categories[0].slug);
-                }
-                void res;
+                applyRateCardJson(json);
             } catch (e) {
                 console.error('[PartnerRateCardCalculator]', e);
             } finally {

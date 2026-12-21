@@ -1,85 +1,178 @@
 /**
  * public/firebase-messaging-sw.js
- * Firebase Cloud Messaging Service Worker
+ * Firebase Cloud Messaging Service Worker + Offline App-Shell & Static Asset Cache
  *
- * Handles background push notifications (tab closed / not focused).
- * This file MUST stay in /public so it is served at the root URL (/firebase-messaging-sw.js).
- * Service workers cannot access Next.js env vars — values are hardcoded here.
- *
- * Also provides:
- *   - install / activate lifecycle events (PWA installability)
- *   - Lightweight app-shell caching so the app works on poor connections
+ * Handles:
+ *   - Background push notifications (tab closed / not focused)
+ *   - App-shell HTML caching for /partner, /technician/dashboard, /customer/dashboard & /offline.html
+ *   - Cache-first caching for /_next/static/* bundles, /icons/*, /sounds/*, and /data/*
+ *     so cached pages remain interactive & styled when signal drops in basements.
  */
 
 // ─── Cache config ─────────────────────────────────────────────────────────────
-const CACHE_NAME = 'sorted-app-v1';
+const SHELL_CACHE = 'sorted-shell-v2';
+const STATIC_CACHE = 'sorted-static-v2';
+const ACTIVE_CACHES = [SHELL_CACHE, STATIC_CACHE];
+
 const APP_SHELL_URLS = [
+    '/partner',
     '/technician/dashboard',
     '/customer/dashboard',
+    '/offline.html',
     '/manifest.json',
+    '/manifest-partner.json',
+    '/manifest-technician.json',
     '/icons/icon-192x192.png',
     '/icons/icon-512x512.png',
+    '/data/mumbai-pincode-boundaries.json',
 ];
 
-// ─── Install — pre-cache app shell ────────────────────────────────────────────
+const NAV_SHELL_PREFIXES = [
+    '/partner',
+    '/technician',
+    '/tech',
+    '/customer',
+    '/login',
+];
+
+function isCacheableStaticPath(pathname) {
+    return (
+        pathname.startsWith('/_next/static/') ||
+        pathname.startsWith('/icons/') ||
+        pathname.startsWith('/sounds/') ||
+        pathname.startsWith('/data/') ||
+        pathname === '/favicon.png' ||
+        pathname === '/favicon.ico' ||
+        pathname === '/manifest.json' ||
+        pathname === '/manifest-partner.json' ||
+        pathname === '/manifest-technician.json' ||
+        pathname === '/offline.html'
+    );
+}
+
+function getShellFallbackUrl(pathname) {
+    if (pathname.startsWith('/partner')) return '/partner';
+    if (pathname.startsWith('/technician') || pathname === '/tech') return '/technician/dashboard';
+    if (pathname.startsWith('/customer')) return '/customer/dashboard';
+    return '/offline.html';
+}
+
+async function fetchWithTimeout(request, timeoutMs) {
+    if (typeof AbortController === 'undefined') return fetch(request);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(request, { signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// ─── Install — pre-cache app shell & offline fallback ─────────────────────────
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then(async (cache) => {
-            for (const url of APP_SHELL_URLS) {
-                try {
-                    await cache.add(url);
-                } catch (err) {
-                    console.warn('[SW] Failed to pre-cache:', url, err.message);
-                }
-            }
+        caches.open(SHELL_CACHE).then(async (cache) => {
+            await Promise.allSettled(
+                APP_SHELL_URLS.map(async (url) => {
+                    try {
+                        const res = await fetch(url, { cache: 'reload' });
+                        if (res && res.ok) {
+                            await cache.put(url, res.clone());
+                        }
+                    } catch (err) {
+                        console.warn('[SW] Failed to pre-cache:', url, err.message);
+                    }
+                })
+            );
         })
     );
-    // Skip waiting so the new SW takes control immediately
     self.skipWaiting();
 });
 
-// ─── Activate — clean up old caches ──────────────────────────────────────────
+// ─── Activate — clean up old caches ───────────────────────────────────────────
 self.addEventListener('activate', (event) => {
     event.waitUntil(
-        caches.keys().then(keys =>
-            Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+        caches.keys().then((keys) =>
+            Promise.all(keys.filter((k) => !ACTIVE_CACHES.includes(k)).map((k) => caches.delete(k)))
         )
     );
-    // Take control of all open clients immediately
     self.clients.claim();
 });
 
-// ─── Fetch — network-first (falls back to cache) ─────────────────────────────
-// Intercept requests to our app-shell URLs.
+// ─── Fetch — static cache-first + navigation network-first with shell fallback ──
 self.addEventListener('fetch', (event) => {
     const { request } = event;
     if (request.method !== 'GET') return;
 
     const url = new URL(request.url);
-    const isAppShell = APP_SHELL_URLS.some(p => url.pathname.startsWith(p.split('?')[0]));
+    if (url.origin !== self.location.origin) return;
+    if (url.pathname.startsWith('/api/')) return; // Handled by lib/offlineSync.js
 
-    // In WebView, request.mode might not be 'navigate' for direct loads.
-    // Intercept if it's navigate mode OR it's a GET request for a shell URL.
-    const isNavigation = request.mode === 'navigate' || isAppShell;
+    // 1. Immutable Next.js build chunks & static app assets -> Cache-First (keeps offline shell working!)
+    if (isCacheableStaticPath(url.pathname)) {
+        event.respondWith(
+            caches.open(STATIC_CACHE).then(async (cache) => {
+                const cached = await cache.match(request, { ignoreSearch: false });
+                if (cached) {
+                    // Refresh non-hashed assets silently in background
+                    if (!url.pathname.startsWith('/_next/static/')) {
+                        fetch(request).then((fresh) => {
+                            if (fresh && fresh.ok) cache.put(request, fresh.clone());
+                        }).catch(() => {});
+                    }
+                    return cached;
+                }
+                try {
+                    const networkRes = await fetch(request);
+                    if (networkRes && networkRes.ok) {
+                        cache.put(request, networkRes.clone());
+                    }
+                    return networkRes;
+                } catch (err) {
+                    const shellCached = await caches.match(request, { ignoreSearch: true });
+                    if (shellCached) return shellCached;
+                    throw err;
+                }
+            })
+        );
+        return;
+    }
 
+    // 2. App shell & navigation requests -> Network-First (4.5s timeout), falling back to cached shell -> /offline.html
+    const isShellRoute = NAV_SHELL_PREFIXES.some((p) => url.pathname.startsWith(p));
+    const isNavigation = request.mode === 'navigate' || isShellRoute;
     if (!isNavigation) return;
 
     event.respondWith(
-        fetch(request).catch(() => {
-            console.log('[SW] Network failed. Serving from cache:', request.url);
-            return caches.match(request).then(cachedResponse => {
-                if (cachedResponse) return cachedResponse;
+        (async () => {
+            const shellCache = await caches.open(SHELL_CACHE);
+            try {
+                const networkRes = await fetchWithTimeout(request, 4500);
+                if (networkRes && networkRes.ok) {
+                    // Cache clean path (without ephemeral query params) so /partner?tab=new matches /partner offline
+                    const cleanUrl = url.origin + url.pathname;
+                    shellCache.put(request, networkRes.clone()).catch(() => {});
+                    shellCache.put(cleanUrl, networkRes.clone()).catch(() => {});
+                }
+                return networkRes;
+            } catch (_) {
+                console.log('[SW] Network unavailable, serving cached shell for:', url.pathname);
+                const exactMatch = await caches.match(request, { ignoreSearch: true });
+                if (exactMatch) return exactMatch;
 
-                // Fallback: If specific subpath isn't cached, try to match the base dashboard url
-                if (url.pathname.startsWith('/technician/')) {
-                    return caches.match('/technician/dashboard');
-                }
-                if (url.pathname.startsWith('/customer/')) {
-                    return caches.match('/customer/dashboard');
-                }
-                return null;
-            });
-        })
+                const baseFallback = getShellFallbackUrl(url.pathname);
+                const baseMatch = await caches.match(baseFallback, { ignoreSearch: true });
+                if (baseMatch) return baseMatch;
+
+                const offlinePage = await caches.match('/offline.html', { ignoreSearch: true });
+                if (offlinePage) return offlinePage;
+
+                return new Response('Offline — please reconnect and retry.', {
+                    status: 503,
+                    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                });
+            }
+        })()
     );
 });
 
@@ -105,9 +198,6 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
     console.log('[SW] Background message received:', payload);
 
-    // FCM sends data in two possible shapes:
-    //   1. payload.notification  — standard notification shape
-    //   2. payload.data          — data-only message (our server sends both)
     const n = payload.notification || {};
     const d = payload.data || {};
 
@@ -120,7 +210,7 @@ messaging.onBackgroundMessage((payload) => {
         icon:             '/icons/icon-192x192.png',
         badge:            '/icons/badge-72x72.png',
         data:             { ...d, link },
-        requireInteraction: true,           // stays until user dismisses
+        requireInteraction: true,
         vibrate:          [200, 100, 200],
         tag:              d.tag || d.notification_id || d.rental_id || d.job_id || `sorted-${Date.now()}`,
         renotify:         true,
@@ -145,7 +235,6 @@ self.addEventListener('notificationclick', (event) => {
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
             const urlPath = url.split('?')[0];
-            // Focus and navigate existing window if URL matches path
             const match = wins.find((w) => w.url.includes(urlPath) && 'focus' in w);
             if (match) {
                 match.postMessage({
@@ -158,17 +247,13 @@ self.addEventListener('notificationclick', (event) => {
                 }
                 return match.focus();
             }
-            // Otherwise open a new window
             return clients.openWindow(url);
         })
     );
 });
 
 // ─── Push event fallback ──────────────────────────────────────────────────────
-// Catches raw push events that FCM SDK might not intercept (data-only messages).
 self.addEventListener('push', (event) => {
-    // If FCM SDK already handled it via onBackgroundMessage, this will still fire
-    // but showNotification is idempotent with the same `tag` so no duplicate appears.
     if (!event.data) return;
 
     let payload;
@@ -177,8 +262,7 @@ self.addEventListener('push', (event) => {
     const n = payload.notification || {};
     const d = payload.data || {};
 
-    // Only handle if FCM SDK didn't already (data-only messages have no notification key)
-    if (n.title) return; // FCM SDK will handle messages that have a notification block
+    if (n.title) return;
 
     const title = d.title || 'Sorted Solutions';
     const body  = d.body  || 'You have a new update';

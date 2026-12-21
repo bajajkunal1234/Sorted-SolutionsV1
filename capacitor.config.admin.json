@@ -1,0 +1,23 @@
+{
+  "appId": "in.sortedsolutions.admin",
+  "appName": "Sorted Admin",
+  "webDir": "android-web-placeholder",
+  "server": {
+    "url": "https://sortedsolutions.in/admin",
+    "errorPath": "offline.html",
+    "cleartext": true
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "body",
+      "style": "DARK"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}

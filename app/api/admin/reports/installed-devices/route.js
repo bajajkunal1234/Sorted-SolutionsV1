@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
@@ -54,25 +55,38 @@ export async function GET() {
             
         if (actErr) throw actErr;
 
-        // 2. Fetch technician details for fallback/MDM listing
+        // 2. Fetch technician + partner details for fallback/MDM listing
         const { data: techs, error: techErr } = await supabase
             .from('technicians')
-            .select('id, name, last_device_ip, fcm_token, current_session_token, mdm_device_id')
+            .select('id, name, last_device_ip, fcm_token, current_session_token, mdm_device_id, app_access')
             .order('name');
             
         if (techErr) throw techErr;
 
-        // 3. Fetch admin recipients for fallback
-        const { data: admins, error: adminErr } = await supabase
-            .from('admin_recipients')
-            .select('id, name, fcm_token, created_at')
-            .order('created_at', { ascending: false });
+        // 3. Fetch admin recipients and partner app settings
+        const [adminRes, partnerSettingsRes] = await Promise.all([
+            supabase
+                .from('admin_recipients')
+                .select('id, name, fcm_token, created_at')
+                .order('created_at', { ascending: false }),
+            supabase
+                .from('website_settings')
+                .select('value')
+                .eq('key', PARTNER_SETTINGS_KEY)
+                .maybeSingle(),
+        ]);
 
-        if (adminErr) throw adminErr;
+        if (adminRes.error) throw adminRes.error;
+        const admins = adminRes.data;
+        const partnerSettings = mergePartnerSettings(partnerSettingsRes.data?.value || {});
+        const partnerApkUrl = partnerSettings.appFeatures?.partnerApkUrl || '/downloads/partner-app.apk';
+        const partnerVersion = partnerSettings.appFeatures?.minAppVersion || '2.0.0';
 
-        // 4. Get APK file sizes
+        // 4. Get APK file sizes & availability
         let techApkSize = '6.72 MB';
         let adminApkSize = '6.72 MB';
+        let partnerApkAvailable = false;
+        let partnerApkSize = null;
         try {
             const publicDir = path.join(process.cwd(), 'public', 'downloads');
             const techPath = path.join(publicDir, 'technician-app-v10.apk');
@@ -82,6 +96,16 @@ export async function GET() {
             const adminPath = path.join(publicDir, 'admin-app.apk');
             if (fs.existsSync(adminPath)) {
                 adminApkSize = `${(fs.statSync(adminPath).size / (1024 * 1024)).toFixed(2)} MB`;
+            }
+            if (partnerApkUrl.startsWith('/')) {
+                const safeRel = path.normalize(partnerApkUrl.replace(/^\/+/, '')).replace(/^(\.\.[/\\])+/, '');
+                const partnerPath = path.join(process.cwd(), 'public', safeRel);
+                if (fs.existsSync(partnerPath)) {
+                    partnerApkAvailable = true;
+                    partnerApkSize = `${(fs.statSync(partnerPath).size / (1024 * 1024)).toFixed(2)} MB`;
+                }
+            } else if (/^https?:\/\//i.test(partnerApkUrl)) {
+                partnerApkAvailable = true;
             }
         } catch (fsErr) {
             console.error('Failed to read APK sizes:', fsErr);
@@ -114,32 +138,48 @@ export async function GET() {
         const webActiveCount = formattedActivity.filter(a => a.platform.toLowerCase().includes('web')).length;
         const appActiveCount = formattedActivity.filter(a => a.platform.toLowerCase().includes('app')).length;
 
+        const partnerRows = (techs || []).filter(t => t.app_access === 'service_partner');
+        const techRows = (techs || []).filter(t => t.app_access !== 'service_partner');
+
+        const mapDeviceRow = (t, fallbackPlatform, fallbackVersion) => {
+            const latestLog = formattedActivity.find(log => log.userId === t.id);
+            const hasHardware = Boolean(t.mdm_device_id || t.fcm_token);
+            return {
+                id: t.id,
+                name: t.name,
+                mdmDeviceId: t.mdm_device_id || null,
+                isLoggedIn: !!t.current_session_token,
+                lastIp: t.last_device_ip || null,
+                hasFcm: !!t.fcm_token,
+                platform: latestLog ? latestLog.platform : (hasHardware ? fallbackPlatform : 'N/A'),
+                appVersion: latestLog ? latestLog.appVersion : (hasHardware ? fallbackVersion : 'N/A'),
+                deviceName: latestLog ? latestLog.deviceName : (hasHardware ? 'Android Device' : 'N/A'),
+                lastActive: latestLog ? latestLog.lastActive : null
+            };
+        };
+
         return NextResponse.json({
             success: true,
             data: {
                 techApp: {
                     latestVersion: '1.6.0 (v6)',
                     apkSize: techApkSize,
-                    totalTechnicians: techs.length,
-                    installedDevices: techs.filter(t => t.mdm_device_id).length,
-                    registeredFcm: techs.filter(t => t.fcm_token).length,
-                    loggedInDevices: techs.filter(t => t.current_session_token).length,
-                    list: techs.map(t => {
-                        // Find the most recent activity log for this technician
-                        const latestLog = formattedActivity.find(log => log.userId === t.id);
-                        return {
-                            id: t.id,
-                            name: t.name,
-                            mdmDeviceId: t.mdm_device_id || null,
-                            isLoggedIn: !!t.current_session_token,
-                            lastIp: t.last_device_ip || null,
-                            hasFcm: !!t.fcm_token,
-                            platform: latestLog ? latestLog.platform : (t.mdm_device_id ? 'Technician App (Mobile)' : 'N/A'),
-                            appVersion: latestLog ? latestLog.appVersion : (t.mdm_device_id ? '1.6.0' : 'N/A'),
-                            deviceName: latestLog ? latestLog.deviceName : (t.mdm_device_id ? 'Android Device' : 'N/A'),
-                            lastActive: latestLog ? latestLog.lastActive : null
-                        };
-                    })
+                    totalTechnicians: techRows.length,
+                    installedDevices: techRows.filter(t => t.mdm_device_id).length,
+                    registeredFcm: techRows.filter(t => t.fcm_token).length,
+                    loggedInDevices: techRows.filter(t => t.current_session_token).length,
+                    list: techRows.map(t => mapDeviceRow(t, 'Technician App (Mobile)', '1.6.0'))
+                },
+                partnerApp: {
+                    latestVersion: partnerVersion,
+                    apkUrl: partnerApkUrl,
+                    apkAvailable: partnerApkAvailable,
+                    apkSize: partnerApkSize,
+                    totalPartners: partnerRows.length,
+                    installedDevices: partnerRows.filter(p => p.mdm_device_id || p.fcm_token).length,
+                    registeredFcm: partnerRows.filter(p => p.fcm_token).length,
+                    loggedInDevices: partnerRows.filter(p => p.current_session_token).length,
+                    list: partnerRows.map(p => mapDeviceRow(p, 'Partner App (Mobile)', partnerVersion))
                 },
                 adminApp: {
                     latestVersion: '1.0.0 (v1)',

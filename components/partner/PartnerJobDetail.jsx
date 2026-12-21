@@ -9,11 +9,23 @@ import {
 import { supabase } from '@/lib/supabase';
 import { getStatusConfig } from '@/lib/jobStatuses';
 import { haversineKm } from '@/lib/partnerConfig';
-import { apiCall, uploadOrQueueFile, syncOfflineQueue, getPendingOfflineSummary } from '@/lib/offlineSync';
+import { apiCall, getCachedJson, uploadOrQueueFile, syncOfflineQueue, getPendingOfflineSummary } from '@/lib/offlineSync';
 import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import PartnerRateCardCalculator from './PartnerRateCardCalculator';
 import PartnerCollectPaymentFlow from './PartnerCollectPaymentFlow';
 import PartnerCloseCallFlow from './PartnerCloseCallFlow';
+
+function getNativeGpsBridge() {
+    if (typeof window === 'undefined' || !window.Capacitor) return null;
+    try {
+        const platform = window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : 'web';
+        if (platform === 'web') return null;
+        const plugins = window.Capacitor.Plugins || {};
+        if (plugins.GPSBridgePlugin) return plugins.GPSBridgePlugin;
+        if (window.Capacitor.registerPlugin) return window.Capacitor.registerPlugin('GPSBridgePlugin');
+    } catch {}
+    return null;
+}
 
 const DENIAL_REASONS = [
     'Customer Felt Quote Too High',
@@ -108,14 +120,9 @@ export default function PartnerJobDetail({
 
     const fetchDetail = useCallback(async () => {
         if (!initialJob?.id || !partner?.id) return;
-        setLoading(true);
-        try {
-            const res = await fetch(
-                `/api/partner/jobs/${initialJob.id}?technicianId=${encodeURIComponent(partner.id)}`,
-                { headers: { 'x-session-token': sessionToken || '' }, cache: 'no-store' }
-            );
-            const json = await res.json();
-            if (json.success && json.job) {
+        const detailUrl = `/api/partner/jobs/${initialJob.id}?technicianId=${encodeURIComponent(partner.id)}`;
+        const applyDetailJson = (json) => {
+            if (json?.success && json.job) {
                 setJob(json.job);
                 setPipelineGates(json.pipelineGates || {});
                 setFinanceCfg(json.finance || {});
@@ -123,6 +130,23 @@ export default function PartnerJobDetail({
                 setInspectionFee(json.inspectionFee ?? 299);
                 setVerifiedOtps(json.verifiedOtps || {});
             }
+        };
+
+        const cached = getCachedJson(detailUrl);
+        if (cached?.success && cached.job) {
+            applyDetailJson(cached);
+            setLoading(false);
+        } else {
+            setLoading(true);
+        }
+
+        try {
+            const res = await apiCall(detailUrl, {
+                headers: { 'x-session-token': sessionToken || '' },
+                cache: 'no-store',
+            });
+            const json = await res.json();
+            applyDetailJson(json);
         } catch (err) {
             console.warn('[PartnerJobDetail] hydrate failed:', err);
         } finally {
@@ -149,6 +173,52 @@ export default function PartnerJobDetail({
         job?.on_way_at &&
         (!job?.arrived_at || new Date(job.on_way_at) > new Date(job.arrived_at))
     );
+
+    // Register Android back-button handler for Job Detail & sub-modals
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const handler = () => {
+            if (closeModalConfig) {
+                setCloseModalConfig(null);
+                return;
+            }
+            if (paymentModalConfig) {
+                setPaymentModalConfig(null);
+                return;
+            }
+            if (showVisit2Modal) {
+                setShowVisit2Modal(false);
+                return;
+            }
+            if (showInspectionModal) {
+                setShowInspectionModal(false);
+                return;
+            }
+            if (showCalculator) {
+                setShowCalculator(null);
+                return;
+            }
+            if (onClose) onClose();
+        };
+        window.__partnerBackHandlers = [...(window.__partnerBackHandlers || []), handler];
+        return () => {
+            window.__partnerBackHandlers = (window.__partnerBackHandlers || []).filter(h => h !== handler);
+        };
+    }, [closeModalConfig, paymentModalConfig, showVisit2Modal, showInspectionModal, showCalculator, onClose]);
+
+    // Native Background GPS Activation when Partner is actively en-route or working on job
+    useEffect(() => {
+        const bridge = getNativeGpsBridge();
+        if (!bridge?.setPartnerTripActive) return undefined;
+        const active = Boolean(job?.id && (isOnWay || job?.status === 'work_in_progress'));
+        bridge.setPartnerTripActive({
+            active,
+            jobId: job?.id ? String(job.id) : '',
+        }).catch(() => {});
+        return () => {
+            bridge.setPartnerTripActive({ active: false, jobId: '' }).catch(() => {});
+        };
+    }, [job?.id, job?.status, isOnWay]);
 
     // Live GPS Broadcaster — active BOTH while traveling (`isOnWay`) AND during `work_in_progress`
     useEffect(() => {

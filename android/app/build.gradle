@@ -16,6 +16,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    flavorDimensions += "app"
+    productFlavors {
+        admin {
+            dimension "app"
+            applicationId "in.sortedsolutions.admin"
+        }
+        technician {
+            dimension "app"
+            applicationId "in.sortedsolutions.technician"
+        }
+        partner {
+            dimension "app"
+            applicationId "in.sortedsolutions.partner"
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
@@ -53,7 +68,14 @@ android {
 
 try {
     def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
+    def partnerServicesJSON = file('src/partner/google-services.json')
+    def requestedTasks = gradle.startParameter.taskNames.collect { it.toLowerCase() }
+    def buildingOnlyPartner = !requestedTasks.isEmpty() && requestedTasks.every { it.contains('partner') }
+    def partnerConfiguredInRoot = servicesJSON.exists() && servicesJSON.text.contains('in.sortedsolutions.partner')
+
+    if (buildingOnlyPartner && !partnerServicesJSON.exists() && !partnerConfiguredInRoot) {
+        logger.warn("Skipping google-services plugin for partner build because 'in.sortedsolutions.partner' is not yet in google-services.json. Add it in Firebase Console (sorted-cx-otp) to enable native FCM Push.")
+    } else if (servicesJSON.exists() && servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch(Exception e) {
