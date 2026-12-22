@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { authenticatePartnerRequest } from '@/lib/partnerAuth';
+import { authenticatePartnerRequest, safeSupabaseCall } from '@/lib/partnerAuth';
 import {
     PARTNER_SETTINGS_KEY,
     mergePartnerSettings,
@@ -165,13 +165,13 @@ export async function PUT(request, { params }) {
                 .select('*')
                 .single();
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: 'on-way',
                 message: `${partner.name} started trip & shared live GPS`,
                 user_name: partner.name,
                 metadata: { latitude: body.latitude || null, longitude: body.longitude || null, technician_id: partner.id },
-            }).catch(() => {});
+            }));
 
             fireNotification('job_started', {
                 job_id: jobId,
@@ -289,13 +289,13 @@ export async function PUT(request, { params }) {
 
             if (upErr) throw upErr;
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: 'before-photos-uploaded',
                 message: `Arrived & uploaded ${photos.length} before photo(s)${body.beforeNote ? ` · Note: ${body.beforeNote}` : ''}`,
                 user_name: partner.name,
                 metadata: { attachments: photos, note: body.beforeNote || '', technician_id: partner.id },
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({ success: true, job: updated });
         }
@@ -401,14 +401,14 @@ export async function PUT(request, { params }) {
             await supabase.from('jobs').update({ status: nextJobStatus, updated_at: nowIso }).eq('id', jobId);
 
             if (needsCompanyApproval) {
-                await supabase.from('app_notifications').insert({
+                await safeSupabaseCall(supabase.from('app_notifications').insert({
                     recipient_type: 'admin',
                     recipient_id: 'admin',
                     title: `Off-Rate-Card Quote Approval · Job #${job.job_number || ''}`,
                     message: `${partner.name} submitted custom spare part(s) totalling ₹${finalSubtotal.toLocaleString('en-IN')}. Review & approve before Cx OTP sends.`,
                     link: `/admin?tab=jobs&jobId=${encodeURIComponent(jobId)}`,
                     is_read: false,
-                }).catch(() => {});
+                }));
             } else {
                 const customerPhone = job.customer_phone || job.customer?.mobile || job.customer?.phone || '';
                 const otpPurpose = revisionType === 'addon' ? 'approve_addon' : 'approve_quote';
@@ -429,13 +429,13 @@ export async function PUT(request, { params }) {
                 }).catch(() => {});
             }
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: revisionType === 'addon' ? 'addon-quote-created' : 'quotation-created',
                 message: `Partner created Quote v${nextVersion} (${savedQuote.quote_number}) for ₹${finalSubtotal.toLocaleString('en-IN')}${needsCompanyApproval ? ' — Held for Company Approval' : ' — Sent to Customer for OTP'}`,
                 user_name: partner.name,
                 metadata: { revision_id: savedRevision.id, quotation_id: savedQuote.id, needs_company_approval: needsCompanyApproval },
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({
                 success: true,
@@ -565,13 +565,13 @@ export async function PUT(request, { params }) {
                 .select('*')
                 .single();
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: 'repair-note-added',
                 message: `Parts sourcing scheduled for Visit 2 (${visit2Date} · ${visit2Slot}): ${partNote}`,
                 user_name: partner.name,
                 metadata: { attachments: partPhotos, visit2_date: visit2Date, visit2_slot: visit2Slot, technician_id: partner.id },
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({ success: true, job: updatedJob });
         }
@@ -582,13 +582,13 @@ export async function PUT(request, { params }) {
             if (afterPhotos.length === 0) {
                 return NextResponse.json({ success: false, error: 'At least 1 after photo is required.' }, { status: 400 });
             }
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: 'after-photos-uploaded',
                 message: `After Photos uploaded${body.afterNote ? ` · ${body.afterNote}` : ''}`,
                 user_name: partner.name,
                 metadata: { attachments: afterPhotos, note: body.afterNote || '', technician_id: partner.id },
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({ success: true, count: afterPhotos.length });
         }
@@ -774,7 +774,7 @@ export async function PUT(request, { params }) {
                 .select('*')
                 .single();
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: 'job-closed',
                 message: isInspectionOnly
@@ -788,7 +788,7 @@ export async function PUT(request, { params }) {
                     warranty_days: warrantyDays,
                     settlement,
                 },
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({
                 success: true,

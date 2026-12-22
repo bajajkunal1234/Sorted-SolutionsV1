@@ -3,6 +3,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings, resolveTierConfig, getISTDateYMD } from '@/lib/partnerConfig';
 import { getNextVoucherNumber } from '@/lib/voucherNumberService';
 import { appendPartnerWalletTx, createBalancedJournal } from '@/lib/partnerSettlementEngine';
+import { safeSupabaseCall } from '@/lib/partnerAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -242,14 +243,14 @@ export async function POST(request) {
                 });
             }
 
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'technician',
                 recipient_id: String(partner.id),
                 title: amount > 0 ? 'Wallet Credited' : 'Wallet Debited',
                 message: `₹${Math.abs(amount).toLocaleString('en-IN')} ${amount > 0 ? 'credited to' : 'debited from'} your wallet. Balance: ₹${Number(walletRes?.nextBalance ?? 0).toLocaleString('en-IN')}`,
                 link: '/partner?tab=money',
                 is_read: false,
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({
                 success: true,
@@ -353,7 +354,7 @@ export async function POST(request) {
                 .in('id', readyJobList.map(j => j.id));
         }
 
-        await supabase.from('app_notifications').insert({
+        await safeSupabaseCall(supabase.from('app_notifications').insert({
             recipient_type: 'technician',
             recipient_id: String(partner.id),
             title: 'Weekly Settlement Processed',
@@ -362,7 +363,7 @@ export async function POST(request) {
                 : `Weekly cycle ${weekStart} – ${weekEnd} reconciled (${readyJobList.length} jobs settled).`,
             link: '/partner?tab=money',
             is_read: false,
-        }).catch(() => {});
+        }));
 
         return NextResponse.json({
             success: true,

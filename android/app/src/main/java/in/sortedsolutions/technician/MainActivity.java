@@ -4,7 +4,11 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 import android.webkit.DownloadListener;
@@ -40,8 +44,21 @@ public class MainActivity extends BridgeActivity {
 
         registerPlugin(GPSBridgePlugin.class);
         super.onCreate(savedInstanceState);
-        // Set the window background to solid black programmatically to prevent any splash screen image leak
-        getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        final boolean isPartnerFlavor = "in.sortedsolutions.partner".equals(getPackageName());
+
+        if (isPartnerFlavor) {
+            // Partner app uses a light #FFFFFF header; keep status/nav bar icons dark and legible
+            getWindow().setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+            WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (insetsController != null) {
+                insetsController.setAppearanceLightStatusBars(true);
+                insetsController.setAppearanceLightNavigationBars(true);
+            }
+        } else {
+            // Admin & Technician flavors use a dark shell; keep solid black window background
+            getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        }
 
         // Unconditionally allow microphone and camera access on all origins by overriding the WebChromeClient immediately on start
         try {
@@ -109,7 +126,15 @@ public class MainActivity extends BridgeActivity {
 
             View parent = (View) getBridge().getWebView().getParent();
             ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) -> {
-                v.setPadding(0, 0, 0, 0); // Reset padding to 0 to prevent the WebView from being pushed up/squished
+                if (isPartnerFlavor) {
+                    // Reserve status bar and bottom navigation/IME bounds so time, icons, and web header never clash
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                    v.setBackgroundColor(Color.WHITE);
+                    v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                } else {
+                    v.setPadding(0, 0, 0, 0); // Reset padding to 0 to prevent the WebView from being pushed up/squished
+                }
                 return insets;
             });
             getBridge().getWebView().requestApplyInsets();

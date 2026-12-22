@@ -3,6 +3,7 @@ import { createServerSupabase } from '@/lib/supabase-server';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings, getISTDateYMD } from '@/lib/partnerConfig';
 import { getNextVoucherNumber } from '@/lib/voucherNumberService';
 import { appendPartnerWalletTx, createBalancedJournal } from '@/lib/partnerSettlementEngine';
+import { safeSupabaseCall } from '@/lib/partnerAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -190,7 +191,7 @@ export async function POST(request) {
 
             if (clErr) throw clErr;
 
-            await supabase.from('job_interactions').insert([
+            await safeSupabaseCall(supabase.from('job_interactions').insert([
                 {
                     job_id: parentJob.id,
                     type: 'warranty-callback-created',
@@ -203,17 +204,17 @@ export async function POST(request) {
                     user_name: actor,
                     message: `Warranty callback linked to #${parentJob.job_number} · Zero lead fee applied`,
                 },
-            ]).catch(() => {});
+            ]));
 
             if (targetPartnerId) {
-                await supabase.from('app_notifications').insert({
+                await safeSupabaseCall(supabase.from('app_notifications').insert({
                     recipient_type: 'technician',
                     recipient_id: String(targetPartnerId),
                     title: `Warranty Callback Assigned · #${callbackJob.job_number}`,
                     message: `₹0 Lead Fee · Linked to #${parentJob.job_number} (${reasonDef.label})`,
                     link: '/partner?tab=new',
                     is_read: false,
-                }).catch(() => {});
+                }));
             }
 
             return NextResponse.json({ success: true, callbackJob, claim });

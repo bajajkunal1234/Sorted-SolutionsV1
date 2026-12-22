@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
+import { safeSupabaseCall } from '@/lib/partnerAuth';
 import { issueJobOtp, OTP_PURPOSE_META } from '@/lib/smsOtpService';
 
 export const dynamic = 'force-dynamic';
@@ -65,13 +66,13 @@ export async function POST(request, { params }) {
             overrideReason: String(reason).trim(),
         });
 
-        await supabase.from('job_interactions').insert({
+        await safeSupabaseCall(supabase.from('job_interactions').insert({
             job_id: jobId,
             type: 'admin-override-issued',
             message: `Admin issued ${ttlMin}-min override code for ${OTP_PURPOSE_META[purpose].label}: ${String(reason).trim()}`,
             user_name: String(issuedBy).trim(),
             metadata: { purpose, ttl_minutes: ttlMin, otp_id: issued.otpRecord.id },
-        }).catch(() => {});
+        }));
 
         return NextResponse.json({
             success: true,

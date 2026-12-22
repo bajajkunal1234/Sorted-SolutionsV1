@@ -149,7 +149,7 @@ export async function GET(request) {
             const nowIso = new Date().toISOString();
             const { data: openPool } = await supabase
                 .from('jobs')
-                .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at, dispatch_mode, offered_to_technician_id, offer_expires_at, dispatch_candidates')
+                .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, property_id, locality, notes, description, amount, created_at, dispatch_mode, offered_to_technician_id, offer_expires_at, dispatch_candidates')
                 .is('technician_id', null)
                 .in('status', ['new_job_request', 'booking_request'])
                 .order('created_at', { ascending: false })
@@ -167,7 +167,7 @@ export async function GET(request) {
                     await advanceCascadeForJob(supabase, j.id, 'expired').catch(() => {});
                     const { data: refreshed } = await supabase
                         .from('jobs')
-                        .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, notes, description, amount, created_at, dispatch_mode, offered_to_technician_id, offer_expires_at, dispatch_candidates')
+                        .select('id, job_number, category, subcategory, appliance, brand, issue, status, priority, scheduled_date, scheduled_time, property, property_id, locality, notes, description, amount, created_at, dispatch_mode, offered_to_technician_id, offer_expires_at, dispatch_candidates')
                         .eq('id', j.id)
                         .maybeSingle();
                     if (refreshed && !refreshed.technician_id) activePool.push(refreshed);
@@ -224,6 +224,44 @@ export async function GET(request) {
                 canonical_status: normaliseStatus(j.status),
             }))
             : [];
+
+        // Enrich assigned jobs & open offers with saved properties table coordinates when job.property lacks lat/lng
+        if (isEligibleForJobs) {
+            const combined = [...allAssignedJobs, ...newOffers];
+            const missingPropIds = Array.from(new Set(
+                combined
+                    .filter(j => {
+                        const hasCoords = Boolean(
+                            j?.property?.latitude || j?.property?.lat || j?.latitude || j?.lat
+                        );
+                        return !hasCoords && j?.property_id && !String(j.property_id).startsWith('inline');
+                    })
+                    .map(j => j.property_id)
+            ));
+            if (missingPropIds.length > 0) {
+                const { data: propsRows } = await supabase
+                    .from('properties')
+                    .select('id, latitude, longitude, pincode, locality, address')
+                    .in('id', missingPropIds);
+                const propById = Object.fromEntries((propsRows || []).map(p => [String(p.id), p]));
+                combined.forEach(j => {
+                    const p = j?.property_id ? propById[String(j.property_id)] : null;
+                    if (!p) return;
+                    if (p.latitude && p.longitude) {
+                        j.property = {
+                            ...(j.property || {}),
+                            latitude: p.latitude,
+                            longitude: p.longitude,
+                            pincode: j.property?.pincode || p.pincode || null,
+                            locality: j.property?.locality || p.locality || null,
+                            address: j.property?.address || p.address || null,
+                        };
+                    }
+                    if (!j.pincode && p.pincode) j.pincode = String(p.pincode);
+                    if (!j.locality && p.locality) j.locality = p.locality;
+                });
+            }
+        }
 
         const newScheduledJobs = isEligibleForJobs
             ? allAssignedJobs.filter(j => j.canonical_status === 'scheduled')

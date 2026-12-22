@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
     Home, FileText, Clock, Target, Wallet, Menu, Bell, AlertTriangle,
-    Calendar, ChevronRight, ArrowRight, HelpCircle, X, CheckCircle2,
+    Calendar, HelpCircle, X, CheckCircle2,
     MapPin, ShieldCheck, LogOut, Phone, MessageCircle,
     Sparkles, Lock, Award, IndianRupee, RefreshCw, Loader2, User,
     SlidersHorizontal, ChevronDown, Check, Briefcase, Ban, PauseCircle,
@@ -16,7 +16,6 @@ import {
     TIER_ORDER,
     getPartnerAccessState,
     formatShortDayLabel,
-    getGreetingByISTHour,
     getISTDateYMD,
     normalizeTierKey,
     resolveTierConfig,
@@ -46,6 +45,16 @@ function getNativeGpsBridge() {
 const PincodeCoverageMap = dynamic(() => import('./PincodeCoverageMap'), {
     ssr: false,
     loading: () => <div style={{ height: 260, borderRadius: 12, backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12.5, color: '#64748b' }}>Loading Map...</div>,
+});
+
+const PartnerHomeMapView = dynamic(() => import('@/components/technician/TechnicianJobsMapView'), {
+    ssr: false,
+    loading: () => (
+        <div style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9', color: '#475569', gap: 8, fontSize: 13, fontWeight: 600 }}>
+            <Loader2 size={24} className="spin" />
+            <span>Loading live map...</span>
+        </div>
+    ),
 });
 
 const STORAGE_KEY_SESSION = 'partnerSession';
@@ -851,7 +860,6 @@ export default function PartnerApp() {
     const tierKey = normalizeTierKey(partner?.partner_tier);
     const tierCfg = resolveTierConfig(settings, tierKey);
     const appCfg = settings?.appFeatures || DEFAULT_PARTNER_SETTINGS.appFeatures;
-    const firstName = partner?.name ? String(partner.name).trim().split(' ')[0] : 'partner';
 
     const todayJobs = dashboard?.todayJobs || [];
     const newScheduledJobs = dashboard?.newScheduledJobs || [];
@@ -860,13 +868,38 @@ export default function PartnerApp() {
     const totalNewJobsCount = newScheduledJobs.length + newOffers.length;
     const targetStats = dashboard?.targetStats || {};
     const moneySummary = dashboard?.moneySummary || {};
-    const quickAvailability = dashboard?.quickAvailability || [
-        { date: getISTDateYMD(0), status: 'available' },
-        { date: getISTDateYMD(1), status: 'available' },
-    ];
     const creditsDisplay = Number(partner?.free_leads_remaining || 0) > 0
         ? `${partner.free_leads_remaining}`
         : `₹${Math.round(Number(partner?.wallet_balance || 0))}`;
+
+    // Combine assigned jobs (Blue markers) and new job requests (Yellow markers) for full-page Home Map
+    const homeMapJobs = (() => {
+        if (!isApproved) return [];
+        const byId = new Map();
+        [...newScheduledJobs, ...ongoingJobs, ...todayJobs].forEach(job => {
+            if (!job?.id) return;
+            const st = job.canonical_status || job.status;
+            if (st === 'closed' || st === 'cancelled' || st === 'completed') return;
+            if (!byId.has(String(job.id))) {
+                byId.set(String(job.id), {
+                    ...job,
+                    isNewRequest: false,
+                    customerName: job.customer_name || job.customer?.name || 'Customer',
+                });
+            }
+        });
+        newOffers.forEach(offer => {
+            if (!offer?.id) return;
+            if (!byId.has(String(offer.id))) {
+                byId.set(String(offer.id), {
+                    ...offer,
+                    isNewRequest: true,
+                    customerName: `${offer.appliance || offer.category || 'New Request'}${offer.locality || offer.pincode ? ` · ${offer.locality || offer.pincode}` : ''}`,
+                });
+            }
+        });
+        return Array.from(byId.values());
+    })();
 
     // ── RENDER: LOADING ────────────────────────────────────────────────────────
     if (booting) {
@@ -1126,13 +1159,17 @@ export default function PartnerApp() {
         { id: 'money', label: 'Money', icon: Wallet, locked: !isApproved },
     ].filter(t => appCfg.enabledTabs?.[t.id] !== false);
 
+    const isHomeFullMap = isApproved && !activeJobModal && activeTab === 'home';
+
     return (
         <div style={{
             minHeight: '100dvh',
+            height: isHomeFullMap ? '100dvh' : undefined,
             backgroundColor: '#f1f5f9',
             display: 'flex',
             justifyContent: 'center',
             overflowX: 'hidden',
+            overflowY: isHomeFullMap ? 'hidden' : undefined,
             fontFamily: 'var(--font-outfit, Inter, -apple-system, sans-serif)',
         }}>
             {/* App Frame (native width on phone, clean app frame on desktop) */}
@@ -1141,7 +1178,9 @@ export default function PartnerApp() {
                 maxWidth: 480,
                 minWidth: 0,
                 overflowX: 'hidden',
+                overflowY: isHomeFullMap ? 'hidden' : undefined,
                 minHeight: '100dvh',
+                height: isHomeFullMap ? '100dvh' : undefined,
                 backgroundColor: '#ffffff',
                 position: 'relative',
                 display: 'flex',
@@ -1248,175 +1287,179 @@ export default function PartnerApp() {
                     />
                 ) : (
                     <>
-                {/* ═══════════════ HOMEPAGE TOP BAR & CONTENT (UC PARTNER LAYOUT) ═══════════════ */}
-                {activeTab === 'home' && (
-                    <>
-                        {/* Clean Slate Top Header */}
-                        <div style={{
-                            background: 'linear-gradient(180deg, #f1f5f9 0%, #f8fafc 70%, #ffffff 100%)',
+                {/* ═══════════════ HOMEPAGE: FULL-PAGE LIVE MAP (OR ONBOARDING/RESTRICTED GATE) ═══════════════ */}
+                {activeTab === 'home' && (() => {
+                    const renderTopHeaderControls = (floatingOverMap = false) => (
+                        <div style={floatingOverMap ? {
+                            position: 'absolute',
+                            top: 'calc(12px + env(safe-area-inset-top))',
+                            left: 12,
+                            right: 12,
+                            zIndex: 1010,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            pointerEvents: 'none',
+                        } : {
+                            backgroundColor: '#ffffff',
                             borderBottom: '1px solid #e2e8f0',
                             paddingTop: 'calc(12px + env(safe-area-inset-top))',
+                            paddingLeft: 14,
+                            paddingRight: 14,
+                            paddingBottom: 12,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
                         }}>
-                            {/* Header Bar: Left Hamburger (opens Left Nav Drawer) + Right Credits/Bell/Emergency */}
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '6px 14px 14px',
-                            }}>
-                                <button
-                                    type="button"
-                                    onClick={() => setDrawerOpen(true)}
-                                    aria-label="Open menu"
-                                    style={{
-                                        background: 'transparent',
-                                        border: 'none',
-                                        padding: 6,
-                                        cursor: 'pointer',
-                                        color: '#111827',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                    }}
-                                >
-                                    <Menu size={22} strokeWidth={2.2} />
-                                </button>
+                            <button
+                                type="button"
+                                onClick={() => setDrawerOpen(true)}
+                                aria-label="Open menu"
+                                style={{
+                                    pointerEvents: 'auto',
+                                    width: 38,
+                                    height: 38,
+                                    borderRadius: 12,
+                                    backgroundColor: floatingOverMap ? 'rgba(255, 255, 255, 0.95)' : '#ffffff',
+                                    backdropFilter: floatingOverMap ? 'blur(8px)' : undefined,
+                                    border: '1px solid #e2e8f0',
+                                    boxShadow: floatingOverMap ? '0 4px 14px rgba(15, 23, 42, 0.16)' : 'none',
+                                    cursor: 'pointer',
+                                    color: '#111827',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                }}
+                            >
+                                <Menu size={20} strokeWidth={2.2} />
+                            </button>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    {isApproved && appCfg.showCoinsBadge !== false && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveTab('money')}
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: 5,
-                                                padding: '5px 10px',
-                                                borderRadius: 999,
-                                                backgroundColor: '#ffffff',
-                                                border: '1px solid #e2e8f0',
-                                                color: '#0f172a',
-                                                fontSize: 12.5,
-                                                fontWeight: 800,
-                                                cursor: 'pointer',
-                                            }}
-                                        >
-                                            <span>{creditsDisplay}</span>
-                                            <span style={{
-                                                width: 14, height: 14, borderRadius: '50%',
-                                                border: '1.8px solid #334155',
-                                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 9,
-                                            }}>◎</span>
-                                        </button>
-                                    )}
-
+                            <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                {isApproved && appCfg.showCoinsBadge !== false && (
                                     <button
                                         type="button"
-                                        onClick={() => setShowNotificationsModal(true)}
-                                        aria-label="Notifications"
+                                        onClick={() => setActiveTab('money')}
+                                        aria-label="Open Money and Wallet"
                                         style={{
-                                            position: 'relative',
-                                            width: 34,
-                                            height: 34,
-                                            borderRadius: '50%',
-                                            backgroundColor: '#ffffff',
-                                            border: '1px solid #e2e8f0',
-                                            display: 'flex',
+                                            display: 'inline-flex',
                                             alignItems: 'center',
-                                            justifyContent: 'center',
-                                            color: '#111827',
+                                            gap: 5,
+                                            padding: '6px 11px',
+                                            borderRadius: 999,
+                                            backgroundColor: floatingOverMap ? 'rgba(255, 255, 255, 0.95)' : '#ffffff',
+                                            backdropFilter: floatingOverMap ? 'blur(8px)' : undefined,
+                                            border: '1px solid #e2e8f0',
+                                            boxShadow: floatingOverMap ? '0 4px 14px rgba(15, 23, 42, 0.16)' : 'none',
+                                            color: '#0f172a',
+                                            fontSize: 12.5,
+                                            fontWeight: 800,
                                             cursor: 'pointer',
                                         }}
                                     >
-                                        <Bell size={16} />
-                                        {(dashboard?.unreadNotifications || 0) > 0 && (
-                                            <span style={{
-                                                position: 'absolute',
-                                                top: -3,
-                                                right: -3,
-                                                minWidth: 16,
-                                                height: 16,
-                                                borderRadius: 999,
-                                                backgroundColor: '#0f172a',
-                                                color: '#ffffff',
-                                                fontSize: 10,
-                                                fontWeight: 800,
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                padding: '0 4px',
-                                            }}>
-                                                {dashboard.unreadNotifications}
-                                            </span>
-                                        )}
+                                        <Wallet size={14} color="#0f172a" />
+                                        <span>{creditsDisplay}</span>
                                     </button>
+                                )}
 
-                                    {isApproved && appCfg.showEmergencyButton !== false && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowEmergencyModal(true)}
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: 4,
-                                                padding: '6px 11px',
-                                                borderRadius: 999,
-                                                backgroundColor: '#ffffff',
-                                                border: '1px solid #cbd5e1',
-                                                color: '#111827',
-                                                fontSize: 12,
-                                                fontWeight: 700,
-                                                cursor: 'pointer',
-                                            }}
-                                        >
-                                            <span>Emergency</span>
-                                            <AlertTriangle size={13} color="#991b1b" />
-                                        </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNotificationsModal(true)}
+                                    aria-label="Notifications"
+                                    style={{
+                                        position: 'relative',
+                                        width: 36,
+                                        height: 36,
+                                        borderRadius: '50%',
+                                        backgroundColor: floatingOverMap ? 'rgba(255, 255, 255, 0.95)' : '#ffffff',
+                                        backdropFilter: floatingOverMap ? 'blur(8px)' : undefined,
+                                        border: '1px solid #e2e8f0',
+                                        boxShadow: floatingOverMap ? '0 4px 14px rgba(15, 23, 42, 0.16)' : 'none',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        color: '#111827',
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    <Bell size={16} />
+                                    {(dashboard?.unreadNotifications || 0) > 0 && (
+                                        <span style={{
+                                            position: 'absolute',
+                                            top: -3,
+                                            right: -3,
+                                            minWidth: 16,
+                                            height: 16,
+                                            borderRadius: 999,
+                                            backgroundColor: '#0f172a',
+                                            color: '#ffffff',
+                                            fontSize: 10,
+                                            fontWeight: 800,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            padding: '0 4px',
+                                        }}>
+                                            {dashboard.unreadNotifications}
+                                        </span>
                                     )}
-                                </div>
-                            </div>
+                                </button>
 
-                            {/* Greeting Strip */}
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '0 18px 18px',
-                            }}>
-                                <div>
-                                    <h2 style={{ margin: '0 0 3px', fontSize: 19, fontWeight: 800, color: '#0f172a' }}>
-                                        {getGreetingByISTHour()}, {firstName}!
-                                    </h2>
-                                    <p style={{ margin: 0, fontSize: 12.5, color: '#475569' }}>
-                                        {access.subtitle || "Let's help you finish your workday"}
-                                    </p>
-                                </div>
-                                {isApproved && (
-                                    <span style={{
-                                        padding: '4px 10px',
-                                        borderRadius: 8,
-                                        backgroundColor: '#ffffff',
-                                        border: '1px solid #cbd5e1',
-                                        color: '#0f172a',
-                                        fontSize: 11,
-                                        fontWeight: 700,
-                                        flexShrink: 0,
-                                    }}>
-                                        L{tierCfg.level || 1} · {tierCfg.label}
-                                    </span>
+                                {isApproved && appCfg.showEmergencyButton !== false && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowEmergencyModal(true)}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            padding: '7px 11px',
+                                            borderRadius: 999,
+                                            backgroundColor: floatingOverMap ? 'rgba(255, 255, 255, 0.95)' : '#ffffff',
+                                            backdropFilter: floatingOverMap ? 'blur(8px)' : undefined,
+                                            border: '1px solid #cbd5e1',
+                                            boxShadow: floatingOverMap ? '0 4px 14px rgba(15, 23, 42, 0.16)' : 'none',
+                                            color: '#111827',
+                                            fontSize: 12,
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <span>Emergency</span>
+                                        <AlertTriangle size={13} color="#991b1b" />
+                                    </button>
                                 )}
                             </div>
                         </div>
+                    );
 
-                        {/* Admin Announcement Banner (active eligible partners only) */}
-                        {isApproved && appCfg.bannerActive && appCfg.homeAnnouncement && (
-                            <div style={{ margin: '12px 16px', padding: '10px 12px', borderRadius: 10, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', fontSize: 12, fontWeight: 600 }}>
-                                {appCfg.homeAnnouncement}
+                    if (isApproved) {
+                        return (
+                            <div style={{ flex: 1, minHeight: 0, position: 'relative', width: '100%' }}>
+                                {renderTopHeaderControls(true)}
+                                <PartnerHomeMapView
+                                    jobs={homeMapJobs}
+                                    fullHeight
+                                    colorScheme="partner"
+                                    topControlsOffset={64}
+                                    onJobClick={(clickedJob) => {
+                                        if (clickedJob?.isNewRequest) {
+                                            setActiveTab('new');
+                                        } else {
+                                            setActiveJobModal(clickedJob);
+                                        }
+                                    }}
+                                />
                             </div>
-                        )}
+                        );
+                    }
+
+                    return (
+                    <>
+                        {renderTopHeaderControls(false)}
 
                         {/* ── BLOCKED / TERMINATED ACCOUNT CARD ── */}
                         {isBlockedOrFired && (
-                            <div style={{ padding: '4px 16px 18px' }}>
+                            <div style={{ padding: '16px 16px 18px' }}>
                                 <div style={{
                                     borderRadius: 16,
                                     padding: 18,
@@ -1469,7 +1512,7 @@ export default function PartnerApp() {
 
                         {/* ── APPROVED BUT MARKED INACTIVE CARD ── */}
                         {access.gate === 'inactive' && (
-                            <div style={{ padding: '4px 16px 18px' }}>
+                            <div style={{ padding: '16px 16px 18px' }}>
                                 <div style={{
                                     borderRadius: 16,
                                     padding: 18,
@@ -1514,7 +1557,7 @@ export default function PartnerApp() {
 
                         {/* ── SELF-ONBOARDING BLOCK RIGHT ON HOMEPAGE (ONLY WHILE NOT APPROVED & ACTIVE) ── */}
                         {!isBlockedOrFired && access.gate !== 'inactive' && (showWizard || obStatus !== 'approved') && (
-                            <div style={{ padding: '0 16px 14px' }}>
+                            <div style={{ padding: '16px 16px 14px' }}>
                                 {showWizard ? (
                                     <PartnerOnboardingWizard
                                         partner={partner}
@@ -1620,183 +1663,9 @@ export default function PartnerApp() {
                                 )}
                             </div>
                         )}
-
-                        {/* Availability, New Jobs & Today's Schedule ONLY shown after full onboarding + Admin approval + marked Active */}
-                        {isApproved && (
-                        <>
-                        {/* Availability Strip matching Screenshot ("Sun, Dec 06 · AVAILABLE | Mon, Dec 07 · AVAILABLE | Calendar") */}
-                        <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '1fr 1fr auto',
-                            alignItems: 'center',
-                            borderTop: '1px solid #e2e8f0',
-                            borderBottom: '1px solid #e2e8f0',
-                            backgroundColor: '#ffffff',
-                        }}>
-                            {quickAvailability.map((day, idx) => {
-                                const avail = day.status === 'available';
-                                return (
-                                    <button
-                                        key={day.date}
-                                        type="button"
-                                        onClick={() => handleToggleDayAvailability(day.date, day.status)}
-                                        style={{
-                                            padding: '12px 14px',
-                                            background: 'none',
-                                            border: 'none',
-                                            borderRight: idx === 0 ? '1px solid #e2e8f0' : 'none',
-                                            textAlign: 'left',
-                                            cursor: 'pointer',
-                                        }}
-                                    >
-                                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                                            {formatShortDayLabel(day.date)}
-                                        </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, fontSize: 11, fontWeight: 700, color: avail ? '#166534' : '#991b1b' }}>
-                                            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: avail ? '#15803d' : '#991b1b' }} />
-                                            <span>{avail ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                            <button
-                                type="button"
-                                onClick={() => setShowAvailabilityModal(true)}
-                                aria-label="Open Availability Calendar"
-                                style={{
-                                    padding: '16px 16px',
-                                    background: 'none',
-                                    border: 'none',
-                                    borderLeft: '1px solid #e2e8f0',
-                                    cursor: 'pointer',
-                                    color: '#334155',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                }}
-                            >
-                                <Calendar size={18} />
-                            </button>
-                        </div>
-
-                        {/* "New jobs >" Summary Row */}
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('new')}
-                            style={{
-                                width: '100%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '16px 18px',
-                                backgroundColor: '#ffffff',
-                                border: 'none',
-                                borderBottom: '1px solid #e2e8f0',
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                            }}
-                        >
-                            <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                                {totalNewJobsCount === 0 ? 'No new jobs' : `${totalNewJobsCount} new job${totalNewJobsCount > 1 ? 's' : ''}`}
-                            </span>
-                            <ChevronRight size={18} color="#475569" />
-                        </button>
-
-                        {/* "Jobs today >" Header & Card Feed */}
-                        <div style={{ backgroundColor: '#ffffff' }}>
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('ongoing')}
-                                style={{
-                                    width: '100%',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    padding: '16px 18px 10px',
-                                    backgroundColor: '#ffffff',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    textAlign: 'left',
-                                }}
-                            >
-                                <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                                    {todayJobs.length} {todayJobs.length === 1 ? 'job' : 'jobs'} today
-                                </span>
-                                <ChevronRight size={18} color="#475569" />
-                            </button>
-
-                            {loadingDash && todayJobs.length === 0 ? (
-                                <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13 }}>
-                                    Refreshing today's jobs...
-                                </div>
-                            ) : todayJobs.length === 0 ? (
-                                <div style={{ padding: '14px 18px 26px', color: '#64748b', fontSize: 13 }}>
-                                    {isApproved
-                                        ? 'No jobs scheduled for today yet. Check New tab for open leads.'
-                                        : 'Once your onboarding is verified, your daily schedule and nearby job offers appear here.'}
-                                </div>
-                            ) : (
-                                <div>
-                                    {todayJobs.map(job => {
-                                        const badge = getStatusBadgeMeta(job.canonical_status);
-                                        const timeText = formatTimeDisplay(job.scheduled_time, job.created_at);
-                                        const isInstant = String(job.priority || '').toLowerCase() === 'urgent' || String(job.scheduled_time || '').toLowerCase().includes('instant');
-                                        return (
-                                            <div
-                                                key={job.id}
-                                                onClick={() => setActiveJobModal(job)}
-                                                style={{
-                                                    padding: '14px 18px',
-                                                    borderBottom: '1px solid #f1f5f9',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between',
-                                                    gap: 12,
-                                                    cursor: 'pointer',
-                                                }}
-                                            >
-                                                <div style={{ minWidth: 0, flex: 1 }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
-                                                        <span style={{
-                                                            padding: '2px 8px',
-                                                            borderRadius: 6,
-                                                            backgroundColor: badge.bg,
-                                                            color: badge.color,
-                                                            fontSize: 11,
-                                                            fontWeight: 700,
-                                                        }}>
-                                                            {badge.label}
-                                                        </span>
-                                                        <span style={{
-                                                            padding: '2px 7px',
-                                                            borderRadius: 6,
-                                                            backgroundColor: '#f8fafc',
-                                                            border: '1px solid #e2e8f0',
-                                                            color: '#047857',
-                                                            fontSize: 10.5,
-                                                            fontWeight: 700,
-                                                        }}>
-                                                            {isInstant ? '⚡ Instant' : (job.appliance || job.category || 'Service')}
-                                                        </span>
-                                                    </div>
-                                                    <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', letterSpacing: -0.2 }}>
-                                                        {timeText}
-                                                    </div>
-                                                    <div style={{ fontSize: 13.5, color: '#334155', fontWeight: 500, marginTop: 2 }}>
-                                                        {job.customer_name || job.customer?.name || 'Customer'}
-                                                        {job.property?.locality ? ` · ${job.property.locality}` : ''}
-                                                    </div>
-                                                </div>
-                                                <ArrowRight size={17} color="#64748b" />
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                        </>
-                        )}
                     </>
-                )}
+                    );
+                })()}
 
                 {/* ═══════════════ NEW JOBS (SCHEDULED & OPEN LEADS) TAB ═══════════════ */}
                 {isApproved && activeTab === 'new' && (
@@ -2283,7 +2152,7 @@ export default function PartnerApp() {
                             position: 'fixed',
                             bottom: 'calc(80px + env(safe-area-inset-bottom))',
                             right: 'max(16px, calc(50% - 224px))',
-                            zIndex: 900,
+                            zIndex: 1005,
                             padding: '10px 16px',
                             borderRadius: 999,
                             border: 'none',

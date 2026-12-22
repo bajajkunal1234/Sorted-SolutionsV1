@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import Razorpay from 'razorpay';
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { authenticatePartnerRequest } from '@/lib/partnerAuth';
+import { authenticatePartnerRequest, safeSupabaseCall } from '@/lib/partnerAuth';
 import { getISTDateYMD } from '@/lib/partnerConfig';
 import { appendPartnerWalletTx, createBalancedJournal } from '@/lib/partnerSettlementEngine';
 
@@ -124,14 +124,14 @@ export async function POST(request) {
                 }
             }
 
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'technician',
                 recipient_id: String(partner.id),
                 title: 'Wallet Recharged Instantly',
                 message: `₹${creditAmt.toLocaleString('en-IN')} credited via Razorpay. Balance: ₹${Number(walletRes?.nextBalance ?? 0).toLocaleString('en-IN')}.`,
                 link: '/partner?tab=money',
                 is_read: false,
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({
                 success: true,

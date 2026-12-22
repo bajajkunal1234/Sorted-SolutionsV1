@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
-import { getClientIp } from '@/lib/partnerAuth';
+import { getClientIp, safeSupabaseCall } from '@/lib/partnerAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -122,22 +122,23 @@ export async function POST(request) {
         }
 
         if (hasCoords) {
-            await supabase
-                .from('technician_location_logs')
-                .insert({
-                    technician_id: partner.id,
-                    latitude: Number(latitude),
-                    longitude: Number(longitude),
-                    is_on_job: Boolean(is_on_job),
-                    tracking_source: tracking_source || 'native_partner',
-                    is_online: finalIsOnline,
-                    location_precision: finalPrecision,
-                    battery_level: battery_level !== undefined && battery_level !== null ? Number(battery_level) : null,
-                    connectivity_status: connectivity_status || null,
-                    is_mocked: Boolean(is_mocked),
-                    created_at: serverTime,
-                })
-                .catch(() => {});
+            await safeSupabaseCall(
+                supabase
+                    .from('technician_location_logs')
+                    .insert({
+                        technician_id: partner.id,
+                        latitude: Number(latitude),
+                        longitude: Number(longitude),
+                        is_on_job: Boolean(is_on_job),
+                        tracking_source: tracking_source || 'native_partner',
+                        is_online: finalIsOnline,
+                        location_precision: finalPrecision,
+                        battery_level: battery_level !== undefined && battery_level !== null ? Number(battery_level) : null,
+                        connectivity_status: connectivity_status || null,
+                        is_mocked: Boolean(is_mocked),
+                        created_at: serverTime,
+                    })
+            );
         }
 
         return NextResponse.json({ ok: true });

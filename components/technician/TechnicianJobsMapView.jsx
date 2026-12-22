@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Tooltip, Polyline, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Tooltip, Polyline, ZoomControl, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Loader2, Navigation, Map as MapIcon, Compass, Volume2, VolumeX, ArrowLeft, Flag, XCircle } from 'lucide-react';
@@ -156,7 +156,16 @@ function RecenterController({ trigger, myLocation, onDone }) {
     return null;
 }
 
-export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob = null, onClearTargetJob = null }) {
+export default function TechnicianJobsMapView({
+    jobs = [],
+    onJobClick,
+    targetJob = null,
+    onClearTargetJob = null,
+    fullHeight = false,
+    colorScheme = 'technician',
+    topControlsOffset = 12,
+}) {
+    const isPartnerMode = colorScheme === 'partner';
     // Configurations state
     const [custMarkerType, setCustMarkerType] = useState('thin');
     const [supplierMarkerType, setSupplierMarkerType] = useState('thin');
@@ -184,6 +193,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
         return null;
     });
     const [suppliers, setSuppliers] = useState([]);
+    const [pincodeCentroids, setPincodeCentroids] = useState({});
     const [loadingConfigs, setLoadingConfigs] = useState(false);
     const [showIndicators, setShowIndicators] = useState(false);
 
@@ -348,6 +358,40 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
             .catch(err => console.error('Failed to fetch suppliers:', err));
     }, []);
 
+    // Load Mumbai pincode centroids once for jobs/new requests lacking doorstep pins
+    useEffect(() => {
+        if (!isPartnerMode) return;
+        fetch('/data/mumbai-pincode-boundaries.json')
+            .then(r => (r.ok ? r.json() : null))
+            .then(fc => {
+                if (!fc?.features) return;
+                const centroids = {};
+                fc.features.forEach(feat => {
+                    const pin = String(feat?.properties?.pincode || feat?.properties?.Pincode || feat?.properties?.PIN || '').trim();
+                    const geom = feat?.geometry;
+                    if (!pin || !geom?.coordinates) return;
+                    const ring = geom.type === 'Polygon'
+                        ? geom.coordinates[0]
+                        : geom.type === 'MultiPolygon'
+                            ? geom.coordinates[0]?.[0]
+                            : null;
+                    if (!Array.isArray(ring) || ring.length === 0) return;
+                    let sumLng = 0;
+                    let sumLat = 0;
+                    ring.forEach(([lng, lat]) => {
+                        sumLng += Number(lng) || 0;
+                        sumLat += Number(lat) || 0;
+                    });
+                    centroids[pin] = {
+                        lat: sumLat / ring.length,
+                        lng: sumLng / ring.length,
+                    };
+                });
+                setPincodeCentroids(centroids);
+            })
+            .catch(() => {});
+    }, [isPartnerMode]);
+
     // Helper: TTS Text-to-speech directions
     const speakInstruction = (text) => {
         if (voiceMuted) return;
@@ -383,7 +427,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
         }
     }, [myLocation, navigationActive, navSteps, currentStepIndex]);
 
-    // Helper: Parse job coordinates
+    // Helper: Parse job coordinates (with notes JSON and pincode centroid fallback for Partner Map)
     const getJobCoordinates = (job) => {
         if (!job) return null;
         if (job.location && (job.location.lat || job.location.latitude)) {
@@ -398,6 +442,34 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
         if (prop) {
             if (prop.lat && prop.lng) return { lat: Number(prop.lat), lng: Number(prop.lng) };
             if (prop.latitude && prop.longitude) return { lat: Number(prop.latitude), lng: Number(prop.longitude) };
+        }
+        if (typeof job.notes === 'string' && job.notes.trim().startsWith('{')) {
+            try {
+                const parsed = JSON.parse(job.notes);
+                const addr = parsed?.customer?.address || parsed?.address || {};
+                const lat = Number(addr.latitude ?? addr.lat ?? parsed.latitude ?? parsed.lat);
+                const lng = Number(addr.longitude ?? addr.lng ?? parsed.longitude ?? parsed.lng);
+                if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+                    return { lat, lng };
+                }
+            } catch {}
+        }
+        if (isPartnerMode) {
+            const rawPin = String(job.pincode || prop?.pincode || '').trim();
+            const pinMatch = rawPin.match(/\b(\d{6})\b/) || String(job.address || job.description || job.notes || '').match(/\b(4\d{5})\b/);
+            const pin = pinMatch ? pinMatch[1] : '';
+            if (pin && pincodeCentroids[pin]) {
+                // Slight deterministic offset per job ID so offers in the same pincode remain distinct clickable pins
+                const idStr = String(job.id || '0');
+                const hash = idStr.split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0xffff, 7);
+                const offsetLat = ((hash % 17) - 8) * 0.00045;
+                const offsetLng = (((hash >> 4) % 17) - 8) * 0.00045;
+                return {
+                    lat: pincodeCentroids[pin].lat + offsetLat,
+                    lng: pincodeCentroids[pin].lng + offsetLng,
+                    approxPin: true,
+                };
+            }
         }
         return null;
     };
@@ -438,7 +510,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
     })();
 
     const groupedJobs = {};
-    if (showCustomersLayer) {
+    if (isPartnerMode || showCustomersLayer) {
         mapJobsSource.forEach(job => {
             const coords = getJobCoordinates(job);
             if (!coords) return;
@@ -447,11 +519,13 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
                 const distDest = getDistanceBetweenCoords(coords.lat, coords.lng, activeDestCoords.lat, activeDestCoords.lng);
                 if (distDest > 5) return; // Hide pins further than 5m
             }
-            const key = `${coords.lat.toFixed(5)},${coords.lng.toFixed(5)}`;
+            const prefix = isPartnerMode ? (job.isNewRequest ? 'offer-' : 'assigned-') : '';
+            const key = `${prefix}${coords.lat.toFixed(5)},${coords.lng.toFixed(5)}`;
             if (!groupedJobs[key]) {
                 groupedJobs[key] = {
                     lat: coords.lat,
                     lng: coords.lng,
+                    approxPin: Boolean(coords.approxPin),
                     jobs: []
                 };
             }
@@ -466,7 +540,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
         coords: getSupplierCoordinates(s)
     })).filter(s => s.coords !== null);
 
-    const geocodedSuppliers = showSuppliersLayer 
+    const geocodedSuppliers = (isPartnerMode || showSuppliersLayer)
         ? (navigationActive && activeDestCoords
             ? allGeocodedSuppliers.filter(s => getDistanceBetweenCoords(s.coords.lat, s.coords.lng, activeDestCoords.lat, activeDestCoords.lng) < 5)
             : allGeocodedSuppliers)
@@ -475,6 +549,10 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
     // Helper: Customer marker icons creator
     const getCustomerIcon = (group) => {
         const primaryJob = group.jobs[0];
+        if (isPartnerMode) {
+            const isOfferOnly = (group.jobs || []).every(j => Boolean(j.isNewRequest));
+            return createThinPinIcon(isOfferOnly ? '#eab308' : '#3b82f6');
+        }
         const name = primaryJob.customerName || 'Customer';
         const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
 
@@ -565,12 +643,11 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
 
     // Helper: Supplier marker icon creator
     const getSupplierIcon = (s) => {
-        const name = s.name || 'Supplier';
-        const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
-
-        if (supplierMarkerType === 'thin') {
+        if (isPartnerMode || supplierMarkerType === 'thin') {
             return createSmallThinPinIcon('#15803d'); // Dark green and small size
         }
+        const name = s.name || 'Supplier';
+        const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
 
         if (supplierMarkerType === 'pin') {
             const htmlContent = `<div style="position: relative; width: 26px; height: 32px;">
@@ -788,7 +865,15 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
     }
 
     return (
-        <div style={{ height: 'clamp(460px, 68dvh, 720px)', width: '100%', position: 'relative', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-primary)', zIndex: 0 }}>
+        <div style={{
+            height: fullHeight ? '100%' : 'clamp(460px, 68dvh, 720px)',
+            width: '100%',
+            position: 'relative',
+            borderRadius: fullHeight ? 0 : '12px',
+            overflow: 'hidden',
+            border: fullHeight ? 'none' : '1px solid var(--border-primary)',
+            zIndex: 0
+        }}>
             {/* Inject CSS keyframe animation for marker pulse */}
             <style dangerouslySetInnerHTML={{ __html: `
                 @keyframes LeafletPulse {
@@ -821,7 +906,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
             {navigationActive && navSteps.length > 0 && (
                 <div style={{
                     position: 'absolute',
-                    top: '16px',
+                    top: `${fullHeight ? topControlsOffset + 46 : 16}px`,
                     left: '16px',
                     right: '16px',
                     backgroundColor: 'rgba(15, 23, 42, 0.92)',
@@ -901,9 +986,11 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
             <MapContainer
                 center={[19.117, 72.905]} // default center Mumbai
                 zoom={12}
+                zoomControl={!fullHeight}
                 style={{ height: '100%', width: '100%', zIndex: 0 }}
                 scrollWheelZoom={true}
             >
+                {fullHeight && <ZoomControl position="bottomleft" />}
                 <TileLayer
                     key={mapViewType}
                     className={mapViewType === 'dark' ? 'dark-map-tiles' : ''}
@@ -930,7 +1017,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
                 )}
 
                 {/* Self Location GPS Pin */}
-                {showSelfLayer && myLocation && (
+                {(isPartnerMode || showSelfLayer) && myLocation && (
                     <Marker position={[myLocation.lat, myLocation.lng]} icon={getSelfIcon()}>
                         <Tooltip direction="top" offset={[0, -12]}>
                             <span style={{ fontWeight: 600 }}>My Location</span>
@@ -950,42 +1037,81 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
                 {/* Customer Job Markers */}
                 {propertiesGroup.map((group, idx) => {
                     const primaryJob = group.jobs[0];
+                    const isOfferMarker = isPartnerMode && Boolean(primaryJob.isNewRequest);
+                    const displayLabel = isOfferMarker
+                        ? `${primaryJob.appliance || primaryJob.category || 'New Request'}${primaryJob.locality || primaryJob.pincode ? ` · ${primaryJob.locality || primaryJob.pincode}` : ''}`
+                        : (primaryJob.customerName || primaryJob.customer_name || primaryJob.customer?.name || 'Customer Property');
                     return (
                         <Marker
-                            key={`cust-${idx}-${custMarkerType}`}
+                            key={`cust-${idx}-${custMarkerType}-${isOfferMarker ? 'offer' : 'assigned'}`}
                             position={[group.lat, group.lng]}
                             icon={getCustomerIcon(group)}
                         >
                             <Tooltip direction="top" offset={[0, -16]}>
                                 <div>
-                                    <span style={{ fontWeight: 600 }}>{primaryJob.customerName}</span> ({group.jobs.length} jobs)
+                                    <span style={{ fontWeight: 600 }}>{displayLabel}</span> ({group.jobs.length} {isOfferMarker ? 'request' : 'jobs'})
                                 </div>
                             </Tooltip>
                             <Popup>
                                 <div style={{ fontSize: '12px', color: '#cbd5e1', minWidth: '220px', fontFamily: 'inherit' }}>
-                                    <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 800, color: '#3b82f6' }}>
-                                        📍 {primaryJob.customerName || 'Customer Property'}
+                                    <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 800, color: isOfferMarker ? '#eab308' : '#3b82f6' }}>
+                                        {isOfferMarker ? '✨ New Job Request' : `📍 ${displayLabel}`}
                                     </h4>
+                                    {group.approxPin && (
+                                        <div style={{ fontSize: '10px', color: '#94a3b8', marginBottom: '6px' }}>
+                                            Approx. area pin ({primaryJob.pincode || primaryJob.locality || 'Nearby zone'})
+                                        </div>
+                                    )}
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', marginBottom: '8px' }}>
-                                        {group.jobs.map(job => (
+                                        {group.jobs.map(job => {
+                                            const isJobOffer = isPartnerMode && Boolean(job.isNewRequest);
+                                            const jobIdShort = String(job.id || '').slice(0, 6);
+                                            return (
                                             <div key={job.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '6px', marginBottom: '6px' }}>
-                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                    <strong style={{ color: '#fff' }}>Job #{job.job_number || job.id.slice(0, 6)}</strong>
-                                                    <span style={{ fontSize: '9px', padding: '1px 5px', borderRadius: '10px', backgroundColor: 'rgba(59,130,246,0.15)', color: '#3b82f6', fontWeight: 700, textTransform: 'uppercase' }}>
-                                                        {job.status ? job.status.replace(/[-_]/g, ' ') : 'OPEN'}
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                                    <strong style={{ color: '#fff' }}>
+                                                        {isJobOffer
+                                                            ? (job.locality || job.pincode ? `Zone ${job.pincode || job.locality}` : `Lead #${job.job_number || jobIdShort}`)
+                                                            : `Job #${job.job_number || jobIdShort}`}
+                                                    </strong>
+                                                    <span style={{
+                                                        fontSize: '9px',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '10px',
+                                                        backgroundColor: isJobOffer ? 'rgba(234,179,8,0.18)' : 'rgba(59,130,246,0.15)',
+                                                        color: isJobOffer ? '#facc15' : '#3b82f6',
+                                                        fontWeight: 700,
+                                                        textTransform: 'uppercase'
+                                                    }}>
+                                                        {isJobOffer
+                                                            ? (job.usesFreeLead ? 'FREE LEAD' : job.leadFee > 0 ? `₹${job.leadFee} LEAD` : 'OPEN LEAD')
+                                                            : (job.status ? job.status.replace(/[-_]/g, ' ') : 'OPEN')}
                                                     </span>
                                                 </div>
-                                                <div style={{ fontSize: '11px', color: '#cbd5e1', marginTop: '2px' }}>{job.category || job.appliance || 'Service Job'}</div>
+                                                <div style={{ fontSize: '11px', color: '#cbd5e1', marginTop: '2px' }}>
+                                                    {job.appliance || job.category || 'Service Job'}{job.issue ? ` · ${job.issue}` : ''}
+                                                </div>
                                                 <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
                                                     <button 
-                                                        onClick={() => onJobClick(job)}
-                                                        style={{ flex: 1, padding: '4px 6px', backgroundColor: 'rgba(59,130,246,0.15)', color: '#3b82f6', border: '1px solid rgba(59,130,246,0.3)', borderRadius: '6px', cursor: 'pointer', fontSize: '10px', fontWeight: 'bold' }}
+                                                        onClick={() => onJobClick && onJobClick(job)}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: '5px 8px',
+                                                            backgroundColor: isJobOffer ? 'rgba(234,179,8,0.18)' : 'rgba(59,130,246,0.15)',
+                                                            color: isJobOffer ? '#facc15' : '#3b82f6',
+                                                            border: isJobOffer ? '1px solid rgba(234,179,8,0.4)' : '1px solid rgba(59,130,246,0.3)',
+                                                            borderRadius: '6px',
+                                                            cursor: 'pointer',
+                                                            fontSize: '10.5px',
+                                                            fontWeight: 'bold'
+                                                        }}
                                                     >
-                                                        🔧 Open Job
+                                                        {isJobOffer ? '⚡ View & Accept Lead' : '🔧 Open Job'}
                                                     </button>
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
 
                                     {/* Proximity calculations from GPS */}
@@ -1118,7 +1244,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
             {navNotice && !navigationActive && (
                 <div style={{
                     position: 'absolute',
-                    top: '14px',
+                    top: `${fullHeight ? topControlsOffset + 46 : 14}px`,
                     left: '14px',
                     right: '14px',
                     backgroundColor: 'rgba(15, 23, 42, 0.94)',
@@ -1283,7 +1409,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
             {/* ── Marker Indicators Floating Dropdown ── */}
             <div style={{
                 position: 'absolute',
-                top: '12px',
+                top: `${topControlsOffset}px`,
                 right: '12px',
                 zIndex: 1000,
                 display: 'flex',
@@ -1334,21 +1460,36 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
                     }}>
                         {/* Customers */}
                         <div>
-                            <strong style={{ color: '#38bdf8', fontSize: '12px', display: 'block', marginBottom: '6px' }}>Customer Jobs</strong>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <div style={{ width: '10px', height: '14px', backgroundColor: '#3b82f6', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
-                                    <span>Blue: Scheduled Job</span>
+                            <strong style={{ color: '#38bdf8', fontSize: '12px', display: 'block', marginBottom: '6px' }}>
+                                {isPartnerMode ? 'Partner Jobs & Leads' : 'Customer Jobs'}
+                            </strong>
+                            {isPartnerMode ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <div style={{ width: '10px', height: '14px', backgroundColor: '#3b82f6', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
+                                        <span>Blue: Assigned to You</span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <div style={{ width: '10px', height: '14px', backgroundColor: '#eab308', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
+                                        <span>Yellow: New Job Request</span>
+                                    </div>
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <div style={{ width: '10px', height: '14px', backgroundColor: '#eab308', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
-                                    <span>Yellow: Active / In Progress / On-Way</span>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <div style={{ width: '10px', height: '14px', backgroundColor: '#3b82f6', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
+                                        <span>Blue: Scheduled Job</span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <div style={{ width: '10px', height: '14px', backgroundColor: '#eab308', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
+                                        <span>Yellow: Active / In Progress / On-Way</span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <div style={{ width: '10px', height: '14px', backgroundColor: '#10b981', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
+                                        <span>Green: Completed / Closed</span>
+                                    </div>
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <div style={{ width: '10px', height: '14px', backgroundColor: '#10b981', clipPath: 'polygon(50% 0%, 100% 35%, 100% 70%, 50% 100%, 0% 70%, 0% 35%)' }}></div>
-                                    <span>Green: Completed / Closed</span>
-                                </div>
-                            </div>
+                            )}
                         </div>
 
                         {/* Suppliers */}
@@ -1375,39 +1516,41 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
             {/* ── Personal Map Base Layer Selector (Floating Right) ── */}
             <div style={{
                 position: 'absolute',
-                top: '100px',
+                top: `${fullHeight ? topControlsOffset + 52 : 100}px`,
                 right: '12px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
                 zIndex: 1000,
-                backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                backgroundColor: 'rgba(15, 23, 42, 0.78)',
                 backdropFilter: 'blur(8px)',
                 padding: '6px',
                 borderRadius: '10px',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
                 boxShadow: '0 4px 15px rgba(0,0,0,0.3)'
             }}>
                 {[
-                    { id: 'roadmap', label: '🗺️', title: 'Roadmap' },
-                    { id: 'satellite', label: '🛰️', title: 'Satellite' },
-                    { id: 'hybrid', label: '🌓', title: 'Hybrid' },
-                    { id: 'dark', label: '🌙', title: 'Dark Mode' }
+                    { id: 'roadmap', label: '🗺️', sub: 'Light', title: 'Light / Street Map' },
+                    { id: 'dark', label: '🌙', sub: 'Dark', title: 'Dark Mode' },
+                    { id: 'satellite', label: '🛰️', sub: 'Sat', title: 'Satellite' },
+                    { id: 'hybrid', label: '🌓', sub: 'Hyb', title: 'Hybrid' }
                 ].map(opt => (
                     <button
                         key={opt.id}
                         onClick={() => handleViewTypeChange(opt.id)}
                         style={{
-                            width: '32px',
-                            height: '32px',
+                            width: fullHeight ? '40px' : '32px',
+                            height: fullHeight ? '40px' : '32px',
                             borderRadius: '6px',
                             backgroundColor: mapViewType === opt.id ? '#3b82f6' : 'transparent',
                             border: 'none',
                             color: '#ffffff',
                             fontSize: '14px',
                             display: 'flex',
+                            flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
+                            gap: '1px',
                             cursor: 'pointer',
                             transition: 'all 0.2s ease',
                             outline: 'none'
@@ -1415,7 +1558,12 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
                         title={opt.title}
                         type="button"
                     >
-                        {opt.label}
+                        <span style={{ lineHeight: 1 }}>{opt.label}</span>
+                        {fullHeight && (
+                            <span style={{ fontSize: '8.5px', fontWeight: 700, letterSpacing: '0.2px', opacity: 0.92 }}>
+                                {opt.sub}
+                            </span>
+                        )}
                     </button>
                 ))}
             </div>
@@ -1426,7 +1574,7 @@ export default function TechnicianJobsMapView({ jobs = [], onJobClick, targetJob
                 disabled={refreshingGps}
                 style={{
                     position: 'absolute',
-                    top: '280px',
+                    top: `${fullHeight ? topControlsOffset + 264 : 280}px`,
                     right: '12px',
                     width: '36px',
                     height: '36px',

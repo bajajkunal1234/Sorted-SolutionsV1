@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { issueJobOtp } from '@/lib/smsOtpService';
+import { safeSupabaseCall } from '@/lib/partnerAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,23 +68,23 @@ export async function POST(request, { params }) {
             await supabase.from('jobs').update({ status: revertStatus, updated_at: nowIso }).eq('id', jobId);
 
             if (job.technician_id) {
-                await supabase.from('app_notifications').insert({
+                await safeSupabaseCall(supabase.from('app_notifications').insert({
                     recipient_type: 'technician',
                     recipient_id: String(job.technician_id),
                     title: `Custom Quote Rejected · Job #${job.job_number || ''}`,
                     message: reviewNotes || 'Admin rejected off-price-list part request. Please revise quote.',
                     link: '/partner',
                     is_read: false,
-                }).catch(() => {});
+                }));
             }
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: jobId,
                 type: 'company-quote-rejected',
                 message: `Admin rejected custom quotation v${revision.version}${reviewNotes ? `: ${reviewNotes}` : ''}`,
                 user_name: reviewedBy,
                 metadata: { revision_id: revisionId, version: revision.version },
-            }).catch(() => {});
+            }));
 
             return NextResponse.json({ success: true, status: 'rejected' });
         }
@@ -162,23 +163,23 @@ export async function POST(request, { params }) {
         }).catch(() => {});
 
         if (job.technician_id) {
-            await supabase.from('app_notifications').insert({
+            await safeSupabaseCall(supabase.from('app_notifications').insert({
                 recipient_type: 'technician',
                 recipient_id: String(job.technician_id),
                 title: `Custom Quote Approved · Job #${job.job_number || ''}`,
                 message: `Approved at ₹${newSubtotal.toLocaleString('en-IN')}. Approval OTP has been sent to customer.`,
                 link: '/partner',
                 is_read: false,
-            }).catch(() => {});
+            }));
         }
 
-        await supabase.from('job_interactions').insert({
+        await safeSupabaseCall(supabase.from('job_interactions').insert({
             job_id: jobId,
             type: 'company-quote-approved',
             message: `Company ${approvalStatus} quotation v${revision.version} at ₹${newSubtotal.toLocaleString('en-IN')} and triggered Customer OTP.${reviewNotes ? ` Note: ${reviewNotes}` : ''}`,
             user_name: reviewedBy,
             metadata: { revision_id: revisionId, subtotal: newSubtotal, was_adjusted: wasAdjusted },
-        }).catch(() => {});
+        }));
 
         return NextResponse.json({
             success: true,

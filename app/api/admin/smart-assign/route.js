@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase-server';
 import { PARTNER_SETTINGS_KEY, mergePartnerSettings } from '@/lib/partnerConfig';
+import { safeSupabaseCall } from '@/lib/partnerAuth';
 import {
     rankPartnersForJob,
     dispatchJobViaSmartAssign,
@@ -165,12 +166,12 @@ export async function POST(request) {
                 })
                 .eq('id', job.id);
 
-            await supabase.from('job_interactions').insert({
+            await safeSupabaseCall(supabase.from('job_interactions').insert({
                 job_id: job.id,
                 type: 'partner-reassigned',
                 user_name: actor,
                 message: `Job unassigned (${reason})${refundResult?.refunded ? ` · Lead fee refunded` : ''}`,
-            }).catch(() => {});
+            }));
 
             let dispatchResult = null;
             if (reason !== 'cx_cancel' && reason !== 'cx_noshow') {
