@@ -222,18 +222,23 @@ export default function PartnerCloseCallFlow({
                             )}
                         </div>
 
-                        {feedbackQr?.qr_url || feedbackQr?.link ? (
+                        {(() => {
+                            const feedbackImg = feedbackQr?.image_url || feedbackQr?.qr_url || '';
+                            const feedbackTarget = feedbackQr?.target_url || feedbackQr?.link || '';
+                            if (!feedbackImg && !feedbackTarget) return null;
+                            return (
                             <div style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                                 <div style={{ fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <QrCode size={16} /> Ask Customer to Scan &amp; Rate Service
                                 </div>
-                                {feedbackQr.qr_url ? (
-                                    <img src={feedbackQr.qr_url} alt="Feedback QR" style={{ width: 150, height: 150, objectFit: 'contain' }} />
+                                {feedbackImg ? (
+                                    <img src={feedbackImg} alt={feedbackQr?.name || 'Feedback QR'} style={{ width: 150, height: 150, objectFit: 'contain', backgroundColor: '#ffffff', borderRadius: 8, padding: 4 }} />
                                 ) : (
-                                    <QRCodeSVG value={feedbackQr.link} size={150} />
+                                    <QRCodeSVG value={feedbackTarget} size={150} />
                                 )}
                             </div>
-                        ) : null}
+                            );
+                        })()}
 
                         <div>
                             <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Did the customer submit feedback?</div>

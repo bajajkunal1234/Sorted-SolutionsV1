@@ -78,7 +78,7 @@ export async function GET(request) {
             isEligibleForJobs
                 ? supabase
                     .from('jobs')
-                    .select('id, job_number, customer_name, category, appliance, issue, status, priority, scheduled_date, scheduled_time, property, description, created_at, completed_at, warranty, customer_rating, amount, partner_share_amount, settlement_status', { count: 'exact' })
+                    .select('id, job_number, customer_name, category, appliance, issue, status, priority, scheduled_date, scheduled_time, property, description, created_at, completed_at, warranty, customer_rating, amount, settlement_status', { count: 'exact' })
                     .eq('technician_id', partner.id)
                     .in('status', ['closed', 'completed'])
                     .order('completed_at', { ascending: false, nullsFirst: false })
@@ -329,6 +329,32 @@ export async function GET(request) {
         const basicSalary = Number(tierPolicy.basicSalary || 0);
         const totalEarningsEstimate = basicSalary + Math.round(monthRevenue * (jobSharePercent / 100));
 
+        // Enrich closedJobs with invoiced amount & partner share (derived from ledger txs or share %)
+        const invoiceByJobId = new Map();
+        (invoicesRes.data || []).forEach(inv => {
+            if (inv?.job_id && !invoiceByJobId.has(String(inv.job_id))) {
+                invoiceByJobId.set(String(inv.job_id), inv);
+            }
+        });
+        const shareTxByJobId = new Map();
+        (walletTxRes.data || []).forEach(tx => {
+            if (tx?.job_id && ['partner_share_credit', 'inspection_payout'].includes(tx.tx_type)) {
+                shareTxByJobId.set(String(tx.job_id), Number(tx.amount || 0));
+            }
+        });
+        const enrichedClosedJobs = closedJobs.map(j => {
+            const inv = invoiceByJobId.get(String(j.id));
+            const billedAmt = Number(j.amount || inv?.total_amount || 0);
+            const shareAmt = shareTxByJobId.has(String(j.id))
+                ? shareTxByJobId.get(String(j.id))
+                : Math.round(((billedAmt * jobSharePercent) / 100) * 100) / 100;
+            return {
+                ...j,
+                amount: billedAmt,
+                partner_share_amount: shareAmt,
+            };
+        });
+
         const unreadNotifications = (notifRes.data || []).filter(n => !n.is_read).length;
 
         // Build recent collected payments across all partner jobs (ongoing & closed) so Money tab shows Cash Wallet Impact / Online Settlement details
@@ -457,7 +483,7 @@ export async function GET(request) {
                 collectedPayments,
                 inspectionFeeSortedPercent: inspectionSortedCut,
                 recentInvoices: invoicesRes.data || [],
-                recentJobsBreakdown: closedJobs.slice(0, 12),
+                recentJobsBreakdown: enrichedClosedJobs.slice(0, 12),
                 settlementBatches: settlementBatchesRes?.data || [],
                 handovers: handoversRes.data || [],
                 expenses: expensesRes.data || [],

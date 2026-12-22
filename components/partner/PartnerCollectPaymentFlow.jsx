@@ -68,16 +68,42 @@ export default function PartnerCollectPaymentFlow({
     }, [job?.id, amount, paymentMode, notes, screenshotUrl, paymentLink, paymentLinkId, isFixedAmount, suggestedAmount]);
 
     useEffect(() => {
-        fetch('/api/admin/qrcodes')
+        let cancelled = false;
+        fetch('/api/admin/qrcodes', { cache: 'no-store' })
             .then(r => r.json())
             .then(j => {
-                if (j.success && Array.isArray(j.data)) {
-                    const qr = j.data.find(q => q.type === 'payment' && q.is_active) || j.data.find(q => q.is_active);
-                    if (qr) setPaymentQr(qr);
-                }
+                if (cancelled || !j?.success || !Array.isArray(j.data)) return;
+                const activePaymentQrs = j.data.filter(q =>
+                    q.type === 'payment' &&
+                    q.is_active !== false &&
+                    Boolean(q.image_url || q.qr_url)
+                );
+                const techIdStr = String(partner?.id || '').trim();
+                const techNameLower = String(partner?.name || '').trim().toLowerCase();
+                const jobLocLower = String(job?.locality || job?.property?.locality || job?.pincode || job?.property?.pincode || '').trim().toLowerCase();
+
+                const picked =
+                    activePaymentQrs.find(q =>
+                        q.category === 'technician' &&
+                        q.assigned_to &&
+                        (String(q.assigned_to).trim() === techIdStr || String(q.assigned_to).trim().toLowerCase() === techNameLower)
+                    ) ||
+                    (jobLocLower
+                        ? activePaymentQrs.find(q =>
+                            q.category === 'location' &&
+                            q.assigned_to &&
+                            jobLocLower.includes(String(q.assigned_to).trim().toLowerCase())
+                        )
+                        : null) ||
+                    activePaymentQrs.find(q => q.category === 'company') ||
+                    activePaymentQrs[0] ||
+                    null;
+
+                if (picked) setPaymentQr(picked);
             })
             .catch(() => {});
-    }, []);
+        return () => { cancelled = true; };
+    }, [partner?.id, partner?.name, job?.locality, job?.property?.locality, job?.pincode, job?.property?.pincode]);
 
     const handleCreateRazorpayLink = async () => {
         const num = Number(amount);
@@ -255,13 +281,29 @@ export default function PartnerCollectPaymentFlow({
                     })}
                 </div>
 
-                {paymentMode === 'Sorted UPI' && (
+                {paymentMode === 'Sorted UPI' && (() => {
+                    const qrImageSrc = paymentQr?.image_url || paymentQr?.qr_url || '';
+                    return (
                     <div style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', textAlign: 'center', marginBottom: 14 }}>
-                        {paymentQr?.qr_url ? (
-                            <img src={paymentQr.qr_url} alt="Sorted UPI QR" style={{ width: 170, height: 170, objectFit: 'contain', borderRadius: 8 }} />
+                        {qrImageSrc ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                                <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                                    {paymentQr?.name || 'Sorted Company Payment QR'}
+                                </div>
+                                <div style={{ padding: 8, backgroundColor: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <img
+                                        src={qrImageSrc}
+                                        alt={paymentQr?.name || 'Sorted UPI QR'}
+                                        style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 8 }}
+                                    />
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#475569', fontWeight: 600 }}>
+                                    Ask customer to scan &amp; pay <strong>₹{numAmt.toLocaleString('en-IN')}</strong>, then attach proof screenshot below.
+                                </div>
+                            </div>
                         ) : (
                             <div style={{ fontSize: 12, color: '#64748b', padding: 16 }}>
-                                No active payment QR configured in Admin &gt; QR Codes. Upload UPI screenshot below after customer pays Company UPI.
+                                No active payment QR configured in Admin &gt; Reports &gt; QR Codes. Upload UPI screenshot below after customer pays Company UPI.
                             </div>
                         )}
                         {screenshotUrl && (
@@ -315,7 +357,8 @@ export default function PartnerCollectPaymentFlow({
                             </label>
                         </div>
                     </div>
-                )}
+                    );
+                })()}
 
                 {paymentMode === 'Payment Link' && (
                     <div style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', marginBottom: 14, display: 'grid', gap: 10 }}>

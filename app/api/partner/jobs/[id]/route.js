@@ -775,6 +775,7 @@ export async function PUT(request, { params }) {
                     job_type: resolvedJobType,
                     warranty_days: warrantyDays,
                     warranty_expires_at: warrantyExpiresAt,
+                    amount: totalAmt || job.amount || 0,
                     notes: body.closureNotes || job.notes || null,
                     updated_at: nowIso,
                 })
