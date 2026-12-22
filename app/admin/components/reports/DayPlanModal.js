@@ -287,7 +287,8 @@ export default function DayPlanModal({ isOpen, onClose, onSave, initialDate, edi
                 recurrence_pattern: isRecurring ? {
                     frequency: recurrenceFrequency,
                     interval: 1,
-                    completed_dates: editItem?.recurrence_pattern?.completed_dates || []
+                    completed_dates: editItem?.recurrence_pattern?.completed_dates || [],
+                    payment_details: editItem?.recurrence_pattern?.payment_details || {}
                 } : {},
                 metadata: {
                     ...(editItem?.metadata || {}),
@@ -296,8 +297,8 @@ export default function DayPlanModal({ isOpen, onClose, onSave, initialDate, edi
                 }
             };
 
-            if (editItem?.id) {
-                payload.id = editItem.id;
+            if (editItem?.master_id || editItem?.id) {
+                payload.id = editItem.master_id || editItem.id;
             }
 
             await onSave(payload);

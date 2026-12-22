@@ -32,9 +32,14 @@ import {
     ArrowUpRight,
     ArrowDownLeft,
     CalendarPlus,
-    XCircle
+    XCircle,
+    Image as ImageIcon,
+    Camera,
+    Upload
 } from 'lucide-react';
 import DayPlanModal from './DayPlanModal';
+import PaymentProofModal from './PaymentProofModal';
+import PaidProofsAuditModal from './PaidProofsAuditModal';
 import RentReceiptsModal from './RentReceiptsModal';
 import ExtendRentalModal from './ExtendRentalModal';
 import TerminationModal from './TerminationModal';
@@ -177,6 +182,22 @@ export default function DayPlannerTab() {
     const [selectedRentalForReceipts, setSelectedRentalForReceipts] = useState(null);
     const [selectedRentalForExtend, setSelectedRentalForExtend] = useState(null);
     const [selectedRentalForTerminate, setSelectedRentalForTerminate] = useState(null);
+    const [proofModalState, setProofModalState] = useState({ isOpen: false, item: null, mode: 'mark_paid', onAfterSave: null });
+    const [showAuditModal, setShowAuditModal] = useState(false);
+    const [missingProofCount, setMissingProofCount] = useState(0);
+
+    // Fetch count of historical already-paid entries still missing screenshots
+    const fetchMissingProofCount = useCallback(async () => {
+        try {
+            const res = await fetch('/api/admin/planner?mode=paid_audit');
+            const data = await res.json();
+            if (res.ok && data.success) {
+                setMissingProofCount(data.missingCount || 0);
+            }
+        } catch (err) {
+            console.warn('Could not fetch missing proof count:', err);
+        }
+    }, []);
 
     // Fetch planner items for visible date window
     const fetchItems = useCallback(async () => {
@@ -214,6 +235,10 @@ export default function DayPlannerTab() {
         fetchItems();
     }, [fetchItems]);
 
+    useEffect(() => {
+        fetchMissingProofCount();
+    }, [fetchMissingProofCount]);
+
     // Navigation handlers
     const handlePrevMonth = () => {
         setCurrentDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -241,6 +266,33 @@ export default function DayPlannerTab() {
         setIsModalOpen(true);
     };
 
+    // Open Payment Settlement / Proof modal directly (for marking paid or uploading proof for already-paid items)
+    const handleOpenProofModal = (item, onAfterSave = null) => {
+        setProofModalState({
+            isOpen: true,
+            item,
+            mode: item.status === 'completed' ? 'edit_proof' : 'mark_paid',
+            onAfterSave
+        });
+    };
+
+    // Persist payment proof, description, and adjusted amount
+    const handleSavePaymentProof = async (payload) => {
+        const res = await fetch('/api/admin/planner', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if (!res.ok || !result.success) {
+            throw new Error(result.error || 'Failed to save payment details');
+        }
+        await Promise.all([fetchItems(), fetchMissingProofCount()]);
+        if (typeof proofModalState.onAfterSave === 'function') {
+            await proofModalState.onAfterSave();
+        }
+    };
+
     // Save item (Create or Update)
     const handleSavePlan = async (payload) => {
         const isEdit = !!payload.id;
@@ -256,6 +308,7 @@ export default function DayPlannerTab() {
 
         // Refresh items
         fetchItems();
+        fetchMissingProofCount();
     };
 
     // Save rental receipts from RentReceiptsModal
@@ -270,7 +323,7 @@ export default function DayPlannerTab() {
                 next_rent_due_date: paymentData.next_rent_due_date || null
             });
 
-            await fetchItems();
+            await Promise.all([fetchItems(), fetchMissingProofCount()]);
             setSelectedRentalForReceipts(null);
         } catch (err) {
             console.error('Failed to link rental receipts:', err);
@@ -280,12 +333,18 @@ export default function DayPlannerTab() {
         }
     };
 
-    // Toggle complete status
+    // Toggle complete status (Payment items open PaymentProofModal for screenshot + description + amount adjustment)
     const handleToggleComplete = async (item, e) => {
         if (e) e.stopPropagation();
+
+        if (item.reminder_type === 'payment') {
+            handleOpenProofModal(item);
+            return;
+        }
+
         const nextStatus = item.status === 'completed' ? 'pending' : 'completed';
 
-        // Optimistic update
+        // Optimistic update for non-payment items (tasks, visits, calls)
         setItems(prev => prev.map(it => it.id === item.id ? { ...it, status: nextStatus } : it));
 
         try {
@@ -1019,11 +1078,36 @@ export default function DayPlannerTab() {
                     </button>
                 </div>
 
-                {/* Quick Add Plan Button */}
-                <button onClick={() => handleOpenAdd(selectedDate)} className="add-action-btn">
-                    <Plus size={15} />
-                    <span>Plan Day</span>
-                </button>
+                {/* Quick Action Group: Paid Proofs Audit + Plan Day */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
+                    <button
+                        type="button"
+                        onClick={() => setShowAuditModal(true)}
+                        style={{
+                            padding: '6px 10px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            borderRadius: '8px',
+                            border: `1px solid ${missingProofCount > 0 ? 'rgba(245, 158, 11, 0.45)' : 'rgba(16, 185, 129, 0.35)'}`,
+                            backgroundColor: missingProofCount > 0 ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.1)',
+                            color: missingProofCount > 0 ? '#fbbf24' : '#34d399',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            whiteSpace: 'nowrap'
+                        }}
+                        title="View all already-paid payments and upload missing screenshots"
+                    >
+                        <Camera size={13} />
+                        <span>{missingProofCount > 0 ? `Upload Proofs (${missingProofCount})` : 'Paid Proofs'}</span>
+                    </button>
+
+                    <button onClick={() => handleOpenAdd(selectedDate)} className="add-action-btn" style={{ marginLeft: 0 }}>
+                        <Plus size={15} />
+                        <span>Plan Day</span>
+                    </button>
+                </div>
             </div>
 
             {/* Filter Pills & Search Bar (Mobile Friendly Scrollable Row) */}
@@ -1230,8 +1314,15 @@ export default function DayPlannerTab() {
                                                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                 {card.prefix}{card.title}
                                                             </span>
-                                                            {isNewEraItem && <ExternalLink size={9} style={{ opacity: 0.7, flexShrink: 0 }} />}
-                                                            {isRentalItem && <Receipt size={9} style={{ opacity: 0.85, flexShrink: 0 }} />}
+                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
+                                                                {item.reminder_type === 'payment' && item.status === 'completed' && (
+                                                                    item.payment_screenshot_url
+                                                                        ? <Camera size={9} style={{ color: '#10b981', opacity: 0.9 }} title="Screenshot attached" />
+                                                                        : <Camera size={9} style={{ color: '#f59e0b', opacity: 0.9 }} title="Screenshot missing" />
+                                                                )}
+                                                                {isNewEraItem && <ExternalLink size={9} style={{ opacity: 0.7, flexShrink: 0 }} />}
+                                                                {isRentalItem && <Receipt size={9} style={{ opacity: 0.85, flexShrink: 0 }} />}
+                                                            </span>
                                                         </div>
                                                         {card.sub && (
                                                             <div className="mini-card-sub" style={{ color: card.subColor }}>
@@ -1386,6 +1477,7 @@ export default function DayPlannerTab() {
                                                     key={item.id}
                                                     item={item}
                                                     onToggleComplete={handleToggleComplete}
+                                                    onOpenProofModal={handleOpenProofModal}
                                                     onEdit={handleOpenEdit}
                                                     onDelete={handleDeleteItem}
                                                     onOpenRentReceipts={setSelectedRentalForReceipts}
@@ -1466,6 +1558,7 @@ export default function DayPlannerTab() {
                                         key={item.id}
                                         item={item}
                                         onToggleComplete={handleToggleComplete}
+                                        onOpenProofModal={handleOpenProofModal}
                                         onEdit={handleOpenEdit}
                                         onDelete={handleDeleteItem}
                                         onOpenRentReceipts={setSelectedRentalForReceipts}
@@ -1487,6 +1580,32 @@ export default function DayPlannerTab() {
                     onSave={handleSavePlan}
                     initialDate={modalInitialDate}
                     editItem={editingItem}
+                />
+            )}
+
+            {/* Payment Settlement / Proof Upload Modal */}
+            {proofModalState.isOpen && (
+                <PaymentProofModal
+                    isOpen={proofModalState.isOpen}
+                    item={proofModalState.item}
+                    mode={proofModalState.mode}
+                    onClose={() => setProofModalState({ isOpen: false, item: null, mode: 'mark_paid', onAfterSave: null })}
+                    onSave={handleSavePaymentProof}
+                />
+            )}
+
+            {/* Historical Paid Payments & Missing Screenshot Audit Modal */}
+            {showAuditModal && (
+                <PaidProofsAuditModal
+                    isOpen={showAuditModal}
+                    onClose={() => setShowAuditModal(false)}
+                    onOpenProofModal={(auditItem, refreshAuditFn) => {
+                        handleOpenProofModal(auditItem, refreshAuditFn);
+                    }}
+                    onRefreshParent={() => {
+                        fetchItems();
+                        fetchMissingProofCount();
+                    }}
                 />
             )}
 
@@ -1529,7 +1648,7 @@ export default function DayPlannerTab() {
 }
 
 // Compact Mobile-First Card for Each Planned Item
-function MobilePlanCardItem({ item, onToggleComplete, onEdit, onDelete, onOpenRentReceipts, onOpenExtendRental, onOpenTerminateRental }) {
+function MobilePlanCardItem({ item, onToggleComplete, onOpenProofModal, onEdit, onDelete, onOpenRentReceipts, onOpenExtendRental, onOpenTerminateRental }) {
     const isPayment = item.reminder_type === 'payment';
     const isVisit = item.reminder_type === 'visit';
     const isCompleted = item.status === 'completed';
@@ -1538,6 +1657,10 @@ function MobilePlanCardItem({ item, onToggleComplete, onEdit, onDelete, onOpenRe
     const isContractEndCall = Boolean(item.metadata?.is_contract_end_call || item.source === 'rental_contract_end');
 
     const direction = item.metadata?.direction || 'payable';
+    const expectedAmt = Number(item.expected_amount ?? item.metadata?.expected_amount ?? item.amount ?? 0);
+    const actualAmt = Number(item.paid_amount ?? item.amount ?? 0);
+    const hasAmountDiff = isPayment && isCompleted && expectedAmt > 0 && Math.abs(actualAmt - expectedAmt) >= 0.01;
+    const hasScreenshot = Boolean(item.payment_screenshot_url);
 
     const typeColor = isContractEndCall
         ? '#f59e0b'
@@ -1590,7 +1713,7 @@ function MobilePlanCardItem({ item, onToggleComplete, onEdit, onDelete, onOpenRe
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px',
-                opacity: isCompleted ? 0.65 : 1,
+                opacity: isCompleted ? (isPayment && !hasScreenshot ? 0.96 : 0.84) : 1,
                 boxSizing: 'border-box',
                 cursor: (isContractEndCall || isRental || isNewEra) ? 'pointer' : 'default',
                 transition: 'border-color 0.15s ease, background-color 0.15s ease'
@@ -1969,15 +2092,21 @@ function MobilePlanCardItem({ item, onToggleComplete, onEdit, onDelete, onOpenRe
                     )}
                 </div>
 
-                {/* Prominent Payment Amount */}
+                {/* Prominent Payment Amount (+ Adjusted Scheduled indicator if paid less or more) */}
                 {isPayment && (
-                    <div style={{
-                        fontSize: '14px',
-                        fontWeight: 700,
-                        color: isCompleted ? '#10b981' : (direction === 'payable' ? '#ef4444' : '#10b981'),
-                        whiteSpace: 'nowrap'
-                    }}>
-                        {isCompleted ? '✓ ' : (direction === 'payable' ? '-' : '+')}{formatCurrency(item.amount)}
+                    <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{
+                            fontSize: '14px',
+                            fontWeight: 700,
+                            color: isCompleted ? '#10b981' : (direction === 'payable' ? '#ef4444' : '#10b981')
+                        }}>
+                            {isCompleted ? '✓ ' : (direction === 'payable' ? '-' : '+')}{formatCurrency(item.amount)}
+                        </div>
+                        {hasAmountDiff && (
+                            <div style={{ fontSize: '10px', color: '#fbbf24', fontWeight: 600 }}>
+                                Sch: {formatCurrency(expectedAmt)}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -2034,6 +2163,134 @@ function MobilePlanCardItem({ item, onToggleComplete, onEdit, onDelete, onOpenRe
             {item.description && (
                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: '2px' }}>
                     "{item.description}"
+                </div>
+            )}
+
+            {/* Paid Settlement Details: Description & Screenshot Proof Bar */}
+            {isPayment && isCompleted && (
+                <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        marginTop: '4px',
+                        paddingTop: '6px',
+                        borderTop: '1px dashed rgba(255, 255, 255, 0.1)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px'
+                    }}
+                >
+                    {item.payment_description && (
+                        <div style={{
+                            fontSize: '11px',
+                            color: '#a7f3d0',
+                            backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                            border: '1px solid rgba(16, 185, 129, 0.2)',
+                            borderRadius: '5px',
+                            padding: '4px 8px',
+                            lineHeight: 1.35
+                        }}>
+                            <strong>Payment Note:</strong> {item.payment_description}
+                        </div>
+                    )}
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                        {hasScreenshot ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                {!item.payment_screenshot_url.toLowerCase().includes('.pdf') && (
+                                    <a
+                                        href={item.payment_screenshot_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        style={{ display: 'inline-flex', alignItems: 'center' }}
+                                        title="View full screenshot"
+                                    >
+                                        <img
+                                            src={item.payment_screenshot_url}
+                                            alt="Proof"
+                                            style={{
+                                                width: '26px',
+                                                height: '26px',
+                                                objectFit: 'cover',
+                                                borderRadius: '4px',
+                                                border: '1px solid rgba(16, 185, 129, 0.4)'
+                                            }}
+                                        />
+                                    </a>
+                                )}
+                                <a
+                                    href={item.payment_screenshot_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{
+                                        fontSize: '11px',
+                                        color: '#10b981',
+                                        fontWeight: 600,
+                                        textDecoration: 'none',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        padding: '2px 7px',
+                                        borderRadius: '4px',
+                                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                                        border: '1px solid rgba(16, 185, 129, 0.3)'
+                                    }}
+                                >
+                                    <ImageIcon size={11} />
+                                    View Screenshot
+                                    <ExternalLink size={9} />
+                                </a>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenProofModal && onOpenProofModal(item);
+                                }}
+                                style={{
+                                    fontSize: '11px',
+                                    color: '#fbbf24',
+                                    fontWeight: 700,
+                                    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                                    borderRadius: '5px',
+                                    padding: '3px 8px',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px'
+                                }}
+                            >
+                                <Upload size={11} />
+                                + Upload Screenshot
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenProofModal && onOpenProofModal(item);
+                            }}
+                            style={{
+                                fontSize: '11px',
+                                color: 'var(--text-secondary)',
+                                fontWeight: 600,
+                                backgroundColor: 'var(--bg-elevated)',
+                                border: '1px solid var(--border-primary)',
+                                borderRadius: '5px',
+                                padding: '3px 8px',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                marginLeft: 'auto'
+                            }}
+                        >
+                            <Edit2 size={10} />
+                            {hasScreenshot ? 'Edit Proof / Amt' : 'Add Details / Amt'}
+                        </button>
+                    </div>
                 </div>
             )}
         </div>

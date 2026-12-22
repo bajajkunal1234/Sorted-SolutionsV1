@@ -664,7 +664,20 @@ export async function POST(request) {
 
         // 10. Log Payment
         if (action === 'log_payment') {
-            const { loan_id, repayment_id, member_id, payment_date, amount, principal_portion, interest_portion, source_of_income, notes } = body;
+            const {
+                loan_id,
+                repayment_id,
+                member_id,
+                payment_date,
+                amount,
+                principal_portion,
+                interest_portion,
+                source_of_income,
+                notes,
+                screenshot_url,
+                screenshot_name,
+                mark_as_paid
+            } = body;
 
             // Fetch info for logging
             const { data: loan } = await supabase.from('newera_loans').select('name').eq('id', loan_id).maybeSingle();
@@ -715,16 +728,17 @@ export async function POST(request) {
                     principal_portion: parseFloat(principal_portion),
                     interest_portion: parseFloat(interest_portion),
                     source_of_income,
-                    notes: notes || null
+                    notes: notes || null,
+                    screenshot_url: screenshot_url || null,
+                    screenshot_name: screenshot_name || null
                 })
                 .select()
                 .single();
 
             if (payError) throw payError;
 
-            // If linked to a repayment schedule item, let's update that schedule item status
+            // If linked to a repayment schedule item, update that schedule item status
             if (effectiveRepaymentId) {
-                // Fetch all payments for this schedule item
                 const { data: siblingPayments } = await supabase
                     .from('newera_payments')
                     .select('amount')
@@ -739,7 +753,7 @@ export async function POST(request) {
                 if (repaymentItem) {
                     const totalPaid = (siblingPayments || []).reduce((sum, p) => sum + parseFloat(p.amount), 0);
                     let newStatus = 'unpaid';
-                    if (totalPaid >= parseFloat(repaymentItem.expected_amount)) {
+                    if (mark_as_paid === true || totalPaid >= parseFloat(repaymentItem.expected_amount)) {
                         newStatus = 'paid';
                     } else if (totalPaid > 0) {
                         newStatus = 'partially_paid';
@@ -752,9 +766,98 @@ export async function POST(request) {
                 }
             }
 
-            await logInteraction(supabase, session.member_name, 'log_payment', `Logged payment of ₹${parseFloat(amount).toLocaleString('en-IN')} by ${memberName} for "${loanName}" (Income Source: ${source_of_income})`);
+            await logInteraction(supabase, session.member_name, 'log_payment', `Logged payment of ₹${parseFloat(amount).toLocaleString('en-IN')} by ${memberName} for "${loanName}" (Income Source: ${source_of_income})${screenshot_url ? ' [Screenshot Attached]' : ''}`);
 
             return NextResponse.json({ success: true, payment });
+        }
+
+        // 10.5 Update Existing Payment Log (Edit amount, split, description/notes, screenshot proof)
+        if (action === 'update_payment') {
+            const {
+                paymentId,
+                loan_id,
+                repayment_id,
+                member_id,
+                payment_date,
+                amount,
+                principal_portion,
+                interest_portion,
+                source_of_income,
+                notes,
+                screenshot_url,
+                screenshot_name,
+                mark_as_paid
+            } = body;
+
+            if (!paymentId) {
+                return NextResponse.json({ success: false, error: 'Payment ID required' }, { status: 400 });
+            }
+
+            const { data: oldPay, error: oldErr } = await supabase
+                .from('newera_payments')
+                .select('*')
+                .eq('id', paymentId)
+                .maybeSingle();
+
+            if (oldErr || !oldPay) {
+                return NextResponse.json({ success: false, error: 'Payment record not found' }, { status: 404 });
+            }
+
+            const effectiveRepaymentId = repayment_id !== undefined ? (repayment_id || null) : oldPay.repayment_id;
+            const updateFields = {
+                loan_id: loan_id || oldPay.loan_id,
+                repayment_id: effectiveRepaymentId,
+                member_id: member_id ? parseInt(member_id) : oldPay.member_id,
+                payment_date: payment_date || oldPay.payment_date,
+                amount: amount !== undefined ? parseFloat(amount) : parseFloat(oldPay.amount),
+                principal_portion: principal_portion !== undefined ? parseFloat(principal_portion) : parseFloat(oldPay.principal_portion),
+                interest_portion: interest_portion !== undefined ? parseFloat(interest_portion) : parseFloat(oldPay.interest_portion),
+                source_of_income: source_of_income || oldPay.source_of_income,
+                notes: notes !== undefined ? (notes || null) : oldPay.notes,
+                screenshot_url: screenshot_url !== undefined ? (screenshot_url || null) : oldPay.screenshot_url,
+                screenshot_name: screenshot_name !== undefined ? (screenshot_name || null) : oldPay.screenshot_name
+            };
+
+            const { data: updatedPayment, error: updErr } = await supabase
+                .from('newera_payments')
+                .update(updateFields)
+                .eq('id', paymentId)
+                .select()
+                .single();
+
+            if (updErr) throw updErr;
+
+            // Recalculate repayment status for old & new linked repayment if applicable
+            const affectedRepIds = [...new Set([oldPay.repayment_id, effectiveRepaymentId].filter(Boolean))];
+            for (const repId of affectedRepIds) {
+                const { data: siblingPayments } = await supabase
+                    .from('newera_payments')
+                    .select('amount')
+                    .eq('repayment_id', repId);
+
+                const { data: repaymentItem } = await supabase
+                    .from('newera_repayments')
+                    .select('expected_amount, status')
+                    .eq('id', repId)
+                    .maybeSingle();
+
+                if (repaymentItem) {
+                    const totalPaid = (siblingPayments || []).reduce((sum, p) => sum + parseFloat(p.amount), 0);
+                    let newStatus = 'unpaid';
+                    if (mark_as_paid === true || totalPaid >= parseFloat(repaymentItem.expected_amount) || (repId === effectiveRepaymentId && repaymentItem.status === 'paid' && mark_as_paid !== false && totalPaid > 0)) {
+                        newStatus = 'paid';
+                    } else if (totalPaid > 0) {
+                        newStatus = 'partially_paid';
+                    }
+                    await supabase.from('newera_repayments').update({ status: newStatus }).eq('id', repId);
+                }
+            }
+
+            const { data: loan } = await supabase.from('newera_loans').select('name').eq('id', updateFields.loan_id).maybeSingle();
+            const loanName = loan ? loan.name : 'Unknown';
+            await logInteraction(supabase, session.member_name, 'update_payment', `Updated payment entry of ₹${updateFields.amount.toLocaleString('en-IN')} for "${loanName}"${updateFields.screenshot_url ? ' [Screenshot Attached]' : ''}`);
+
+            return NextResponse.json({ success: true, payment: updatedPayment });
         }
 
         // 11. Delete Payment Log

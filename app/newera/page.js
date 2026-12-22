@@ -28,7 +28,10 @@ import {
     Table,
     Eye,
     SlidersHorizontal,
-    BookOpen
+    BookOpen,
+    Image as ImageIcon,
+    Camera,
+    ExternalLink
 } from 'lucide-react';
 
 const DEFAULT_LIABILITY_COLUMNS = [
@@ -573,6 +576,7 @@ export default function NewEraDashboard() {
 
     const handleLedgerLogPayment = (loan) => {
         setLedgerLoan(null);
+        setEditingPaymentId(null);
         const split = calculatePaymentSplit(loan.id, new Date().toISOString().split('T')[0], '', '');
         setPaymentForm({
             loan_id: loan.id,
@@ -583,9 +587,36 @@ export default function NewEraDashboard() {
             principal_portion: split.principal_portion,
             interest_portion: split.interest_portion,
             source_of_income: 'Business',
-            notes: ''
+            notes: '',
+            screenshot_url: '',
+            screenshot_name: '',
+            mark_as_paid: true
         });
         setAutoBreakdownBadge({ text: split.badgeText, type: split.badgeType });
+        setShowAddPayment(true);
+    };
+
+    const startEditPayment = (payment) => {
+        if (!payment) return;
+        setEditingPaymentId(payment.id);
+        setPaymentForm({
+            loan_id: payment.loan_id || '',
+            repayment_id: payment.repayment_id || '',
+            member_id: payment.member_id || (data.members[0]?.id || ''),
+            payment_date: payment.payment_date || new Date().toISOString().split('T')[0],
+            amount: String(payment.amount ?? ''),
+            principal_portion: String(payment.principal_portion ?? ''),
+            interest_portion: String(payment.interest_portion ?? ''),
+            source_of_income: payment.source_of_income || 'Business',
+            notes: payment.notes || '',
+            screenshot_url: payment.screenshot_url || '',
+            screenshot_name: payment.screenshot_name || '',
+            mark_as_paid: true
+        });
+        setAutoBreakdownBadge({
+            text: `Editing existing payment (${payment.payment_date}) — Upload screenshot, edit description, or adjust paid amount`,
+            type: 'schedule'
+        });
         setShowAddPayment(true);
     };
 
@@ -614,7 +645,10 @@ export default function NewEraDashboard() {
             runningPrincipal: runningPrincipal,
             party: loan.lender,
             source: 'Lender Disbursal',
-            notes: loan.account_number ? `A/C: ${loan.account_number}` : ''
+            notes: loan.account_number ? `A/C: ${loan.account_number}` : '',
+            screenshot_url: null,
+            screenshot_name: null,
+            rawPayment: null
         });
 
         // 2. Payments (sorted ascending by payment_date)
@@ -641,7 +675,10 @@ export default function NewEraDashboard() {
                 runningPrincipal: runningPrincipal,
                 party: member ? member.name : 'Unknown',
                 source: p.source_of_income || 'Direct',
-                notes: p.notes || ''
+                notes: p.notes || '',
+                screenshot_url: p.screenshot_url || null,
+                screenshot_name: p.screenshot_name || null,
+                rawPayment: p
             });
         });
 
@@ -806,7 +843,11 @@ export default function NewEraDashboard() {
     const [paymentsView, setPaymentsView] = useState('table'); // 'table' or 'detail'
     const [selectedDetailPaymentId, setSelectedDetailPaymentId] = useState('');
 
-    // Add Payment Form State
+    // Add / Edit Payment Form State
+    const [editingPaymentId, setEditingPaymentId] = useState(null);
+    const [isUploadingPaymentProof, setIsUploadingPaymentProof] = useState(false);
+    const paymentProofInputRef = useRef(null);
+
     const [paymentForm, setPaymentForm] = useState({
         loan_id: '',
         repayment_id: '',
@@ -816,7 +857,10 @@ export default function NewEraDashboard() {
         principal_portion: '',
         interest_portion: '',
         source_of_income: 'Business',
-        notes: ''
+        notes: '',
+        screenshot_url: '',
+        screenshot_name: '',
+        mark_as_paid: true
     });
 
     const [autoBreakdownBadge, setAutoBreakdownBadge] = useState({ text: '', type: '' });
@@ -1366,20 +1410,75 @@ export default function NewEraDashboard() {
         }
     };
 
+    const handlePaymentScreenshotUpload = async (file) => {
+        if (!file) return;
+        setIsUploadingPaymentProof(true);
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('bucket', 'media');
+            formData.append('folder', 'payment-proofs');
+
+            const res = await fetch('/api/upload', {
+                method: 'POST',
+                body: formData
+            });
+            const result = await res.json();
+            if (result.success) {
+                setPaymentForm(prev => ({
+                    ...prev,
+                    screenshot_url: result.url,
+                    screenshot_name: result.name || file.name || 'payment-proof'
+                }));
+            } else {
+                alert('Upload failed: ' + result.error);
+            }
+        } catch (err) {
+            console.error('Payment proof upload error:', err);
+            alert('An error occurred during screenshot upload.');
+        } finally {
+            setIsUploadingPaymentProof(false);
+        }
+    };
+
+    // Support Ctrl+V image paste inside Log / Edit Payment Modal
+    useEffect(() => {
+        if (!showAddPayment) return;
+        const handlePaste = (e) => {
+            const clipboardItems = e.clipboardData?.items;
+            if (!clipboardItems) return;
+            for (const clipItem of clipboardItems) {
+                if (clipItem.type && clipItem.type.startsWith('image/')) {
+                    const blob = clipItem.getAsFile();
+                    if (blob) {
+                        const file = new File([blob], `pasted-screenshot-${Date.now()}.png`, { type: blob.type || 'image/png' });
+                        handlePaymentScreenshotUpload(file);
+                        e.preventDefault();
+                        break;
+                    }
+                }
+            }
+        };
+        window.addEventListener('paste', handlePaste);
+        return () => window.removeEventListener('paste', handlePaste);
+    }, [showAddPayment]);
+
     const submitLogPayment = async (e) => {
         e.preventDefault();
         try {
+            const payload = editingPaymentId
+                ? { action: 'update_payment', paymentId: editingPaymentId, ...paymentForm }
+                : { action: 'log_payment', ...paymentForm };
+
             const res = await fetch('/api/newera', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'log_payment',
-                    ...paymentForm
-                })
+                body: JSON.stringify(payload)
             });
             const result = await res.json();
             if (result.success) {
                 setShowAddPayment(false);
+                setEditingPaymentId(null);
                 setAutoBreakdownBadge({ text: '', type: '' });
                 // Keep same member and date as default, reset other fields
                 setPaymentForm(prev => ({
@@ -1389,11 +1488,14 @@ export default function NewEraDashboard() {
                     amount: '',
                     principal_portion: '',
                     interest_portion: '',
-                    notes: ''
+                    notes: '',
+                    screenshot_url: '',
+                    screenshot_name: '',
+                    mark_as_paid: true
                 }));
                 fetchDashboardData();
             } else {
-                alert('Error logging payment: ' + result.error);
+                alert('Error saving payment: ' + result.error);
             }
         } catch (err) {
             console.error(err);
@@ -3063,17 +3165,43 @@ export default function NewEraDashboard() {
                                                                                         Notes: {payment.notes}
                                                                                     </span>
                                                                                 )}
+                                                                                {payment.screenshot_url ? (
+                                                                                    <a
+                                                                                        href={payment.screenshot_url}
+                                                                                        target="_blank"
+                                                                                        rel="noopener noreferrer"
+                                                                                        style={{ fontSize: '0.75rem', color: '#34d399', display: 'inline-flex', alignItems: 'center', gap: '0.25rem', marginTop: '0.25rem', textDecoration: 'none', fontWeight: '600' }}
+                                                                                    >
+                                                                                        <ImageIcon size={12} /> View Screenshot →
+                                                                                    </a>
+                                                                                ) : (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => startEditPayment(payment)}
+                                                                                        style={{ fontSize: '0.72rem', color: '#f59e0b', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', marginTop: '0.25rem', fontWeight: '600' }}
+                                                                                    >
+                                                                                        + Upload Payment Screenshot
+                                                                                    </button>
+                                                                                )}
                                                                             </div>
                                                                             <div style={styles.dayDetailItemSide} className="day-detail-item-side">
                                                                                 <strong style={{ fontSize: '1.1rem', color: '#34d399' }}>
                                                                                     ₹{parseFloat(payment.amount).toLocaleString('en-IN')}
                                                                                 </strong>
-                                                                                <button 
-                                                                                    onClick={() => handleDeletePayment(payment.id)}
-                                                                                    style={{ ...styles.payDayBtn, backgroundColor: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.3)' }}
-                                                                                >
-                                                                                    Delete Log
-                                                                                </button>
+                                                                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                                                                    <button 
+                                                                                        onClick={() => startEditPayment(payment)}
+                                                                                        style={{ ...styles.payDayBtn, backgroundColor: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', borderColor: 'rgba(99, 102, 241, 0.3)' }}
+                                                                                    >
+                                                                                        {payment.screenshot_url ? 'Edit / Proof' : '+ Proof'}
+                                                                                    </button>
+                                                                                    <button 
+                                                                                        onClick={() => handleDeletePayment(payment.id)}
+                                                                                        style={{ ...styles.payDayBtn, backgroundColor: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.3)' }}
+                                                                                    >
+                                                                                        Delete
+                                                                                    </button>
+                                                                                </div>
                                                                             </div>
                                                                         </div>
                                                                     );
@@ -3091,6 +3219,7 @@ export default function NewEraDashboard() {
                                                             <div style={styles.dayDetailList}>
                                                                 {selectedDayRepayments.map(repayment => {
                                                                     const loan = data.loans.find(l => l.id === repayment.loan_id);
+                                                                    const linkedPay = data.payments.find(p => p.repayment_id === repayment.id);
                                                                     return (
                                                                         <div key={repayment.id} style={styles.dayDetailItem} className="day-detail-item">
                                                                             <div style={styles.dayDetailItemMain}>
@@ -3118,6 +3247,27 @@ export default function NewEraDashboard() {
                                                                                     Installment #{repayment.installment_number || 'Custom'} • Principal: ₹{parseFloat(repayment.expected_principal).toLocaleString('en-IN')} • Interest: ₹{parseFloat(repayment.expected_interest).toLocaleString('en-IN')}
                                                                                 </span>
                                                                                 {repayment.notes && <span style={{ fontSize: '0.75rem', color: '#f59e0b', fontStyle: 'italic', marginTop: '0.15rem' }}>Notes: {repayment.notes}</span>}
+                                                                                {linkedPay && (
+                                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem', fontSize: '0.75rem' }}>
+                                                                                        <span style={{ color: '#34d399', fontWeight: '600' }}>
+                                                                                            Paid: ₹{parseFloat(linkedPay.amount).toLocaleString('en-IN')}
+                                                                                        </span>
+                                                                                        {linkedPay.notes && <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>"{linkedPay.notes}"</span>}
+                                                                                        {linkedPay.screenshot_url ? (
+                                                                                            <a href={linkedPay.screenshot_url} target="_blank" rel="noopener noreferrer" style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: '600' }}>
+                                                                                                📷 View Proof →
+                                                                                            </a>
+                                                                                        ) : (
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => startEditPayment(linkedPay)}
+                                                                                                style={{ color: '#f59e0b', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.72rem', fontWeight: '600' }}
+                                                                                            >
+                                                                                                + Upload Screenshot
+                                                                                            </button>
+                                                                                        )}
+                                                                                    </div>
+                                                                                )}
                                                                             </div>
                                                                             <div style={styles.dayDetailItemSide} className="day-detail-item-side">
                                                                                 <strong style={{ fontSize: '1.1rem', color: '#f59e0b' }}>₹{parseFloat(repayment.expected_amount).toLocaleString('en-IN')}</strong>
@@ -3132,10 +3282,20 @@ export default function NewEraDashboard() {
                                                                                     }}>
                                                                                         {repayment.status.toUpperCase()}
                                                                                     </span>
+                                                                                    {linkedPay && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => startEditPayment(linkedPay)}
+                                                                                            style={{ ...styles.payDayBtn, backgroundColor: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', borderColor: 'rgba(99, 102, 241, 0.3)' }}
+                                                                                        >
+                                                                                            {linkedPay.screenshot_url ? 'Edit Proof' : '+ Upload Proof'}
+                                                                                        </button>
+                                                                                    )}
                                                                                     {repayment.status !== 'paid' && (
                                                                                         <>
                                                                                             <button 
                                                                                                 onClick={() => {
+                                                                                                    setEditingPaymentId(null);
                                                                                                     const activeM = data.members.find(m => m.name === activeMember);
                                                                                                     const instLabel = repayment.installment_number ? `Inst #${repayment.installment_number}` : 'Installment';
                                                                                                     setPaymentForm({
@@ -3147,7 +3307,10 @@ export default function NewEraDashboard() {
                                                                                                         principal_portion: String(repayment.expected_principal),
                                                                                                         interest_portion: String(repayment.expected_interest),
                                                                                                         source_of_income: 'Business',
-                                                                                                        notes: `Repayment of installment #${repayment.installment_number}`
+                                                                                                        notes: `Repayment of installment #${repayment.installment_number}`,
+                                                                                                        screenshot_url: '',
+                                                                                                        screenshot_name: '',
+                                                                                                        mark_as_paid: true
                                                                                                     });
                                                                                                     setAutoBreakdownBadge({
                                                                                                         text: `Auto-read from Statement Schedule: ${instLabel} (Due ${repayment.due_date}) — Interest ₹${Math.round(parseFloat(repayment.expected_interest)).toLocaleString('en-IN')}, Principal ₹${Math.round(parseFloat(repayment.expected_principal)).toLocaleString('en-IN')}`,
@@ -3278,12 +3441,20 @@ export default function NewEraDashboard() {
                                             <tbody>
                                                 {displayedRepayments.map(repayment => {
                                                     const loan = data.loans.find(l => l.id === repayment.loan_id);
+                                                    const linkedPay = data.payments.find(p => p.repayment_id === repayment.id);
                                                     return (
                                                         <tr key={repayment.id}>
                                                             <td><strong>{loan ? loan.name : 'Unknown'}</strong></td>
                                                             <td>{repayment.due_date}</td>
                                                             <td>{repayment.installment_number || 'Custom'}</td>
-                                                            <td>₹{parseFloat(repayment.expected_amount).toLocaleString('en-IN')}</td>
+                                                            <td>
+                                                                <div>₹{parseFloat(repayment.expected_amount).toLocaleString('en-IN')}</div>
+                                                                {linkedPay && Math.abs(parseFloat(linkedPay.amount || 0) - parseFloat(repayment.expected_amount || 0)) >= 0.01 && (
+                                                                    <div style={{ fontSize: '0.7rem', color: '#34d399', fontWeight: '600' }}>
+                                                                        Paid: ₹{parseFloat(linkedPay.amount).toLocaleString('en-IN')}
+                                                                    </div>
+                                                                )}
+                                                            </td>
                                                             <td>₹{parseFloat(repayment.expected_principal).toLocaleString('en-IN')}</td>
                                                             <td>₹{parseFloat(repayment.expected_interest).toLocaleString('en-IN')}</td>
                                                             <td>
@@ -3316,37 +3487,63 @@ export default function NewEraDashboard() {
                                                                             </span>
                                                                         );
                                                                     })()}
-                                                                    <span style={styles.tableNotes}>{repayment.notes || '—'}</span>
+                                                                    <span style={styles.tableNotes}>{repayment.notes || (linkedPay?.notes || '—')}</span>
                                                                 </div>
                                                             </td>
                                                             <td>
                                                                 <div style={styles.tableActionsRow}>
-                                                                    <button 
-                                                                        onClick={() => {
-                                                                            const activeM = data.members.find(m => m.name === activeMember);
-                                                                            const instLabel = repayment.installment_number ? `Inst #${repayment.installment_number}` : 'Installment';
-                                                                            setPaymentForm({
-                                                                                loan_id: repayment.loan_id,
-                                                                                repayment_id: repayment.id,
-                                                                                member_id: activeM ? activeM.id : '',
-                                                                                payment_date: new Date().toISOString().split('T')[0],
-                                                                                amount: String(repayment.expected_amount),
-                                                                                principal_portion: String(repayment.expected_principal),
-                                                                                interest_portion: String(repayment.expected_interest),
-                                                                                source_of_income: 'Business',
-                                                                                notes: `Repayment of installment #${repayment.installment_number}`
-                                                                            });
-                                                                            setAutoBreakdownBadge({
-                                                                                text: `Auto-read from Statement Schedule: ${instLabel} (Due ${repayment.due_date}) — Interest ₹${Math.round(parseFloat(repayment.expected_interest)).toLocaleString('en-IN')}, Principal ₹${Math.round(parseFloat(repayment.expected_principal)).toLocaleString('en-IN')}`,
-                                                                                type: 'schedule'
-                                                                            });
-                                                                            setShowAddPayment(true);
-                                                                        }} 
-                                                                        style={styles.payScheduleBtn} 
-                                                                        disabled={repayment.status === 'paid'}
-                                                                    >
-                                                                        Log Pay
-                                                                    </button>
+                                                                    {linkedPay ? (
+                                                                        <>
+                                                                            {linkedPay.screenshot_url ? (
+                                                                                <a
+                                                                                    href={linkedPay.screenshot_url}
+                                                                                    target="_blank"
+                                                                                    rel="noopener noreferrer"
+                                                                                    style={{ ...styles.payScheduleBtn, textDecoration: 'none', backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#34d399', borderColor: 'rgba(16, 185, 129, 0.3)' }}
+                                                                                    title="View payment screenshot"
+                                                                                >
+                                                                                    Proof ↗
+                                                                                </a>
+                                                                            ) : null}
+                                                                            <button
+                                                                                onClick={() => startEditPayment(linkedPay)}
+                                                                                style={{ ...styles.payScheduleBtn, backgroundColor: linkedPay.screenshot_url ? 'rgba(99, 102, 241, 0.15)' : 'rgba(245, 158, 11, 0.15)', color: linkedPay.screenshot_url ? '#a5b4fc' : '#fbbf24', borderColor: linkedPay.screenshot_url ? 'rgba(99, 102, 241, 0.3)' : 'rgba(245, 158, 11, 0.3)' }}
+                                                                            >
+                                                                                {linkedPay.screenshot_url ? 'Edit Pay' : '+ Proof'}
+                                                                            </button>
+                                                                        </>
+                                                                    ) : (
+                                                                        <button 
+                                                                            onClick={() => {
+                                                                                setEditingPaymentId(null);
+                                                                                const activeM = data.members.find(m => m.name === activeMember);
+                                                                                const instLabel = repayment.installment_number ? `Inst #${repayment.installment_number}` : 'Installment';
+                                                                                setPaymentForm({
+                                                                                    loan_id: repayment.loan_id,
+                                                                                    repayment_id: repayment.id,
+                                                                                    member_id: activeM ? activeM.id : '',
+                                                                                    payment_date: new Date().toISOString().split('T')[0],
+                                                                                    amount: String(repayment.expected_amount),
+                                                                                    principal_portion: String(repayment.expected_principal),
+                                                                                    interest_portion: String(repayment.expected_interest),
+                                                                                    source_of_income: 'Business',
+                                                                                    notes: `Repayment of installment #${repayment.installment_number}`,
+                                                                                    screenshot_url: '',
+                                                                                    screenshot_name: '',
+                                                                                    mark_as_paid: true
+                                                                                });
+                                                                                setAutoBreakdownBadge({
+                                                                                    text: `Auto-read from Statement Schedule: ${instLabel} (Due ${repayment.due_date}) — Interest ₹${Math.round(parseFloat(repayment.expected_interest)).toLocaleString('en-IN')}, Principal ₹${Math.round(parseFloat(repayment.expected_principal)).toLocaleString('en-IN')}`,
+                                                                                    type: 'schedule'
+                                                                                });
+                                                                                setShowAddPayment(true);
+                                                                            }} 
+                                                                            style={styles.payScheduleBtn} 
+                                                                            disabled={repayment.status === 'paid'}
+                                                                        >
+                                                                            Log Pay
+                                                                        </button>
+                                                                    )}
                                                                     {repayment.status !== 'paid' && (
                                                                         <button 
                                                                             onClick={() => {
@@ -3396,6 +3593,7 @@ export default function NewEraDashboard() {
                                     alert('Please add a liability first.');
                                     return;
                                 }
+                                setEditingPaymentId(null);
                                 const firstLoan = data.loans[0];
                                 const activeM = data.members.find(m => m.name === activeMember);
                                 const today = new Date().toISOString().split('T')[0];
@@ -3409,7 +3607,10 @@ export default function NewEraDashboard() {
                                     principal_portion: split.principal_portion,
                                     interest_portion: split.interest_portion,
                                     source_of_income: 'Business',
-                                    notes: ''
+                                    notes: '',
+                                    screenshot_url: '',
+                                    screenshot_name: '',
+                                    mark_as_paid: true
                                 });
                                 setAutoBreakdownBadge({ text: split.badgeText, type: split.badgeType });
                                 setShowAddPayment(true);
@@ -3485,6 +3686,7 @@ export default function NewEraDashboard() {
                                                 <th>Principal Paid</th>
                                                 <th>Interest Paid</th>
                                                 <th>Notes</th>
+                                                <th>Proof</th>
                                                 <th>Action</th>
                                             </tr>
                                         </thead>
@@ -3507,9 +3709,64 @@ export default function NewEraDashboard() {
                                                         <td>₹{parseFloat(payment.interest_portion).toLocaleString('en-IN')}</td>
                                                         <td><span style={styles.tableNotes}>{payment.notes || '—'}</span></td>
                                                         <td>
-                                                            <button onClick={() => handleDeletePayment(payment.id)} style={styles.deleteRowBtn}>
-                                                                <Trash2 size={14} />
-                                                            </button>
+                                                            {payment.screenshot_url ? (
+                                                                <a
+                                                                    href={payment.screenshot_url}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '0.3rem',
+                                                                        fontSize: '0.75rem',
+                                                                        color: '#34d399',
+                                                                        fontWeight: '600',
+                                                                        textDecoration: 'none',
+                                                                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                                                                        padding: '0.2rem 0.45rem',
+                                                                        borderRadius: '0.35rem',
+                                                                        border: '1px solid rgba(16, 185, 129, 0.3)'
+                                                                    }}
+                                                                    title={payment.screenshot_name || 'View Payment Screenshot'}
+                                                                >
+                                                                    <ImageIcon size={12} /> View
+                                                                </a>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => startEditPayment(payment)}
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '0.25rem',
+                                                                        fontSize: '0.72rem',
+                                                                        color: '#fbbf24',
+                                                                        fontWeight: '600',
+                                                                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                                                                        padding: '0.2rem 0.45rem',
+                                                                        borderRadius: '0.35rem',
+                                                                        border: '1px solid rgba(245, 158, 11, 0.3)',
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                >
+                                                                    <Upload size={11} /> + Upload
+                                                                </button>
+                                                            )}
+                                                        </td>
+                                                        <td>
+                                                            <div style={styles.tableActionsRow}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => startEditPayment(payment)}
+                                                                    style={{ ...styles.payScheduleBtn, backgroundColor: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', borderColor: 'rgba(99, 102, 241, 0.3)' }}
+                                                                    title="Edit payment amount, description, or screenshot"
+                                                                >
+                                                                    <Edit size={12} />
+                                                                </button>
+                                                                <button onClick={() => handleDeletePayment(payment.id)} style={styles.deleteRowBtn}>
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            </div>
                                                         </td>
                                                     </tr>
                                                 );
@@ -3566,7 +3823,13 @@ export default function NewEraDashboard() {
                                                             Paid by <strong>{member ? member.name : 'Unknown'}</strong> on <strong>{payment.payment_date}</strong>
                                                         </span>
                                                     </div>
-                                                    <div>
+                                                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                        <button 
+                                                            onClick={() => startEditPayment(payment)} 
+                                                            style={{ ...styles.viewToggleBtn, backgroundColor: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', borderColor: 'rgba(99, 102, 241, 0.3)' }}
+                                                        >
+                                                            <Edit size={14} /> {payment.screenshot_url ? 'Edit / Replace Proof' : '+ Upload Proof'}
+                                                        </button>
                                                         <button 
                                                             onClick={() => handleDeletePayment(payment.id)} 
                                                             style={{ ...styles.viewToggleBtn, backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.2)' }}
@@ -3603,6 +3866,44 @@ export default function NewEraDashboard() {
                                                         </p>
                                                     </div>
                                                 )}
+
+                                                <div style={{ marginTop: '1.25rem', borderTop: '1px solid rgba(255,255,255,0.04)', paddingTop: '1rem' }}>
+                                                    <span style={{ ...styles.detailStatLabel, display: 'block', marginBottom: '0.5rem' }}>Payment Screenshot / Proof</span>
+                                                    {payment.screenshot_url ? (
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap' }}>
+                                                            {!payment.screenshot_url.toLowerCase().includes('.pdf') && (
+                                                                <a href={payment.screenshot_url} target="_blank" rel="noopener noreferrer">
+                                                                    <img
+                                                                        src={payment.screenshot_url}
+                                                                        alt="Payment Proof"
+                                                                        style={{ width: '96px', height: '96px', objectFit: 'cover', borderRadius: '0.5rem', border: '1px solid rgba(16, 185, 129, 0.35)' }}
+                                                                    />
+                                                                </a>
+                                                            )}
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                                                <span style={{ fontSize: '0.85rem', color: '#34d399', fontWeight: '600' }}>
+                                                                    ✓ {payment.screenshot_name || 'Attached Screenshot'}
+                                                                </span>
+                                                                <a
+                                                                    href={payment.screenshot_url}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    style={{ ...styles.payDayBtn, textDecoration: 'none', width: 'fit-content' }}
+                                                                >
+                                                                    View Full Screenshot →
+                                                                </a>
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => startEditPayment(payment)}
+                                                            style={{ ...styles.payDayBtn, backgroundColor: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24', borderColor: 'rgba(245, 158, 11, 0.3)' }}
+                                                        >
+                                                            + Upload Payment Screenshot
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
 
                                             {/* Liability account overview card */}
@@ -4231,14 +4532,17 @@ export default function NewEraDashboard() {
                 </div>
             )}
 
-            {/* 3. Log Repayment Payment Modal */}
+            {/* 3. Log / Edit Repayment Payment Modal */}
             {showAddPayment && (
-                <div style={styles.modalOverlay}>
-                    <div style={styles.modalContent} style={{ ...styles.modalContent, maxWidth: '480px' }}>
+                <div style={{ ...styles.modalOverlay, zIndex: 1200 }}>
+                    <div style={{ ...styles.modalContent, maxWidth: '500px', maxHeight: '92vh', overflowY: 'auto' }}>
                         <div style={styles.modalHeader}>
-                            <h3 style={styles.modalTitle}>Log Repayment Entry</h3>
+                            <h3 style={styles.modalTitle}>
+                                {editingPaymentId ? 'Edit Payment Details & Proof' : 'Log Repayment Entry'}
+                            </h3>
                             <button onClick={() => {
                                 setShowAddPayment(false);
+                                setEditingPaymentId(null);
                                 setAutoBreakdownBadge({ text: '', type: '' });
                             }} style={styles.closeModalBtn}>×</button>
                         </div>
@@ -4310,45 +4614,51 @@ export default function NewEraDashboard() {
                                 </select>
                             </div>
 
-                            <div style={styles.formGroup}>
-                                <label style={styles.formLabel}>Paying Member</label>
-                                <select 
-                                    value={paymentForm.member_id} 
-                                    onChange={e => setPaymentForm(prev => ({ ...prev, member_id: e.target.value }))}
-                                    style={styles.formSelect}
-                                    required
-                                >
-                                    {data.members.map(m => (
-                                        <option key={m.id} value={m.id}>{m.name}</option>
-                                    ))}
-                                </select>
+                            <div style={styles.formGrid} className="form-grid">
+                                <div style={styles.formGroup}>
+                                    <label style={styles.formLabel}>Paying Member</label>
+                                    <select 
+                                        value={paymentForm.member_id} 
+                                        onChange={e => setPaymentForm(prev => ({ ...prev, member_id: e.target.value }))}
+                                        style={styles.formSelect}
+                                        required
+                                    >
+                                        {data.members.map(m => (
+                                            <option key={m.id} value={m.id}>{m.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div style={styles.formGroup}>
+                                    <label style={styles.formLabel}>Payment Date</label>
+                                    <input 
+                                        type="date" 
+                                        value={paymentForm.payment_date} 
+                                        onChange={e => {
+                                            const newDate = e.target.value;
+                                            if (editingPaymentId) {
+                                                setPaymentForm(prev => ({ ...prev, payment_date: newDate }));
+                                            } else {
+                                                const split = calculatePaymentSplit(paymentForm.loan_id, newDate, paymentForm.amount, '');
+                                                setPaymentForm(prev => ({ 
+                                                    ...prev, 
+                                                    payment_date: newDate,
+                                                    repayment_id: split.repayment_id,
+                                                    amount: split.amount || prev.amount,
+                                                    principal_portion: split.principal_portion,
+                                                    interest_portion: split.interest_portion
+                                                }));
+                                                setAutoBreakdownBadge({ text: split.badgeText, type: split.badgeType });
+                                            }
+                                        }}
+                                        style={styles.formInput} 
+                                        required 
+                                    />
+                                </div>
                             </div>
 
                             <div style={styles.formGroup}>
-                                <label style={styles.formLabel}>Payment Date</label>
-                                <input 
-                                    type="date" 
-                                    value={paymentForm.payment_date} 
-                                    onChange={e => {
-                                        const newDate = e.target.value;
-                                        const split = calculatePaymentSplit(paymentForm.loan_id, newDate, paymentForm.amount, '');
-                                        setPaymentForm(prev => ({ 
-                                            ...prev, 
-                                            payment_date: newDate,
-                                            repayment_id: split.repayment_id,
-                                            amount: split.amount || prev.amount,
-                                            principal_portion: split.principal_portion,
-                                            interest_portion: split.interest_portion
-                                        }));
-                                        setAutoBreakdownBadge({ text: split.badgeText, type: split.badgeType });
-                                    }}
-                                    style={styles.formInput} 
-                                    required 
-                                />
-                            </div>
-
-                            <div style={styles.formGroup}>
-                                <label style={styles.formLabel}>Amount Paid</label>
+                                <label style={styles.formLabel}>Amount Paid (Adjust if paid less or more)</label>
                                 <input 
                                     type="number" 
                                     step="any"
@@ -4384,6 +4694,39 @@ export default function NewEraDashboard() {
                                     />
                                 </div>
                             </div>
+
+                            {paymentForm.repayment_id && (() => {
+                                const linkedRep = data.repayments.find(r => r.id === paymentForm.repayment_id);
+                                const expAmt = linkedRep ? parseFloat(linkedRep.expected_amount || 0) : 0;
+                                const paidNum = parseFloat(paymentForm.amount || 0);
+                                if (linkedRep && !isNaN(paidNum) && Math.abs(paidNum - expAmt) >= 0.01) {
+                                    return (
+                                        <label style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '0.5rem',
+                                            fontSize: '0.8rem',
+                                            color: '#cbd5e1',
+                                            marginBottom: '0.75rem',
+                                            padding: '0.5rem 0.7rem',
+                                            borderRadius: '0.375rem',
+                                            backgroundColor: 'rgba(245, 158, 11, 0.08)',
+                                            border: '1px solid rgba(245, 158, 11, 0.25)',
+                                            cursor: 'pointer'
+                                        }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={paymentForm.mark_as_paid !== false}
+                                                onChange={e => setPaymentForm(prev => ({ ...prev, mark_as_paid: e.target.checked }))}
+                                            />
+                                            <span>
+                                                Mark Inst #{linkedRep.installment_number || 'Custom'} as <strong>Paid / Settled</strong> (even though ₹{paidNum.toLocaleString('en-IN')} differs from ₹{expAmt.toLocaleString('en-IN')})
+                                            </span>
+                                        </label>
+                                    );
+                                }
+                                return null;
+                            })()}
 
                             {autoBreakdownBadge?.text && (
                                 <div style={{
@@ -4438,17 +4781,111 @@ export default function NewEraDashboard() {
                             </div>
 
                             <div style={styles.formGroup}>
-                                <label style={styles.formLabel}>Transaction Notes</label>
-                                <input 
-                                    type="text" 
+                                <label style={styles.formLabel}>Description / Transaction Notes</label>
+                                <textarea 
+                                    rows={2}
                                     value={paymentForm.notes} 
                                     onChange={e => setPaymentForm(prev => ({ ...prev, notes: e.target.value }))}
-                                    placeholder="Transaction ID, source accounts etc."
-                                    style={styles.formInput} 
+                                    placeholder="Transaction ID, UPI/Bank details, or note on adjusted amount..."
+                                    style={{ ...styles.formInput, resize: 'vertical' }} 
                                 />
                             </div>
 
-                            <button type="submit" style={styles.modalSubmitBtn}>Confirm Repayment Entry</button>
+                            {/* Payment Screenshot Attachment */}
+                            <div style={styles.formGroup}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                                    <label style={{ ...styles.formLabel, margin: 0 }}>Payment Screenshot / Proof</label>
+                                    <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Supports Ctrl+V paste</span>
+                                </div>
+
+                                {paymentForm.screenshot_url ? (
+                                    <div style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.75rem',
+                                        padding: '0.6rem 0.75rem',
+                                        borderRadius: '0.5rem',
+                                        backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                                        border: '1px solid rgba(16, 185, 129, 0.3)'
+                                    }}>
+                                        {!paymentForm.screenshot_url.toLowerCase().includes('.pdf') && (
+                                            <a href={paymentForm.screenshot_url} target="_blank" rel="noopener noreferrer">
+                                                <img
+                                                    src={paymentForm.screenshot_url}
+                                                    alt="Proof"
+                                                    style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '0.375rem', border: '1px solid rgba(255,255,255,0.12)' }}
+                                                />
+                                            </a>
+                                        )}
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ fontSize: '0.8rem', color: '#34d399', fontWeight: '600' }}>
+                                                ✓ Screenshot Attached
+                                            </div>
+                                            <div style={{ fontSize: '0.72rem', color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                {paymentForm.screenshot_name || 'payment-proof'}
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '0.65rem', marginTop: '0.35rem' }}>
+                                                <a href={paymentForm.screenshot_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.75rem', color: '#38bdf8', textDecoration: 'none', fontWeight: '600' }}>
+                                                    View Full ↗
+                                                </a>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => paymentProofInputRef.current?.click()}
+                                                    disabled={isUploadingPaymentProof}
+                                                    style={{ fontSize: '0.75rem', color: '#a5b4fc', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: '600' }}
+                                                >
+                                                    Replace
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPaymentForm(prev => ({ ...prev, screenshot_url: '', screenshot_name: '' }))}
+                                                    style={{ fontSize: '0.75rem', color: '#ef4444', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: '600' }}
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div
+                                        onClick={() => !isUploadingPaymentProof && paymentProofInputRef.current?.click()}
+                                        style={{
+                                            border: '1.5px dashed rgba(99, 102, 241, 0.45)',
+                                            borderRadius: '0.5rem',
+                                            padding: '0.85rem',
+                                            textAlign: 'center',
+                                            backgroundColor: 'rgba(99, 102, 241, 0.05)',
+                                            cursor: isUploadingPaymentProof ? 'wait' : 'pointer',
+                                            fontSize: '0.8rem',
+                                            color: isUploadingPaymentProof ? '#f59e0b' : '#cbd5e1'
+                                        }}
+                                    >
+                                        {isUploadingPaymentProof
+                                            ? 'Uploading screenshot... Please wait.'
+                                            : '📷 Click to upload or Ctrl+V paste payment screenshot / PDF receipt'}
+                                    </div>
+                                )}
+
+                                <input
+                                    ref={paymentProofInputRef}
+                                    type="file"
+                                    accept="image/*,.pdf"
+                                    style={{ display: 'none' }}
+                                    onChange={e => {
+                                        const f = e.target.files?.[0];
+                                        if (f) handlePaymentScreenshotUpload(f);
+                                        e.target.value = '';
+                                    }}
+                                />
+                            </div>
+
+                            <button
+                                type="submit"
+                                style={styles.modalSubmitBtn}
+                                disabled={isUploadingPaymentProof}
+                            >
+                                {isUploadingPaymentProof ? 'Uploading Screenshot...' : (editingPaymentId ? 'Save Payment Changes' : 'Confirm Repayment Entry')}
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -5204,6 +5641,28 @@ export default function NewEraDashboard() {
                                                                         {entry.notes}
                                                                     </div>
                                                                 )}
+                                                                {entry.type === 'payment' && entry.rawPayment && (
+                                                                    <div style={{ marginTop: '0.2rem' }}>
+                                                                        {entry.screenshot_url ? (
+                                                                            <a
+                                                                                href={entry.screenshot_url}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                                style={{ fontSize: '0.68rem', color: '#34d399', textDecoration: 'none', fontWeight: '600' }}
+                                                                            >
+                                                                                📷 Proof ↗
+                                                                            </a>
+                                                                        ) : (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => startEditPayment(entry.rawPayment)}
+                                                                                style={{ fontSize: '0.68rem', color: '#fbbf24', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: '600' }}
+                                                                            >
+                                                                                + Upload Proof
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                )}
                                                             </td>
                                                         </tr>
                                                     ))}
@@ -5255,7 +5714,7 @@ export default function NewEraDashboard() {
                                             </div>
                                         ) : (
                                             <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', borderRadius: '0.5rem', border: '1px solid rgba(255,255,255,0.06)' }}>
-                                                <table style={{ ...styles.customTable, width: '100%', minWidth: '750px' }}>
+                                                <table style={{ ...styles.customTable, width: '100%', minWidth: '820px' }}>
                                                     <thead>
                                                         <tr style={{ background: 'rgba(15, 23, 42, 0.8)' }}>
                                                             <th style={{ width: '110px' }}>Payment Date</th>
@@ -5265,6 +5724,7 @@ export default function NewEraDashboard() {
                                                             <th style={{ textAlign: 'right', width: '120px' }}>Interest Portion</th>
                                                             <th style={{ textAlign: 'right', width: '120px' }}>Total Paid</th>
                                                             <th>Notes / Reference</th>
+                                                            <th style={{ width: '130px' }}>Proof / Action</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -5300,6 +5760,36 @@ export default function NewEraDashboard() {
                                                                     <td style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
                                                                         {p.notes || '—'}
                                                                     </td>
+                                                                    <td>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                                                            {p.screenshot_url ? (
+                                                                                <a
+                                                                                    href={p.screenshot_url}
+                                                                                    target="_blank"
+                                                                                    rel="noopener noreferrer"
+                                                                                    style={{ fontSize: '0.72rem', color: '#34d399', textDecoration: 'none', fontWeight: '600' }}
+                                                                                >
+                                                                                    View ↗
+                                                                                </a>
+                                                                            ) : null}
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => startEditPayment(p)}
+                                                                                style={{
+                                                                                    fontSize: '0.7rem',
+                                                                                    padding: '0.2rem 0.45rem',
+                                                                                    borderRadius: '0.25rem',
+                                                                                    border: p.screenshot_url ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)',
+                                                                                    backgroundColor: p.screenshot_url ? 'rgba(99, 102, 241, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                                                                                    color: p.screenshot_url ? '#a5b4fc' : '#fbbf24',
+                                                                                    cursor: 'pointer',
+                                                                                    fontWeight: '600'
+                                                                                }}
+                                                                            >
+                                                                                {p.screenshot_url ? 'Edit' : '+ Upload'}
+                                                                            </button>
+                                                                        </div>
+                                                                    </td>
                                                                 </tr>
                                                             );
                                                         })}
@@ -5318,7 +5808,7 @@ export default function NewEraDashboard() {
                                                             <td style={{ textAlign: 'right', fontWeight: '900', color: '#ffffff', fontSize: '0.95rem' }}>
                                                                 ₹{totalPaid.toLocaleString('en-IN')}
                                                             </td>
-                                                            <td></td>
+                                                            <td colSpan={2}></td>
                                                         </tr>
                                                     </tfoot>
                                                 </table>
@@ -5337,7 +5827,7 @@ export default function NewEraDashboard() {
                                             </div>
                                         ) : (
                                             <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', borderRadius: '0.5rem', border: '1px solid rgba(255,255,255,0.06)' }}>
-                                                <table style={{ ...styles.customTable, width: '100%', minWidth: '700px' }}>
+                                                <table style={{ ...styles.customTable, width: '100%', minWidth: '750px' }}>
                                                     <thead>
                                                         <tr style={{ background: 'rgba(15, 23, 42, 0.8)' }}>
                                                             <th style={{ width: '80px' }}>Inst. #</th>
@@ -5347,11 +5837,13 @@ export default function NewEraDashboard() {
                                                             <th style={{ textAlign: 'right', width: '120px' }}>Interest Component</th>
                                                             <th style={{ width: '100px' }}>Status</th>
                                                             <th>Notes</th>
+                                                            <th style={{ width: '120px' }}>Proof</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         {loanRepayments.map((rep, idx) => {
-                                                            const isPaid = (data.payments || []).some(p => p.repayment_id === rep.id);
+                                                            const linkedPay = (data.payments || []).find(p => p.repayment_id === rep.id);
+                                                            const isPaid = rep.status === 'paid' || Boolean(linkedPay);
                                                             return (
                                                                 <tr key={rep.id || idx}>
                                                                     <td style={{ fontWeight: '700', color: '#ffffff' }}>
@@ -5359,7 +5851,12 @@ export default function NewEraDashboard() {
                                                                     </td>
                                                                     <td style={{ fontWeight: '600', color: '#e2e8f0' }}>{rep.due_date}</td>
                                                                     <td style={{ textAlign: 'right', fontWeight: '800', color: '#ffffff' }}>
-                                                                        ₹{Math.round(rep.expected_amount || 0).toLocaleString('en-IN')}
+                                                                        <div>₹{Math.round(rep.expected_amount || 0).toLocaleString('en-IN')}</div>
+                                                                        {linkedPay && Math.abs(parseFloat(linkedPay.amount || 0) - parseFloat(rep.expected_amount || 0)) >= 0.01 && (
+                                                                            <div style={{ fontSize: '0.7rem', color: '#34d399' }}>
+                                                                                Paid: ₹{Math.round(linkedPay.amount).toLocaleString('en-IN')}
+                                                                            </div>
+                                                                        )}
                                                                     </td>
                                                                     <td style={{ textAlign: 'right', fontWeight: '600', color: '#34d399' }}>
                                                                         ₹{Math.round(rep.expected_principal || 0).toLocaleString('en-IN')}
@@ -5379,7 +5876,34 @@ export default function NewEraDashboard() {
                                                                         </span>
                                                                     </td>
                                                                     <td style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                                                                        {rep.notes || '—'}
+                                                                        {rep.notes || (linkedPay?.notes || '—')}
+                                                                    </td>
+                                                                    <td>
+                                                                        {linkedPay ? (
+                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                                                                {linkedPay.screenshot_url && (
+                                                                                    <a href={linkedPay.screenshot_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.72rem', color: '#34d399', textDecoration: 'none', fontWeight: '600' }}>
+                                                                                        View ↗
+                                                                                    </a>
+                                                                                )}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => startEditPayment(linkedPay)}
+                                                                                    style={{
+                                                                                        fontSize: '0.7rem',
+                                                                                        padding: '0.2rem 0.45rem',
+                                                                                        borderRadius: '0.25rem',
+                                                                                        border: linkedPay.screenshot_url ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)',
+                                                                                        backgroundColor: linkedPay.screenshot_url ? 'rgba(99, 102, 241, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                                                                                        color: linkedPay.screenshot_url ? '#a5b4fc' : '#fbbf24',
+                                                                                        cursor: 'pointer',
+                                                                                        fontWeight: '600'
+                                                                                    }}
+                                                                                >
+                                                                                    {linkedPay.screenshot_url ? 'Edit' : '+ Upload'}
+                                                                                </button>
+                                                                            </div>
+                                                                        ) : '—'}
                                                                     </td>
                                                                 </tr>
                                                             );
