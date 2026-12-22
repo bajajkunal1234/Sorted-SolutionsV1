@@ -18,6 +18,7 @@ import {
     discardFailedOfflineItems,
     getPendingOfflineSummary,
 } from '@/lib/offlineSync';
+import { loadPartnerJobDraft, savePartnerJobDraftPatch, clearPartnerJobDraftKeys } from '@/lib/partnerDrafts';
 import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import PartnerRateCardCalculator from './PartnerRateCardCalculator';
 import PartnerCollectPaymentFlow from './PartnerCollectPaymentFlow';
@@ -90,9 +91,12 @@ export default function PartnerJobDetail({
         getPendingOfflineSummary().then(setOfflineSummary).catch(() => {});
     }, []);
 
-    // Arrival & Photo state
-    const [beforePhotos, setBeforePhotos] = useState([]);
-    const [beforeNote, setBeforeNote] = useState('');
+    // Arrival & Photo state (hydrated from persistent local draft)
+    const initialDraft = useMemo(() => loadPartnerJobDraft(initialJob?.id), [initialJob?.id]);
+    const hydratedDraftJobIdRef = useRef(initialJob?.id ? String(initialJob.id) : null);
+
+    const [beforePhotos, setBeforePhotos] = useState(() => (Array.isArray(initialDraft.beforePhotos) ? initialDraft.beforePhotos : []));
+    const [beforeNote, setBeforeNote] = useState(() => (typeof initialDraft.beforeNote === 'string' ? initialDraft.beforeNote : ''));
     const [startOtpCode, setStartOtpCode] = useState('');
     const [gpsStatus, setGpsStatus] = useState({ lat: null, lng: null, distMeters: null, error: null });
 
@@ -108,20 +112,63 @@ export default function PartnerJobDetail({
     const [zeroFeeOverride, setZeroFeeOverride] = useState(false);
 
     // Multi-Visit / Parts Ordered state
-    const [showVisit2Modal, setShowVisit2Modal] = useState(false);
-    const [partPhotos, setPartPhotos] = useState([]);
-    const [repairNote, setRepairNote] = useState('');
+    const [showVisit2Modal, setShowVisit2Modal] = useState(() => initialDraft.openSubModal?.type === 'visit2' && initialJob?.status !== 'closed');
+    const [partPhotos, setPartPhotos] = useState(() => (Array.isArray(initialDraft.partPhotos) ? initialDraft.partPhotos : []));
+    const [repairNote, setRepairNote] = useState(() => (typeof initialDraft.repairNote === 'string' ? initialDraft.repairNote : ''));
     const [visit2Date, setVisit2Date] = useState(() => new Date(Date.now() + 86400000).toISOString().split('T')[0]);
     const [visit2Slot, setVisit2Slot] = useState(VISIT2_SLOTS[0]);
     const [visit2OtpCode, setVisit2OtpCode] = useState('');
 
     // After Photos & Payment / Closure modals
-    const [afterPhotos, setAfterPhotos] = useState([]);
-    const [afterNote, setAfterNote] = useState('');
-    const [paymentModalConfig, setPaymentModalConfig] = useState(null); // { amountLabel, suggestedAmount, maxAllowedAmount, isInspectionOnly }
+    const [afterPhotos, setAfterPhotos] = useState(() => (Array.isArray(initialDraft.afterPhotos) ? initialDraft.afterPhotos : []));
+    const [afterNote, setAfterNote] = useState(() => (typeof initialDraft.afterNote === 'string' ? initialDraft.afterNote : ''));
+    const [paymentModalConfig, setPaymentModalConfig] = useState(() => (
+        initialDraft.openSubModal?.type === 'payment' && initialJob?.status !== 'closed'
+            ? (initialDraft.openSubModal.config || null)
+            : null
+    )); // { amountLabel, suggestedAmount, maxAllowedAmount, isInspectionOnly }
     const [closeModalConfig, setCloseModalConfig] = useState(null); // { isInspectionOnly }
     const [otpFeedbackMsg, setOtpFeedbackMsg] = useState('');
     const [arrivalErrorMsg, setArrivalErrorMsg] = useState('');
+
+    const draftJobId = job?.id || initialJob?.id;
+
+    // Re-hydrate drafts if initialJob switches directly to another job
+    useEffect(() => {
+        const nextId = initialJob?.id ? String(initialJob.id) : null;
+        if (!nextId || hydratedDraftJobIdRef.current === nextId) return;
+        const d = loadPartnerJobDraft(nextId);
+        setBeforePhotos(Array.isArray(d.beforePhotos) ? d.beforePhotos : []);
+        setBeforeNote(typeof d.beforeNote === 'string' ? d.beforeNote : '');
+        setPartPhotos(Array.isArray(d.partPhotos) ? d.partPhotos : []);
+        setRepairNote(typeof d.repairNote === 'string' ? d.repairNote : '');
+        setAfterPhotos(Array.isArray(d.afterPhotos) ? d.afterPhotos : []);
+        setAfterNote(typeof d.afterNote === 'string' ? d.afterNote : '');
+        setShowVisit2Modal(d.openSubModal?.type === 'visit2' && initialJob?.status !== 'closed');
+        setPaymentModalConfig(d.openSubModal?.type === 'payment' && initialJob?.status !== 'closed' ? (d.openSubModal.config || null) : null);
+        hydratedDraftJobIdRef.current = nextId;
+    }, [initialJob?.id, initialJob?.status]);
+
+    // Persist photo / note / active sub-modal drafts continuously so refresh keeps everything intact
+    useEffect(() => {
+        if (!draftJobId || hydratedDraftJobIdRef.current !== String(draftJobId)) return;
+        const openSubModal = job?.status === 'closed'
+            ? null
+            : paymentModalConfig
+                ? { type: 'payment', config: paymentModalConfig }
+                : showVisit2Modal
+                    ? { type: 'visit2' }
+                    : null;
+        savePartnerJobDraftPatch(draftJobId, {
+            beforePhotos,
+            beforeNote,
+            partPhotos,
+            repairNote,
+            afterPhotos,
+            afterNote,
+            openSubModal,
+        });
+    }, [draftJobId, job?.status, beforePhotos, beforeNote, partPhotos, repairNote, afterPhotos, afterNote, paymentModalConfig, showVisit2Modal]);
 
     const beforeCamRef = useRef(null);
     const beforeGalleryRef = useRef(null);
@@ -477,6 +524,7 @@ export default function PartnerJobDetail({
             if (offlineSummary.failedCount > 0) {
                 discardFailedOfflineItems();
             }
+            clearPartnerJobDraftKeys(draftJobId, ['beforePhotos', 'beforeNote']);
             setBeforePhotos([]);
             setBeforeNote('');
             setStartOtpCode('');
@@ -523,7 +571,7 @@ export default function PartnerJobDetail({
     const receipts = job?.receipts || [];
     const totalPaid = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
     const activeInvoice = (job?.sales_invoices || []).find(inv => inv.status !== 'cancelled') || null;
-    const hasAfterPhotos = Boolean((job?.interactions || []).some(i => i.type === 'after-photos-uploaded')) || afterPhotos.length > 0;
+    const hasAfterPhotos = Boolean((job?.interactions || []).some(i => i.type === 'after-photos-uploaded'));
 
     const approvedTotal = Number(latestApprovedRevision?.subtotal || 0);
     const remainingQuoteBalance = Math.max(0, approvedTotal - totalPaid);
@@ -918,8 +966,17 @@ export default function PartnerJobDetail({
                                                         try {
                                                             const resolved = await resolveOfflineMediaUrls(afterPhotos);
                                                             setAfterPhotos(resolved.urls);
-                                                            await callPartnerJobApi({ action: 'upload_after_photos', afterPhotos: resolved.urls, afterNote });
+                                                            const res = await callPartnerJobApi({ action: 'upload_after_photos', afterPhotos: resolved.urls, afterNote });
+                                                            if (res?.queued) {
+                                                                alert('Device is offline — After photos saved locally & queued to upload when signal returns.');
+                                                                refreshOfflineSummary();
+                                                                return;
+                                                            }
+                                                            clearPartnerJobDraftKeys(draftJobId, ['afterPhotos', 'afterNote']);
+                                                            setAfterPhotos([]);
+                                                            setAfterNote('');
                                                             await fetchDetail();
+                                                            if (onJobUpdate) onJobUpdate();
                                                         } catch (err) { alert(err.message); }
                                                         finally { setBusyAction(false); }
                                                     }}
@@ -1132,7 +1189,10 @@ export default function PartnerJobDetail({
                                     const resolved = partPhotos.length > 0
                                         ? await resolveOfflineMediaUrls(partPhotos)
                                         : { urls: [] };
-                                    await callPartnerJobApi({
+                                    if (resolved.urls.length > 0) {
+                                        setPartPhotos(resolved.urls);
+                                    }
+                                    const res = await callPartnerJobApi({
                                         action: 'request_visit2',
                                         repairNote,
                                         partPhotos: resolved.urls,
@@ -1140,6 +1200,14 @@ export default function PartnerJobDetail({
                                         visit2Slot,
                                         otpCode: visit2OtpCode.trim(),
                                     });
+                                    if (res?.queued) {
+                                        alert('Device is offline — Visit 2 request & part photos queued for sync.');
+                                        refreshOfflineSummary();
+                                        return;
+                                    }
+                                    clearPartnerJobDraftKeys(draftJobId, ['partPhotos', 'repairNote', 'openSubModal']);
+                                    setPartPhotos([]);
+                                    setRepairNote('');
                                     setShowVisit2Modal(false);
                                     await fetchDetail();
                                     if (onJobUpdate) onJobUpdate();
@@ -1183,6 +1251,7 @@ export default function PartnerJobDetail({
                     onSuccess={async (res) => {
                         const wasInsp = paymentModalConfig.isInspectionOnly;
                         const wasFull = ['full', 'final', 'inspection'].includes(paymentModalConfig.amountLabel);
+                        clearPartnerJobDraftKeys(draftJobId, ['paymentDraft', 'openSubModal']);
                         await fetchDetail();
                         if (onJobUpdate) onJobUpdate();
                         if (res?.belowNegativeLimit) {
@@ -1192,7 +1261,10 @@ export default function PartnerJobDetail({
                             setCloseModalConfig({ isInspectionOnly: wasInsp });
                         }
                     }}
-                    onClose={() => setPaymentModalConfig(null)}
+                    onClose={() => {
+                        clearPartnerJobDraftKeys(draftJobId, ['openSubModal']);
+                        setPaymentModalConfig(null);
+                    }}
                 />
             )}
 

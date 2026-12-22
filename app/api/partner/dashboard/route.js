@@ -331,6 +331,86 @@ export async function GET(request) {
 
         const unreadNotifications = (notifRes.data || []).filter(n => !n.is_read).length;
 
+        // Build recent collected payments across all partner jobs (ongoing & closed) so Money tab shows Cash Wallet Impact / Online Settlement details
+        const partnerJobMap = new Map();
+        [...allAssignedJobs, ...closedJobs].forEach(j => {
+            if (j?.id) partnerJobMap.set(String(j.id), j);
+        });
+        const partnerJobIds = Array.from(partnerJobMap.keys()).slice(0, 200);
+        let collectedPayments = [];
+        const inspectionSortedCut = Number(settings.finance?.inspectionFeeSortedPercent ?? 0);
+
+        if (isEligibleForJobs && partnerJobIds.length > 0) {
+            const [{ data: receiptsData }, { data: paymentInteractions }] = await Promise.all([
+                supabase
+                    .from('receipt_vouchers')
+                    .select('id, receipt_number, date, account_name, amount, payment_mode, reference_number, narration, status, job_id, created_at')
+                    .in('job_id', partnerJobIds)
+                    .order('created_at', { ascending: false })
+                    .limit(50),
+                supabase
+                    .from('job_interactions')
+                    .select('id, job_id, message, metadata, created_at')
+                    .in('job_id', partnerJobIds)
+                    .eq('type', 'payment-received')
+                    .order('created_at', { ascending: false })
+                    .limit(60),
+            ]);
+
+            const walletTxs = walletTxRes.data || [];
+            collectedPayments = (receiptsData || []).map(r => {
+                const j = partnerJobMap.get(String(r.job_id));
+                const ix = (paymentInteractions || []).find(i =>
+                    String(i.metadata?.receipt_id || '') === String(r.id) ||
+                    String(i.metadata?.receipt_number || '') === String(r.receipt_number) ||
+                    (String(i.job_id) === String(r.job_id) && Math.abs(Number(i.metadata?.amount || 0) - Number(r.amount || 0)) < 0.01)
+                );
+                const mode = r.payment_mode || (ix?.metadata?.is_partner_cash ? 'Cash' : 'Online');
+                const isCash = String(mode).toLowerCase() === 'cash';
+                const amt = Number(r.amount || 0);
+                const amountLabel = ix?.metadata?.amount_label || 'payment';
+                const isInspection = amountLabel === 'inspection';
+                const sharePct = isInspection
+                    ? Math.max(0, 100 - inspectionSortedCut)
+                    : jobSharePercent;
+                const estShare = Math.round(((amt * sharePct) / 100) * 100) / 100;
+                const cashDebitTx = isCash
+                    ? walletTxs.find(tx =>
+                        tx.tx_type === 'cash_collection_debit' &&
+                        (String(tx.reference_id || '') === String(r.receipt_number) || String(tx.job_id || '') === String(r.job_id))
+                    ) || null
+                    : null;
+                const shareCreditTx = walletTxs.find(tx =>
+                    ['partner_share_credit', 'inspection_payout'].includes(tx.tx_type) &&
+                    String(tx.job_id || '') === String(r.job_id)
+                ) || null;
+
+                return {
+                    id: r.id,
+                    receipt_number: r.receipt_number,
+                    job_id: r.job_id,
+                    job_number: j?.job_number || r.reference_number || '',
+                    customer_name: j?.customer_name || r.account_name || 'Customer',
+                    job_status: j?.canonical_status || j?.status || '',
+                    settlement_status: j?.settlement_status || 'pending',
+                    amount: amt,
+                    payment_mode: mode,
+                    is_cash: isCash,
+                    amount_label: amountLabel,
+                    is_inspection_only: isInspection,
+                    share_percent: sharePct,
+                    estimated_partner_share: estShare,
+                    status: r.status || 'pending_verification',
+                    narration: r.narration || '',
+                    attachments: Array.isArray(ix?.metadata?.attachments) ? ix.metadata.attachments : [],
+                    wallet_debit_tx: cashDebitTx,
+                    wallet_share_tx: shareCreditTx,
+                    date: r.date,
+                    created_at: r.created_at || r.date,
+                };
+            });
+        }
+
         return NextResponse.json({
             success: true,
             todayYMD,
@@ -374,6 +454,8 @@ export async function GET(request) {
                 onboardingFee: Number(tierPolicy.onboardingFee || 0),
                 commissionCapPercent: Number(tierPolicy.commissionCapPercent || 0),
                 transactions: walletTxRes.data || [],
+                collectedPayments,
+                inspectionFeeSortedPercent: inspectionSortedCut,
                 recentInvoices: invoicesRes.data || [],
                 recentJobsBreakdown: closedJobs.slice(0, 12),
                 settlementBatches: settlementBatchesRes?.data || [],

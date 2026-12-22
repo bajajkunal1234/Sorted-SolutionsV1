@@ -7,8 +7,8 @@ import {
     Calendar, HelpCircle, X, CheckCircle2,
     MapPin, ShieldCheck, LogOut, Phone, MessageCircle,
     Sparkles, Lock, Award, IndianRupee, RefreshCw, Loader2, User,
-    SlidersHorizontal, ChevronDown, Check, Briefcase, Ban, PauseCircle,
-    WifiOff, CreditCard, Smartphone, Wifi
+    SlidersHorizontal, ChevronDown, ChevronRight, Check, Briefcase, Ban, PauseCircle,
+    WifiOff, CreditCard, Smartphone, Wifi, Banknote, QrCode, Link2
 } from 'lucide-react';
 import {
     DEFAULT_PARTNER_SETTINGS,
@@ -23,8 +23,10 @@ import {
 import { JOB_STATUSES } from '@/lib/jobStatuses';
 import PartnerOnboardingWizard from './PartnerOnboardingWizard';
 import PartnerJobDetail from './PartnerJobDetail';
+import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import { loadRazorpayScript } from '@/lib/razorpayClient';
 import { apiCall, getCachedJson, getPendingOfflineSummary, syncOfflineQueue, discardFailedOfflineItems } from '@/lib/offlineSync';
+import { loadPartnerActiveView, savePartnerActiveView } from '@/lib/partnerDrafts';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 
 function isNativeCapacitor() {
@@ -122,6 +124,7 @@ export default function PartnerApp() {
     const [showCoverageModal, setShowCoverageModal] = useState(false);
     const [showTopupModal, setShowTopupModal] = useState(false);
     const [showAppHealthModal, setShowAppHealthModal] = useState(false);
+    const [selectedMoneyItem, setSelectedMoneyItem] = useState(null);
     const [activeJobModal, setActiveJobModal] = useState(null);
 
     // Action Feedback States
@@ -140,6 +143,7 @@ export default function PartnerApp() {
         batteryOptimizedIgnored: null,
     });
     const pendingDeepLinkJobIdRef = useRef(null);
+    const hasFetchedFreshDashRef = useRef(false);
     const activeTabRef = useRef(activeTab);
     useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
 
@@ -269,6 +273,18 @@ export default function PartnerApp() {
                     const parsed = JSON.parse(rawSess);
                     if (parsed?.technicianId && parsed?.session_token) {
                         setSession(parsed);
+                        const savedView = loadPartnerActiveView(parsed.technicianId);
+                        const urlParams = typeof window !== 'undefined'
+                            ? new URLSearchParams(window.location.search || '')
+                            : null;
+                        const urlTab = urlParams?.get('tab');
+                        const urlJobId = urlParams?.get('jobId') || urlParams?.get('job_id');
+                        if (!urlTab && savedView?.tab && ['home', 'new', 'ongoing', 'target', 'money'].includes(savedView.tab)) {
+                            setActiveTab(savedView.tab);
+                        }
+                        if (!urlJobId && savedView?.jobId) {
+                            pendingDeepLinkJobIdRef.current = String(savedView.jobId);
+                        }
                         const cachedPartner = localStorage.getItem(STORAGE_KEY_DATA);
                         if (cachedPartner) {
                             try { setPartner(JSON.parse(cachedPartner)); } catch {}
@@ -319,6 +335,7 @@ export default function PartnerApp() {
             }
             const data = await res.json();
             if (data?.success && (data.partner || data.todayJobs)) {
+                hasFetchedFreshDashRef.current = true;
                 setDashboard(data);
                 if (data.partner) setPartner(data.partner);
                 if (data.settings) setSettings(data.settings);
@@ -382,7 +399,7 @@ export default function PartnerApp() {
         };
     }, [session?.technicianId, fetchDashboard, showToast]);
 
-    // Auto-open deep-linked job once dashboard hydrates
+    // Auto-open deep-linked / refresh-restored job once dashboard hydrates
     useEffect(() => {
         const targetId = pendingDeepLinkJobIdRef.current;
         if (!targetId || !dashboard) return;
@@ -395,8 +412,20 @@ export default function PartnerApp() {
         if (found) {
             pendingDeepLinkJobIdRef.current = null;
             setActiveJobModal(found);
+        } else if (hasFetchedFreshDashRef.current) {
+            // Clear stale pointer if the job is no longer open/assigned after a fresh network hydrate
+            pendingDeepLinkJobIdRef.current = null;
         }
     }, [dashboard]);
+
+    // Persist active tab & open job modal in sessionStorage so refreshes restore where the partner left off
+    useEffect(() => {
+        if (!session?.technicianId || booting) return;
+        savePartnerActiveView(session.technicianId, {
+            tab: activeTab,
+            jobId: activeJobModal?.id || pendingDeepLinkJobIdRef.current || null,
+        });
+    }, [session?.technicianId, booting, activeTab, activeJobModal?.id]);
 
     // Native Capacitor Bridge: Partner Background Service registration + Health Diagnostics + App Resume + Back Button
     const refreshNativeHealth = useCallback(async () => {
@@ -455,6 +484,7 @@ export default function PartnerApp() {
                         fn();
                         return;
                     }
+                    if (selectedMoneyItem) { setSelectedMoneyItem(null); return; }
                     if (showAppHealthModal) { setShowAppHealthModal(false); return; }
                     if (showTopupModal) { setShowTopupModal(false); return; }
                     if (showHelpModal) { setShowHelpModal(false); return; }
@@ -490,7 +520,7 @@ export default function PartnerApp() {
             backListener?.remove?.();
             stateListener?.remove?.();
         };
-    }, [showAppHealthModal, showTopupModal, showHelpModal, showEmergencyModal, showNotificationsModal, showAvailabilityModal, showCoverageModal, drawerOpen, showWizard, fetchDashboard, refreshNativeHealth, showToast]);
+    }, [selectedMoneyItem, showAppHealthModal, showTopupModal, showHelpModal, showEmergencyModal, showNotificationsModal, showAvailabilityModal, showCoverageModal, drawerOpen, showWizard, fetchDashboard, refreshNativeHealth, showToast]);
 
     // Firebase OTP Send (or Static Login OTP for designated test/training partners without SMS)
     const handleSendOtp = async () => {
@@ -1299,10 +1329,12 @@ export default function PartnerApp() {
 
                 {isApproved && activeJobModal ? (
                     <PartnerJobDetail
+                        key={activeJobModal.id}
                         job={activeJobModal}
                         partner={partner}
                         sessionToken={session?.session_token}
                         onClose={() => {
+                            pendingDeepLinkJobIdRef.current = null;
                             setActiveJobModal(null);
                             fetchDashboard();
                         }}
@@ -2025,21 +2057,111 @@ export default function PartnerApp() {
                             </div>
                         )}
 
+                        {/* Collected Job Payments — click to view Cash Wallet Impact / Online Settlement */}
+                        <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>Collected Job Payments</div>
+                                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Tap for settlement info</span>
+                            </div>
+                            {(moneySummary.collectedPayments || []).length === 0 ? (
+                                <div style={{ fontSize: 12.5, color: '#64748b', padding: '10px 0' }}>
+                                    No collected job payments yet. Payments recorded on jobs appear here with Wallet Impact &amp; Settlement details.
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {(moneySummary.collectedPayments || []).map(p => (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => setSelectedMoneyItem({ kind: 'payment', payment: p })}
+                                            style={{
+                                                width: '100%',
+                                                textAlign: 'left',
+                                                background: '#f8fafc',
+                                                border: '1px solid #e2e8f0',
+                                                borderRadius: 11,
+                                                padding: '10px 12px',
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                alignItems: 'center',
+                                                gap: 10,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <div style={{ minWidth: 0 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#0f172a' }}>
+                                                        #{p.job_number || 'JOB'} · {p.customer_name}
+                                                    </span>
+                                                    <span style={{
+                                                        fontSize: 10,
+                                                        fontWeight: 800,
+                                                        padding: '2px 7px',
+                                                        borderRadius: 999,
+                                                        backgroundColor: p.is_cash ? '#fef3c7' : '#d1fae5',
+                                                        color: p.is_cash ? '#92400e' : '#065f46',
+                                                    }}>
+                                                        {p.payment_mode}
+                                                    </span>
+                                                </div>
+                                                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                                                    {p.receipt_number} · {new Date(p.created_at).toLocaleString('en-IN')}
+                                                </div>
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                                <div style={{ textAlign: 'right' }}>
+                                                    <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>
+                                                        ₹{Number(p.amount || 0).toLocaleString('en-IN')}
+                                                    </div>
+                                                    <div style={{ fontSize: 10, fontWeight: 700, color: p.is_cash ? '#b45309' : '#047857' }}>
+                                                        {p.is_cash ? 'Cash Impact' : 'Online Settlement'}
+                                                    </div>
+                                                </div>
+                                                <ChevronRight size={15} color="#64748b" />
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
                         {(moneySummary.recentJobsBreakdown || []).length > 0 && (
                             <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, backgroundColor: '#ffffff' }}>
                                 <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Closed Jobs Share Breakdown</div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    {moneySummary.recentJobsBreakdown.map(j => (
-                                        <div key={j.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                                            <div>
-                                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>#{j.job_number} · {j.customer_name}</div>
-                                                <div style={{ fontSize: 11, color: '#64748b' }}>Bill: ₹{Number(j.amount || 0).toLocaleString('en-IN')} · Settlement: {j.settlement_status || 'pending'}</div>
-                                            </div>
-                                            <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
-                                                +₹{Number(j.partner_share_amount || 0).toLocaleString('en-IN')}
-                                            </div>
-                                        </div>
-                                    ))}
+                                    {moneySummary.recentJobsBreakdown.map(j => {
+                                        const linkedPay = (moneySummary.collectedPayments || []).find(p => String(p.job_id) === String(j.id)) || null;
+                                        return (
+                                            <button
+                                                key={j.id}
+                                                type="button"
+                                                onClick={() => setSelectedMoneyItem(linkedPay ? { kind: 'payment', payment: linkedPay, closedJob: j } : { kind: 'closed_job', job: j })}
+                                                style={{
+                                                    width: '100%',
+                                                    textAlign: 'left',
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    borderBottom: '1px solid #f1f5f9',
+                                                    padding: '0 0 8px',
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <div>
+                                                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>#{j.job_number} · {j.customer_name}</div>
+                                                    <div style={{ fontSize: 11, color: '#64748b' }}>Bill: ₹{Number(j.amount || 0).toLocaleString('en-IN')} · Settlement: {j.settlement_status || 'pending'}</div>
+                                                </div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                                    <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
+                                                        +₹{Number(j.partner_share_amount || 0).toLocaleString('en-IN')}
+                                                    </div>
+                                                    <ChevronRight size={14} color="#94a3b8" />
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}
@@ -2053,19 +2175,45 @@ export default function PartnerApp() {
                                 </div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    {(moneySummary.transactions || []).map(tx => (
-                                        <div key={tx.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                                            <div>
-                                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{tx.description || tx.tx_type}</div>
-                                                <div style={{ fontSize: 11, color: '#64748b' }}>{new Date(tx.created_at).toLocaleString('en-IN')}</div>
-                                            </div>
-                                            <div style={{ fontSize: 13, fontWeight: 800, color: Number(tx.amount) >= 0 ? '#047857' : '#dc2626' }}>
-                                                {tx.tx_type === 'free_lead_grant'
-                                                    ? `${tx.amount} Free`
-                                                    : `${Number(tx.amount) >= 0 ? '+' : ''}₹${tx.amount}`}
-                                            </div>
-                                        </div>
-                                    ))}
+                                    {(moneySummary.transactions || []).map(tx => {
+                                        const linkedPay = (moneySummary.collectedPayments || []).find(p =>
+                                            (tx.reference_id && String(p.receipt_number) === String(tx.reference_id)) ||
+                                            (tx.job_id && String(p.job_id) === String(tx.job_id))
+                                        ) || null;
+                                        return (
+                                            <button
+                                                key={tx.id}
+                                                type="button"
+                                                onClick={() => setSelectedMoneyItem({ kind: 'tx', tx, payment: linkedPay })}
+                                                style={{
+                                                    width: '100%',
+                                                    textAlign: 'left',
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    borderBottom: '1px solid #f1f5f9',
+                                                    padding: '0 0 8px',
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    gap: 8,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <div>
+                                                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{tx.description || tx.tx_type}</div>
+                                                    <div style={{ fontSize: 11, color: '#64748b' }}>{new Date(tx.created_at).toLocaleString('en-IN')}</div>
+                                                </div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                                                    <div style={{ fontSize: 13, fontWeight: 800, color: Number(tx.amount) >= 0 ? '#047857' : '#dc2626' }}>
+                                                        {tx.tx_type === 'free_lead_grant'
+                                                            ? `${tx.amount} Free`
+                                                            : `${Number(tx.amount) >= 0 ? '+' : ''}₹${tx.amount}`}
+                                                    </div>
+                                                    <ChevronRight size={14} color="#94a3b8" />
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -2656,6 +2804,140 @@ export default function PartnerApp() {
                         </div>
                     </div>
                 )}
+
+                {/* ═══════════════ PAYMENT & WALLET IMPACT DETAIL MODAL ═══════════════ */}
+                {selectedMoneyItem && (() => {
+                    const p = selectedMoneyItem.payment || null;
+                    const tx = selectedMoneyItem.tx || null;
+                    const closedJob = selectedMoneyItem.closedJob || selectedMoneyItem.job || null;
+                    const mode = p?.payment_mode || (tx?.tx_type === 'cash_collection_debit' ? 'Cash' : 'Online');
+                    const isCash = p ? p.is_cash : tx?.tx_type === 'cash_collection_debit';
+                    const amt = Number(p?.amount ?? closedJob?.amount ?? Math.abs(Number(tx?.amount || 0)));
+                    const sharePct = Number(p?.share_percent ?? tierCfg.jobSharePercent ?? 70);
+                    const estShare = Number(
+                        p?.estimated_partner_share ??
+                        closedJob?.partner_share_amount ??
+                        Math.round((amt * sharePct) / 100)
+                    );
+                    const isSettled = (p?.settlement_status || closedJob?.settlement_status) === 'settled' || Boolean(p?.wallet_share_tx);
+                    const payoutDay = moneySummary.weeklySettlementDay || 'tuesday';
+                    const balanceAfter = tx?.balance_after ?? p?.wallet_share_tx?.balance_after ?? p?.wallet_debit_tx?.balance_after ?? null;
+                    const showImpactBox = Boolean(
+                        p ||
+                        closedJob ||
+                        ['cash_collection_debit', 'partner_share_credit', 'inspection_payout'].includes(tx?.tx_type)
+                    );
+
+                    return (
+                        <div onClick={() => setSelectedMoneyItem(null)} style={{ position: 'fixed', inset: 0, zIndex: 3500, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                            <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '85dvh', overflowY: 'auto', backgroundColor: '#ffffff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 'calc(22px + env(safe-area-inset-bottom))', display: 'grid', gap: 12 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                        <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                                            {p ? `Payment #${p.job_number || ''}` : closedJob ? `Job #${closedJob.job_number || ''} Settlement` : 'Wallet Activity Details'}
+                                        </h3>
+                                        {(p?.customer_name || closedJob?.customer_name) && (
+                                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                                                {p?.customer_name || closedJob?.customer_name}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <button type="button" onClick={() => setSelectedMoneyItem(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#475569' }}><X size={20} /></button>
+                                </div>
+
+                                <div style={{ padding: 14, borderRadius: 14, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                            {tx && !p ? (tx.description || tx.tx_type) : `${mode} Collection`}
+                                        </div>
+                                        <div style={{ fontSize: 24, fontWeight: 900, color: '#0f172a', marginTop: 2 }}>
+                                            {tx?.tx_type === 'free_lead_grant'
+                                                ? `${tx.amount} Free Leads`
+                                                : `₹${amt.toLocaleString('en-IN')}`}
+                                        </div>
+                                    </div>
+                                    <span style={{
+                                        padding: '4px 10px',
+                                        borderRadius: 999,
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        backgroundColor: isCash ? '#fef3c7' : '#d1fae5',
+                                        color: isCash ? '#92400e' : '#065f46',
+                                    }}>
+                                        {p ? p.payment_mode : closedJob ? 'Job Closed' : (tx?.tx_type || 'Wallet')}
+                                    </span>
+                                </div>
+
+                                {showImpactBox && (
+                                    isCash ? (
+                                        <div style={{ padding: 13, borderRadius: 12, backgroundColor: '#fffbeb', border: '1px solid #fde68a', fontSize: 12.5, color: '#92400e', lineHeight: 1.55 }}>
+                                            <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                                <Wallet size={15} /> Cash-in-Hand Wallet Impact
+                                            </div>
+                                            You retained <strong>₹{amt.toLocaleString('en-IN')}</strong> physical cash. <strong>₹{amt.toLocaleString('en-IN')}</strong> was debited from your Partner Wallet immediately, and your share (<strong>+₹{estShare.toLocaleString('en-IN')}</strong> · {sharePct}%) {isSettled ? 'has been credited on job closure.' : 'credits on job closure.'}
+                                        </div>
+                                    ) : (
+                                        <div style={{ padding: 13, borderRadius: 12, backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', fontSize: 12.5, color: '#065f46', lineHeight: 1.55 }}>
+                                            <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                                <CreditCard size={15} /> Online Settlement
+                                            </div>
+                                            Customer paid Sorted directly via <strong>{mode}</strong>. Your Partner Wallet {isSettled ? `credited +₹${estShare.toLocaleString('en-IN')}` : `credits +₹${estShare.toLocaleString('en-IN')} on closure`} ({sharePct}% share) for Weekly Payout (<span style={{ textTransform: 'capitalize' }}>{payoutDay}</span>).
+                                        </div>
+                                    )
+                                )}
+
+                                <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, display: 'grid', gap: 8, fontSize: 12.5 }}>
+                                    {(p?.receipt_number || tx?.reference_id) && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span style={{ color: '#64748b' }}>Receipt / Ref</span>
+                                            <strong style={{ color: '#0f172a' }}>{p?.receipt_number || tx?.reference_id}</strong>
+                                        </div>
+                                    )}
+                                    {(p || closedJob) && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span style={{ color: '#64748b' }}>Partner Share ({sharePct}%)</span>
+                                            <strong style={{ color: '#047857' }}>+₹{estShare.toLocaleString('en-IN')}</strong>
+                                        </div>
+                                    )}
+                                    {(p?.settlement_status || closedJob?.settlement_status) && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span style={{ color: '#64748b' }}>Settlement Status</span>
+                                            <strong style={{ color: isSettled ? '#047857' : '#b45309', textTransform: 'capitalize' }}>
+                                                {isSettled ? 'Credited / Settled' : (p?.settlement_status || closedJob?.settlement_status || 'Pending Closure')}
+                                            </strong>
+                                        </div>
+                                    )}
+                                    {balanceAfter !== null && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span style={{ color: '#64748b' }}>Wallet Balance After</span>
+                                            <strong style={{ color: '#0f172a' }}>₹{Number(balanceAfter).toLocaleString('en-IN')}</strong>
+                                        </div>
+                                    )}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                        <span style={{ color: '#64748b' }}>Recorded At</span>
+                                        <strong style={{ color: '#0f172a' }}>{new Date(p?.created_at || tx?.created_at || closedJob?.completed_at || Date.now()).toLocaleString('en-IN')}</strong>
+                                    </div>
+                                    {(p?.narration || tx?.description) && (
+                                        <div style={{ paddingTop: 6, borderTop: '1px dashed #e2e8f0', fontSize: 12, color: '#475569' }}>
+                                            {p?.narration || tx?.description}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {(p?.attachments || []).length > 0 && (
+                                    <div>
+                                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>Payment Proof Screenshot</div>
+                                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {p.attachments.map((att, idx) => (
+                                                <SafeAttachmentThumb key={idx} url={att} alt="Payment proof" size={72} borderRadius="10px" border="1px solid #cbd5e1" clickable={true} />
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })()}
 
                 {/* ═══════════════ HELP MODAL ═══════════════ */}
                 {showHelpModal && (

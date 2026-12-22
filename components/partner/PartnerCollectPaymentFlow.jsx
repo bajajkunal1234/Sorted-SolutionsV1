@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { X, Wallet, QrCode, Link2, Banknote, Loader2, CheckCircle2, Camera, AlertTriangle } from 'lucide-react';
-import { uploadOrQueueFile } from '@/lib/offlineSync';
+import { useState, useEffect, useMemo } from 'react';
+import { X, QrCode, Link2, Banknote, Loader2, CheckCircle2, Camera, Upload, AlertTriangle } from 'lucide-react';
+import { uploadOrQueueFile, resolveOfflineMediaUrls } from '@/lib/offlineSync';
+import { loadPartnerJobDraft, savePartnerJobDraftPatch, clearPartnerJobDraftKeys } from '@/lib/partnerDrafts';
+import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 
 export default function PartnerCollectPaymentFlow({
     job,
@@ -12,21 +14,58 @@ export default function PartnerCollectPaymentFlow({
     suggestedAmount = 0,
     maxAllowedAmount = null,
     advanceCapPercent = 50,
-    jobSharePercent = 70,
+    jobSharePercent = 70, // kept for caller compatibility; settlement details move to Money tab
     isInspectionOnly = false,
     onSuccess,
     onClose,
 }) {
-    const [amount, setAmount] = useState(String(suggestedAmount || ''));
-    const [paymentMode, setPaymentMode] = useState('Cash'); // 'Cash' | 'Sorted UPI' | 'Payment Link'
-    const [notes, setNotes] = useState('');
+    const initialDraft = useMemo(() => loadPartnerJobDraft(job?.id)?.paymentDraft || {}, [job?.id]);
+    const isFixedAmount = amountLabel === 'inspection' || amountLabel === 'final' || amountLabel === 'full';
+    const [amount, setAmount] = useState(() => {
+        if (!isFixedAmount && initialDraft.amount !== undefined && initialDraft.amount !== '') {
+            const draftNum = Number(initialDraft.amount);
+            if (maxAllowedAmount === null || (Number.isFinite(draftNum) && draftNum <= maxAllowedAmount + 0.01)) {
+                return String(initialDraft.amount);
+            }
+        }
+        return String(suggestedAmount || '');
+    });
+    const [paymentMode, setPaymentMode] = useState(() => initialDraft.paymentMode || 'Cash'); // 'Cash' | 'Sorted UPI' | 'Payment Link'
+    const [notes, setNotes] = useState(() => initialDraft.notes || '');
     const [paymentQr, setPaymentQr] = useState(null);
-    const [paymentLink, setPaymentLink] = useState(null);
-    const [paymentLinkId, setPaymentLinkId] = useState(null);
+    const [paymentLink, setPaymentLink] = useState(() => initialDraft.paymentLink || null);
+    const [paymentLinkId, setPaymentLinkId] = useState(() => initialDraft.paymentLinkId || null);
     const [creatingLink, setCreatingLink] = useState(false);
     const [checkingLink, setCheckingLink] = useState(false);
-    const [screenshotUrl, setScreenshotUrl] = useState(null);
+    const [screenshotUrl, setScreenshotUrl] = useState(() => initialDraft.screenshotUrl || null);
     const [submitting, setSubmitting] = useState(false);
+
+    useEffect(() => {
+        if (!job?.id) return;
+        const defaultAmt = String(suggestedAmount || '');
+        const hasDraftChanges = Boolean(
+            screenshotUrl ||
+            notes ||
+            paymentLink ||
+            paymentLinkId ||
+            paymentMode !== 'Cash' ||
+            (!isFixedAmount && amount !== defaultAmt)
+        );
+        if (hasDraftChanges) {
+            savePartnerJobDraftPatch(job.id, {
+                paymentDraft: {
+                    amount,
+                    paymentMode,
+                    notes,
+                    screenshotUrl,
+                    paymentLink,
+                    paymentLinkId,
+                },
+            });
+        } else {
+            clearPartnerJobDraftKeys(job.id, ['paymentDraft']);
+        }
+    }, [job?.id, amount, paymentMode, notes, screenshotUrl, paymentLink, paymentLinkId, isFixedAmount, suggestedAmount]);
 
     useEffect(() => {
         fetch('/api/admin/qrcodes')
@@ -92,8 +131,14 @@ export default function PartnerCollectPaymentFlow({
     const handleUploadProof = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const placeholderOrUrl = await uploadOrQueueFile(file, `partner_pay_${Date.now()}.jpg`);
-        setScreenshotUrl(placeholderOrUrl);
+        try {
+            const placeholderOrUrl = await uploadOrQueueFile(file, `partner_pay_${Date.now()}.jpg`);
+            setScreenshotUrl(placeholderOrUrl);
+        } catch (err) {
+            alert(err?.message || 'Unable to save screenshot locally.');
+        } finally {
+            e.target.value = '';
+        }
     };
 
     const handleSubmitPayment = async (forcedMode = null) => {
@@ -108,6 +153,15 @@ export default function PartnerCollectPaymentFlow({
 
         setSubmitting(true);
         try {
+            let finalScreenshotUrl = screenshotUrl;
+            if (finalScreenshotUrl && String(finalScreenshotUrl).includes('/offline-file-placeholder?id=')) {
+                const resolved = await resolveOfflineMediaUrls([finalScreenshotUrl]);
+                if (resolved?.urls?.[0]) {
+                    finalScreenshotUrl = resolved.urls[0];
+                    setScreenshotUrl(finalScreenshotUrl);
+                }
+            }
+
             const res = await fetch(`/api/partner/jobs/${job.id}/collect-payment`, {
                 method: 'POST',
                 headers: {
@@ -119,12 +173,13 @@ export default function PartnerCollectPaymentFlow({
                     amount: num,
                     paymentMode: mode,
                     amountLabel,
-                    screenshotUrl,
+                    screenshotUrl: finalScreenshotUrl,
                     notes: notes.trim(),
                 }),
             });
             const json = await res.json();
             if (!res.ok || !json.success) throw new Error(json.error || 'Could not record payment');
+            clearPartnerJobDraftKeys(job?.id, ['paymentDraft', 'openSubModal']);
             if (onSuccess) onSuccess(json);
             onClose();
         } catch (err) {
@@ -135,9 +190,6 @@ export default function PartnerCollectPaymentFlow({
     };
 
     const numAmt = Number(amount) || 0;
-    const estShare = isInspectionOnly
-        ? numAmt
-        : Math.round((numAmt * Number(jobSharePercent || 70)) / 100);
 
     return (
         <div style={{ position: 'fixed', inset: 0, zIndex: 4100, backgroundColor: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
@@ -203,20 +255,6 @@ export default function PartnerCollectPaymentFlow({
                     })}
                 </div>
 
-                {/* Wallet Impact Box */}
-                {paymentMode === 'Cash' ? (
-                    <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#fffbeb', border: '1px solid #fde68a', marginBottom: 14, fontSize: 12, color: '#92400e', lineHeight: 1.5 }}>
-                        <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                            <Wallet size={15} /> Cash-in-Hand Wallet Impact
-                        </div>
-                        You retain ₹{numAmt.toLocaleString('en-IN')} physical cash. <strong>₹{numAmt.toLocaleString('en-IN')}</strong> is debited from your Partner Wallet now, and your share (<strong>₹{estShare.toLocaleString('en-IN')}</strong>) credits on job closure.
-                    </div>
-                ) : (
-                    <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', marginBottom: 14, fontSize: 12, color: '#065f46', lineHeight: 1.5 }}>
-                        <strong>Online Settlement:</strong> Customer pays Sorted directly. Your Partner Wallet credits <strong>+₹{estShare.toLocaleString('en-IN')}</strong> on closure for Weekly Payout.
-                    </div>
-                )}
-
                 {paymentMode === 'Sorted UPI' && (
                     <div style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', textAlign: 'center', marginBottom: 14 }}>
                         {paymentQr?.qr_url ? (
@@ -226,10 +264,56 @@ export default function PartnerCollectPaymentFlow({
                                 No active payment QR configured in Admin &gt; QR Codes. Upload UPI screenshot below after customer pays Company UPI.
                             </div>
                         )}
-                        <label style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, border: '1px solid #0f172a', backgroundColor: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
-                            <Camera size={15} /> {screenshotUrl ? 'Screenshot Attached ✓' : 'Attach Payment Screenshot'}
-                            <input type="file" accept="image/*" onChange={handleUploadProof} style={{ display: 'none' }} />
-                        </label>
+                        {screenshotUrl && (
+                            <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                                <div style={{ position: 'relative', display: 'inline-block' }}>
+                                    <SafeAttachmentThumb
+                                        url={screenshotUrl}
+                                        alt="Payment proof"
+                                        size={68}
+                                        borderRadius="10px"
+                                        border="1.5px solid #cbd5e1"
+                                        clickable={true}
+                                        offlineBadgeLabel="SAVED"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setScreenshotUrl('')}
+                                        aria-label="Remove screenshot"
+                                        style={{
+                                            position: 'absolute',
+                                            top: -6,
+                                            right: -6,
+                                            width: 20,
+                                            height: 20,
+                                            borderRadius: '50%',
+                                            border: '1.5px solid #ffffff',
+                                            backgroundColor: '#dc2626',
+                                            color: '#ffffff',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            cursor: 'pointer',
+                                            padding: 0,
+                                            boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                                        }}
+                                    >
+                                        <X size={11} strokeWidth={2.8} />
+                                    </button>
+                                </div>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: '#047857' }}>Screenshot Attached ✓</span>
+                            </div>
+                        )}
+                        <div style={{ marginTop: 10, display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 10, border: '1px solid #0f172a', backgroundColor: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                                <Camera size={14} /> {screenshotUrl ? 'Retake' : 'Capture Proof'}
+                                <input type="file" accept="image/*" capture="environment" onChange={handleUploadProof} style={{ display: 'none' }} />
+                            </label>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 10, border: '1px solid #6366f1', backgroundColor: '#eef2ff', color: '#3730a3', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                                <Upload size={14} /> {screenshotUrl ? 'Replace from Gallery' : 'Import Screenshot'}
+                                <input type="file" accept="image/*" onChange={handleUploadProof} style={{ display: 'none' }} />
+                            </label>
+                        </div>
                     </div>
                 )}
 
