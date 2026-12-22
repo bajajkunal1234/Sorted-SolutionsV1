@@ -24,7 +24,7 @@ import { JOB_STATUSES } from '@/lib/jobStatuses';
 import PartnerOnboardingWizard from './PartnerOnboardingWizard';
 import PartnerJobDetail from './PartnerJobDetail';
 import { loadRazorpayScript } from '@/lib/razorpayClient';
-import { apiCall, getCachedJson, getPendingOfflineSummary, syncOfflineQueue } from '@/lib/offlineSync';
+import { apiCall, getCachedJson, getPendingOfflineSummary, syncOfflineQueue, discardFailedOfflineItems } from '@/lib/offlineSync';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 
 function isNativeCapacitor() {
@@ -1231,13 +1231,14 @@ export default function PartnerApp() {
                     </div>
                 )}
 
-                {/* Persistent Top-Shell Offline Media Sync Banner */}
-                {session?.technicianId && (offlineSummary.photoCount > 0 || offlineSummary.queueCount > 0) && (
+                {/* Persistent Top-Shell Offline Media Sync Banner (Job Detail shows its own richer banner) */}
+                {session?.technicianId && !(isApproved && activeJobModal) && (offlineSummary.photoCount > 0 || offlineSummary.queueCount > 0 || offlineSummary.failedCount > 0 || offlineSummary.lastError) && (
                     <div style={{
                         padding: '9px 14px',
-                        backgroundColor: '#fef3c7',
-                        borderBottom: '1px solid #fcd34d',
-                        color: '#92400e',
+                        paddingTop: 'calc(9px + env(safe-area-inset-top))',
+                        backgroundColor: offlineSummary.failedCount > 0 ? '#fef2f2' : '#fef3c7',
+                        borderBottom: `1px solid ${offlineSummary.failedCount > 0 ? '#fecaca' : '#fcd34d'}`,
+                        color: offlineSummary.failedCount > 0 ? '#991b1b' : '#92400e',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -1245,32 +1246,54 @@ export default function PartnerApp() {
                         fontSize: 12,
                         fontWeight: 700,
                     }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                             <WifiOff size={15} style={{ flexShrink: 0 }} />
-                            <span>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {syncingOffline
                                     ? `Syncing ${offlineSummary.photoCount} offline photo(s)...`
+                                    : offlineSummary.failedCount > 0 && offlineSummary.lastError
+                                    ? offlineSummary.lastError
                                     : `${offlineSummary.photoCount} offline photo(s) queued${offlineSummary.queueCount > 0 ? ` · ${offlineSummary.queueCount} action(s)` : ''}`}
                             </span>
                         </div>
-                        <button
-                            type="button"
-                            disabled={syncingOffline}
-                            onClick={handleSyncOfflineNow}
-                            style={{
-                                padding: '4px 10px',
-                                borderRadius: 8,
-                                border: '1px solid #d97706',
-                                backgroundColor: '#ffffff',
-                                color: '#92400e',
-                                fontSize: 11,
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                                flexShrink: 0,
-                            }}
-                        >
-                            {syncingOffline ? 'Syncing...' : 'Sync Now'}
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                            {offlineSummary.failedCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => { discardFailedOfflineItems(); refreshOfflineStatus(); }}
+                                    style={{
+                                        padding: '4px 9px',
+                                        borderRadius: 8,
+                                        border: '1px solid #fca5a5',
+                                        backgroundColor: '#ffffff',
+                                        color: '#991b1b',
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    Dismiss
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                disabled={syncingOffline}
+                                onClick={handleSyncOfflineNow}
+                                style={{
+                                    padding: '4px 10px',
+                                    borderRadius: 8,
+                                    border: `1px solid ${offlineSummary.failedCount > 0 ? '#b91c1c' : '#d97706'}`,
+                                    backgroundColor: '#ffffff',
+                                    color: offlineSummary.failedCount > 0 ? '#991b1b' : '#92400e',
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    flexShrink: 0,
+                                }}
+                            >
+                                {syncingOffline ? 'Syncing...' : 'Sync Now'}
+                            </button>
+                        </div>
                     </div>
                 )}
 

@@ -47,14 +47,8 @@ public class MainActivity extends BridgeActivity {
         final boolean isPartnerFlavor = "in.sortedsolutions.partner".equals(getPackageName());
 
         if (isPartnerFlavor) {
-            // Partner app uses a light #FFFFFF header; keep status/nav bar icons dark and legible
-            getWindow().setBackgroundDrawable(new ColorDrawable(Color.WHITE));
-            WindowInsetsControllerCompat insetsController =
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-            if (insetsController != null) {
-                insetsController.setAppearanceLightStatusBars(true);
-                insetsController.setAppearanceLightNavigationBars(true);
-            }
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+            applyPartnerSystemBars();
         } else {
             // Admin & Technician flavors use a dark shell; keep solid black window background
             getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
@@ -124,21 +118,55 @@ public class MainActivity extends BridgeActivity {
                 }
             });
 
+            View contentRoot = findViewById(android.R.id.content);
             View parent = (View) getBridge().getWebView().getParent();
-            ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) -> {
-                if (isPartnerFlavor) {
-                    // Reserve status bar and bottom navigation/IME bounds so time, icons, and web header never clash
-                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                    Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-                    v.setBackgroundColor(Color.WHITE);
-                    v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
-                } else {
-                    v.setPadding(0, 0, 0, 0); // Reset padding to 0 to prevent the WebView from being pushed up/squished
+            if (isPartnerFlavor) {
+                if (contentRoot != null) {
+                    ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (v, insets) -> {
+                        Insets bars = insets.getInsets(
+                            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                        );
+                        Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                        v.setBackgroundColor(Color.WHITE);
+                        v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                        return WindowInsetsCompat.CONSUMED;
+                    });
+                    ViewCompat.requestApplyInsets(contentRoot);
                 }
-                return insets;
-            });
+                ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) -> {
+                    v.setPadding(0, 0, 0, 0);
+                    return WindowInsetsCompat.CONSUMED;
+                });
+            } else {
+                ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) -> {
+                    v.setPadding(0, 0, 0, 0); // Reset padding to 0 to prevent the WebView from being pushed up/squished
+                    return insets;
+                });
+            }
             getBridge().getWebView().requestApplyInsets();
         });
+    }
+
+    private void applyPartnerSystemBars() {
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(Color.WHITE);
+            getWindow().setNavigationBarColor(Color.WHITE);
+        }
+        WindowInsetsControllerCompat insetsController =
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(true);
+            insetsController.setAppearanceLightNavigationBars(true);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && "in.sortedsolutions.partner".equals(getPackageName())) {
+            applyPartnerSystemBars();
+        }
     }
 
     private void createCustomNotificationChannels() {

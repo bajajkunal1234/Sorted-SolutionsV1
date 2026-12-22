@@ -10,7 +10,7 @@ import {
 } from '@/lib/partnerConfig';
 import { getCategoryBySlug, findCategoryForDbName } from '@/lib/v2/catalogConfig';
 import { fetchPartnerRateCardCatalog, compilePartnerQuoteLines, resolveJobInspectionFee } from '@/lib/partnerRateCardService';
-import { issueJobOtp, verifyJobOtp } from '@/lib/smsOtpService';
+import { issueJobOtp, verifyJobOtp, isMatchingAdminOverrideOtp } from '@/lib/smsOtpService';
 import { getNextVoucherNumber } from '@/lib/voucherNumberService';
 import { createPartnerSalesInvoice, settlePartnerJobOnClosure } from '@/lib/partnerSettlementEngine';
 import { fireNotification } from '@/lib/fire-notification';
@@ -239,10 +239,18 @@ export async function PUT(request, { params }) {
                 const distMeters = Math.round(haversineKm(curLat, curLng, Number(propLat), Number(propLng)) * 1000);
                 const maxMeters = Number(gates.maxGeofenceMeters || 300);
                 if (distMeters > maxMeters) {
-                    return NextResponse.json({
-                        success: false,
-                        error: `You are ${distMeters}m away from customer location (limit ${maxMeters}m). Reach customer doorstep before marking arrived.`,
-                    }, { status: 400 });
+                    const hasAdminOverride = await isMatchingAdminOverrideOtp({
+                        supabase,
+                        jobId,
+                        purpose: 'start_job',
+                        code: body.otpCode,
+                    });
+                    if (!hasAdminOverride) {
+                        return NextResponse.json({
+                            success: false,
+                            error: `You are ${distMeters}m away from customer location (limit ${maxMeters}m). Reach customer doorstep before marking arrived.`,
+                        }, { status: 400 });
+                    }
                 }
             }
 

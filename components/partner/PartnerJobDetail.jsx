@@ -9,7 +9,15 @@ import {
 import { supabase } from '@/lib/supabase';
 import { getStatusConfig } from '@/lib/jobStatuses';
 import { haversineKm } from '@/lib/partnerConfig';
-import { apiCall, getCachedJson, uploadOrQueueFile, syncOfflineQueue, getPendingOfflineSummary } from '@/lib/offlineSync';
+import {
+    apiCall,
+    getCachedJson,
+    uploadOrQueueFile,
+    resolveOfflineMediaUrls,
+    syncOfflineQueue,
+    discardFailedOfflineItems,
+    getPendingOfflineSummary,
+} from '@/lib/offlineSync';
 import SafeAttachmentThumb from '@/components/common/SafeAttachmentThumb';
 import PartnerRateCardCalculator from './PartnerRateCardCalculator';
 import PartnerCollectPaymentFlow from './PartnerCollectPaymentFlow';
@@ -113,10 +121,14 @@ export default function PartnerJobDetail({
     const [paymentModalConfig, setPaymentModalConfig] = useState(null); // { amountLabel, suggestedAmount, maxAllowedAmount, isInspectionOnly }
     const [closeModalConfig, setCloseModalConfig] = useState(null); // { isInspectionOnly }
     const [otpFeedbackMsg, setOtpFeedbackMsg] = useState('');
+    const [arrivalErrorMsg, setArrivalErrorMsg] = useState('');
 
     const beforeCamRef = useRef(null);
+    const beforeGalleryRef = useRef(null);
     const partCamRef = useRef(null);
+    const partGalleryRef = useRef(null);
     const afterCamRef = useRef(null);
+    const afterGalleryRef = useRef(null);
 
     const fetchDetail = useCallback(async () => {
         if (!initialJob?.id || !partner?.id) return;
@@ -337,6 +349,7 @@ export default function PartnerJobDetail({
                 const url = await uploadOrQueueFile(f, `${prefix}_${Date.now()}.jpg`);
                 setter(prev => [...prev, url]);
             }
+            setArrivalErrorMsg('');
         } catch (err) {
             alert(err?.message || 'Unable to save photo locally. Please try capturing again.');
         } finally {
@@ -344,6 +357,56 @@ export default function PartnerJobDetail({
             refreshOfflineSummary();
         }
     };
+
+    const renderPhotoPicker = ({ photos, setPhotos, camRef, galleryRef, captureLabel, prefix }) => (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {photos.map((u, i) => (
+                <div key={`${prefix}-${i}`} style={{ position: 'relative' }}>
+                    <OfflineAwareThumb src={u} />
+                    <button
+                        type="button"
+                        onClick={() => setPhotos(prev => prev.filter((_, idx) => idx !== i))}
+                        aria-label="Remove photo"
+                        style={{
+                            position: 'absolute',
+                            top: -6,
+                            right: -6,
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            border: '1.5px solid #ffffff',
+                            backgroundColor: '#dc2626',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            padding: 0,
+                            boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                        }}
+                    >
+                        <X size={11} strokeWidth={2.8} />
+                    </button>
+                </div>
+            ))}
+            <button
+                type="button"
+                onClick={() => camRef.current?.click()}
+                style={{ width: 64, height: 64, borderRadius: 10, border: '1.5px dashed #94a3b8', background: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer', fontSize: 10, fontWeight: 700, color: '#334155' }}
+            >
+                <Camera size={18} /> {captureLabel}
+            </button>
+            <button
+                type="button"
+                onClick={() => galleryRef.current?.click()}
+                style={{ width: 64, height: 64, borderRadius: 10, border: '1.5px dashed #6366f1', background: '#eef2ff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer', fontSize: 10, fontWeight: 700, color: '#3730a3' }}
+            >
+                <Upload size={17} /> Import
+            </button>
+            <input ref={camRef} type="file" accept="image/*" capture="environment" multiple onChange={e => handlePhotoCapture(e, setPhotos, prefix)} style={{ display: 'none' }} />
+            <input ref={galleryRef} type="file" accept="image/*" multiple onChange={e => handlePhotoCapture(e, setPhotos, prefix)} style={{ display: 'none' }} />
+        </div>
+    );
 
     const handleStartTrip = async () => {
         setBusyAction(true);
@@ -378,23 +441,52 @@ export default function PartnerJobDetail({
     };
 
     const handleConfirmArrival = async () => {
+        setArrivalErrorMsg('');
+        if (pipelineGates.requireBeforeAfterPhotos !== false && beforePhotos.length === 0) {
+            const msg = 'Capture or import at least 1 before photo before marking arrived.';
+            setArrivalErrorMsg(msg);
+            alert(msg);
+            return;
+        }
         setBusyAction(true);
         try {
+            const resolved = beforePhotos.length > 0
+                ? await resolveOfflineMediaUrls(beforePhotos)
+                : { urls: [], allResolved: true };
+            if (resolved.urls.length > 0) {
+                setBeforePhotos(resolved.urls);
+            }
+
             const coords = gpsStatus.lat ? { lat: gpsStatus.lat, lng: gpsStatus.lng } : await getCurrentCoords();
-            await callPartnerJobApi({
+            const res = await callPartnerJobApi({
                 action: 'mark_arrived',
                 latitude: coords?.lat,
                 longitude: coords?.lng,
-                beforePhotos,
+                beforePhotos: resolved.urls,
                 beforeNote,
                 otpCode: startOtpCode.trim() || undefined,
             });
+            if (res?.queued) {
+                setArrivalErrorMsg('Device is offline — check-in & photos queued for sync when signal returns.');
+                refreshOfflineSummary();
+                return;
+            }
+            if (res?.job) {
+                setJob(res.job);
+            }
+            if (offlineSummary.failedCount > 0) {
+                discardFailedOfflineItems();
+            }
             setBeforePhotos([]);
+            setBeforeNote('');
             setStartOtpCode('');
             await fetchDetail();
+            refreshOfflineSummary();
             if (onJobUpdate) onJobUpdate();
         } catch (err) {
-            alert(err.message);
+            const msg = err?.message || 'Doorstep check-in failed';
+            setArrivalErrorMsg(msg);
+            alert(msg);
         } finally {
             setBusyAction(false);
         }
@@ -443,7 +535,7 @@ export default function PartnerJobDetail({
     const addressLine = [job?.property?.flat_number, job?.property?.building_name, job?.property?.address, job?.property?.locality, job?.property?.pincode].filter(Boolean).join(', ') || job?.address || 'Address pending';
 
     return (
-        <div style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', color: '#0f172a', paddingBottom: 40 }}>
+        <div style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', color: '#0f172a', paddingBottom: 'calc(44px + env(safe-area-inset-bottom))' }}>
             {/* Top Sticky Header */}
             <div style={{ position: 'sticky', top: 0, zIndex: 50, backgroundColor: '#ffffff', borderBottom: '1px solid #e2e8f0', padding: '12px 16px', paddingTop: 'calc(12px + env(safe-area-inset-top))' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -498,9 +590,20 @@ export default function PartnerJobDetail({
                                 <span style={{ fontSize: 11, fontWeight: 600 }}>{offlineSummary.lastError}</span>
                             )}
                         </div>
-                        <button type="button" onClick={() => syncOfflineQueue().then(refreshOfflineSummary)} style={{ padding: '5px 10px', borderRadius: 8, border: 'none', backgroundColor: offlineSummary.failedCount > 0 ? '#b91c1c' : '#b45309', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
-                            Sync Now
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                            {offlineSummary.failedCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => { discardFailedOfflineItems(); refreshOfflineSummary(); }}
+                                    style={{ padding: '5px 9px', borderRadius: 8, border: '1px solid #fca5a5', backgroundColor: '#ffffff', color: '#991b1b', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                    Dismiss
+                                </button>
+                            )}
+                            <button type="button" onClick={() => syncOfflineQueue().then(refreshOfflineSummary)} style={{ padding: '5px 10px', borderRadius: 8, border: 'none', backgroundColor: offlineSummary.failedCount > 0 ? '#b91c1c' : '#b45309', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
+                                Sync Now
+                            </button>
+                        </div>
                     </div>
                 )}
 
@@ -587,18 +690,25 @@ export default function PartnerJobDetail({
                                     )}
                                 </div>
 
-                                {/* Before Photos (Basement IndexedDB Offline Safe) */}
+                                {/* Before Photos (Basement IndexedDB Offline Safe + Gallery Import) */}
                                 <div>
                                     <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Before Photos * ({beforePhotos.length} captured)</div>
-                                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                                        {beforePhotos.map((u, i) => <OfflineAwareThumb key={i} src={u} />)}
-                                        <button type="button" onClick={() => beforeCamRef.current?.click()} style={{ width: 64, height: 64, borderRadius: 10, border: '1.5px dashed #94a3b8', background: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer', fontSize: 10, fontWeight: 700, color: '#334155' }}>
-                                            <Camera size={18} /> Capture
-                                        </button>
-                                        <input ref={beforeCamRef} type="file" accept="image/*" capture="environment" multiple onChange={e => handlePhotoCapture(e, setBeforePhotos, 'before')} style={{ display: 'none' }} />
-                                    </div>
+                                    {renderPhotoPicker({
+                                        photos: beforePhotos,
+                                        setPhotos: setBeforePhotos,
+                                        camRef: beforeCamRef,
+                                        galleryRef: beforeGalleryRef,
+                                        captureLabel: 'Capture',
+                                        prefix: 'before',
+                                    })}
                                     <input type="text" placeholder="Initial inspection note (optional)" value={beforeNote} onChange={e => setBeforeNote(e.target.value)} style={{ width: '100%', marginTop: 8, padding: 9, borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 12.5, boxSizing: 'border-box' }} />
                                 </div>
+
+                                {arrivalErrorMsg && (
+                                    <div style={{ padding: '9px 11px', borderRadius: 9, backgroundColor: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                                        {arrivalErrorMsg}
+                                    </div>
+                                )}
 
                                 {pipelineGates.requireStartOtp !== false && (
                                     <div style={{ padding: 12, borderRadius: 12, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1' }}>
@@ -791,13 +901,14 @@ export default function PartnerJobDetail({
 
                                         {!hasAfterPhotos ? (
                                             <div style={{ display: 'grid', gap: 8 }}>
-                                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                                    {afterPhotos.map((u, i) => <OfflineAwareThumb key={i} src={u} />)}
-                                                    <button type="button" onClick={() => afterCamRef.current?.click()} style={{ width: 64, height: 64, borderRadius: 10, border: '1.5px dashed #94a3b8', background: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer', fontSize: 10, fontWeight: 700 }}>
-                                                        <Camera size={18} /> After Pic
-                                                    </button>
-                                                    <input ref={afterCamRef} type="file" accept="image/*" capture="environment" multiple onChange={e => handlePhotoCapture(e, setAfterPhotos, 'after')} style={{ display: 'none' }} />
-                                                </div>
+                                                {renderPhotoPicker({
+                                                    photos: afterPhotos,
+                                                    setPhotos: setAfterPhotos,
+                                                    camRef: afterCamRef,
+                                                    galleryRef: afterGalleryRef,
+                                                    captureLabel: 'After Pic',
+                                                    prefix: 'after',
+                                                })}
                                                 <input type="text" placeholder="Repair completion note (optional)" value={afterNote} onChange={e => setAfterNote(e.target.value)} style={{ padding: 9, borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 12.5 }} />
                                                 <button
                                                     type="button"
@@ -805,7 +916,9 @@ export default function PartnerJobDetail({
                                                     onClick={async () => {
                                                         setBusyAction(true);
                                                         try {
-                                                            await callPartnerJobApi({ action: 'upload_after_photos', afterPhotos, afterNote });
+                                                            const resolved = await resolveOfflineMediaUrls(afterPhotos);
+                                                            setAfterPhotos(resolved.urls);
+                                                            await callPartnerJobApi({ action: 'upload_after_photos', afterPhotos: resolved.urls, afterNote });
                                                             await fetchDetail();
                                                         } catch (err) { alert(err.message); }
                                                         finally { setBusyAction(false); }
@@ -984,13 +1097,14 @@ export default function PartnerJobDetail({
                             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Schedule Visit 2 &amp; Part Sourcing</h3>
                             <button type="button" onClick={() => setShowVisit2Modal(false)} style={{ border: 'none', background: 'none', cursor: 'pointer' }}><X size={20} /></button>
                         </div>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {partPhotos.map((u, i) => <OfflineAwareThumb key={i} src={u} />)}
-                            <button type="button" onClick={() => partCamRef.current?.click()} style={{ width: 64, height: 64, borderRadius: 10, border: '1.5px dashed #94a3b8', background: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer', fontSize: 10, fontWeight: 700 }}>
-                                <Camera size={18} /> Part Pic
-                            </button>
-                            <input ref={partCamRef} type="file" accept="image/*" capture="environment" multiple onChange={e => handlePhotoCapture(e, setPartPhotos, 'part')} style={{ display: 'none' }} />
-                        </div>
+                        {renderPhotoPicker({
+                            photos: partPhotos,
+                            setPhotos: setPartPhotos,
+                            camRef: partCamRef,
+                            galleryRef: partGalleryRef,
+                            captureLabel: 'Part Pic',
+                            prefix: 'part',
+                        })}
                         <textarea rows={2} placeholder="Exact spare part specs needed..." value={repairNote} onChange={e => setRepairNote(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, boxSizing: 'border-box' }} />
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                             <input type="date" value={visit2Date} onChange={e => setVisit2Date(e.target.value)} style={{ padding: 9, borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 12.5 }} />
@@ -1015,10 +1129,13 @@ export default function PartnerJobDetail({
                             onClick={async () => {
                                 setBusyAction(true);
                                 try {
+                                    const resolved = partPhotos.length > 0
+                                        ? await resolveOfflineMediaUrls(partPhotos)
+                                        : { urls: [] };
                                     await callPartnerJobApi({
                                         action: 'request_visit2',
                                         repairNote,
-                                        partPhotos,
+                                        partPhotos: resolved.urls,
                                         visit2Date,
                                         visit2Slot,
                                         otpCode: visit2OtpCode.trim(),
