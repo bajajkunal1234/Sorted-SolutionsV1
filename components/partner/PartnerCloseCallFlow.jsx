@@ -215,11 +215,6 @@ export default function PartnerCloseCallFlow({
                             <div style={{ fontSize: 14, fontWeight: 800 }}>
                                 Job Closed Successfully {closureResult?.warrantyDays > 0 ? `· ${closureResult.warrantyDays}-Day Warranty Issued` : ''}
                             </div>
-                            {closureResult?.settlement?.partnerShare > 0 && (
-                                <div style={{ fontSize: 12.5, marginTop: 4 }}>
-                                    Wallet Share Credited: <strong>+₹{Number(closureResult.settlement.partnerShare).toLocaleString('en-IN')}</strong> · Balance: ₹{Number(closureResult.settlement.walletAfter || 0).toLocaleString('en-IN')}
-                                </div>
-                            )}
                         </div>
 
                         {(() => {
