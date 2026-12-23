@@ -231,6 +231,9 @@ export default function V2CustomerPortal({ initialTab = 'bookings' }) {
     if (!hydrated) {
         return (
             <div className="v2-container" style={{ paddingTop: 48, textAlign: 'center' }}>
+                <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 12px', color: 'var(--v2-ink)' }}>
+                    Sorted Care Customer Account
+                </h1>
                 <Loader2 size={28} color="var(--v2-brand)" />
             </div>
         );

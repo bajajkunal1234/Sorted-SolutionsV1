@@ -33,7 +33,7 @@ class PartnerErrorBoundary extends Component {
                     textAlign: 'center',
                 }}>
                     <AlertCircle size={40} color="#ef4444" style={{ marginBottom: 12 }} />
-                    <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>Partner App Needs a Refresh</h2>
+                    <h1 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>Partner App Needs a Refresh</h1>
                     <p style={{ margin: '0 0 18px', fontSize: 13, color: '#475569', maxWidth: 320 }}>
                         {this.state.error?.message || 'An unexpected display issue occurred.'}
                     </p>

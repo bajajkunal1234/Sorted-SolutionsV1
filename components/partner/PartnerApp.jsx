@@ -935,8 +935,9 @@ export default function PartnerApp() {
     if (booting) {
         return (
             <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', color: '#0f172a' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center', padding: 16 }}>
                     <Loader2 size={28} className="spin" color="#111827" />
+                    <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>Sorted Solutions Partner Portal</h1>
                     <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>Loading Sorted Partner...</span>
                 </div>
             </div>

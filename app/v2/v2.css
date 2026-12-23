@@ -930,6 +930,7 @@ html.v2-scroll-locked {
     gap: 12px;
 }
 
+.v2-section-head h1,
 .v2-section-head h2 {
     margin: 0;
     font-size: 18px;
@@ -938,6 +939,7 @@ html.v2-scroll-locked {
 }
 
 @media (min-width: 768px) {
+    .v2-section-head h1,
     .v2-section-head h2 {
         font-size: 22px;
     }

@@ -48,13 +48,11 @@ export default function V2HomeClient({ services = [], categories = [], initialLo
                 <section className="v2-surface-sheet">
                     <div className="v2-container">
                         <div className="v2-section-head">
-                            {locationContext?.name ? (
-                                <h1 style={{ fontSize: 'inherit', fontWeight: 'inherit', margin: 0 }}>
-                                    Appliance Services in {locationContext.name}
-                                </h1>
-                            ) : (
-                                <h2>Appliance Services</h2>
-                            )}
+                            <h1>
+                                {locationContext?.name
+                                    ? `Appliance Services in ${locationContext.name}`
+                                    : 'Appliance Repair & Services'}
+                            </h1>
                             <Link
                                 href="/services"
                                 style={{ fontSize: 13, fontWeight: 700, color: 'var(--v2-brand)', textDecoration: 'none' }}
