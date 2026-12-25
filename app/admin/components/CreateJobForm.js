@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { X, Save, Upload, Plus, Loader2, Image as ImageIcon } from 'lucide-react';
 import {
     techniciansAPI,
@@ -17,6 +17,7 @@ import {
     amcAPI,
     rentalsAPI
 } from '@/lib/adminAPI';
+import { getCachedJson } from '@/lib/offlineSync';
 import NewAccountForm from './accounts/NewAccountForm';
 import PropertyForm from './accounts/PropertyForm';
 import AutocompleteSearch from '@/components/admin/AutocompleteSearch';
@@ -45,6 +46,69 @@ const getShortSubcategoryName = (name = '') => {
     clean = clean.replace(/\s+/g, ' ').trim();
     return clean || name;
 };
+
+// In-memory module cache across modal opens so dropdowns populate in 0ms without blocking on slow networks
+const masterDataCache = {
+    websiteSettings: null,
+    brands: null,
+    technicians: null,
+    customers: null,
+    customersFetchedAt: 0,
+};
+
+function parseQuickBookingCategories(settings) {
+    const categoriesData = (settings?.categories || []).map(cat => ({
+        ...cat,
+        id: cat.id || `appliance-${String(cat.name || 'item').toLowerCase().replace(/\s+/g, '-')}`
+    }));
+    const flattenedIssues = categoriesData.flatMap(cat =>
+        (cat.subcategories || []).flatMap(sub =>
+            (sub.issues || []).map(iss => ({
+                ...iss,
+                id: iss.id || `issue-${cat.id}-${sub.id}-${(iss.name || iss.title || '').toLowerCase().replace(/\s+/g, '-')}`,
+                categoryId: cat.id,
+                subcategoryId: sub.id
+            }))
+        )
+    );
+    return { categoriesData, flattenedIssues };
+}
+
+function filterCustomerAccounts(allAccounts = []) {
+    return (allAccounts || []).filter(a =>
+        a.type === 'customer' ||
+        (a.under || '').toLowerCase().includes('customer') ||
+        (a.under || '').toLowerCase().includes('debtor')
+    );
+}
+
+function normalizeApplianceNeedle(val = '') {
+    const s = String(val || '').toLowerCase().trim();
+    if (!s) return '';
+    if (s === 'microwave & oven' || s.includes('microwave') || s.includes('oven')) return 'oven';
+    if (s === 'hob & gas stove' || s.includes('hob') || s.includes('stove') || s.includes('chimney') || s.includes('himney')) return 'hob top stoves';
+    if (s === 'ac' || s.includes('air condition')) return 'air conditioner';
+    if (s.includes('washing') || s.includes('washer')) return 'washing machine';
+    if (s.includes('refrigerator') || s.includes('fridge')) return 'refrigerator';
+    if (s === 'ro' || s.includes('water purifier') || s.includes('ro water')) return 'water purifier';
+    return s;
+}
+
+function normalizeSubcatNeedle(val = '') {
+    const s = String(val || '').toLowerCase().trim();
+    if (!s) return '';
+    const ignored = ['popular services', 'servicing & check-up', 'repair & cooling fix', 'cooling & gas', 'repair & leakage'];
+    if (ignored.includes(s)) return '';
+    const aliases = {
+        'ro purifier': 'domestic / ro water purifier',
+        'uv / uf purifier': 'domestic / ro water purifier',
+        'otg & built-in oven': 'otg oven',
+        'built-in hob': 'in-built hobs',
+        'front load repair': 'front load',
+        'top load repair': 'top load',
+    };
+    return aliases[s] || s;
+}
 
 function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
     const [submitting, setSubmitting] = useState(false);
@@ -116,263 +180,289 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
         }
     }, [formData.customer]);
 
-    // Fetch master data asynchronously
+    // Track one-time auto-match per job signature so background refreshes never overwrite user edits
+    const autoMatchedRef = useRef({ key: '', customer: false, settings: false, brand: false });
+
+    // Hydrate cached dropdown data immediately (0ms) and refresh each endpoint independently in parallel
     useEffect(() => {
-        const fetchMasterData = async () => {
-            try {
-                // Fetch each resource individually to handle partial failures
-                const fetchPromises = [
-                    { key: 'customers', api: fetch('/api/admin/accounts?purpose=dropdown&type=customer').then(r=>r.json()).then(d=>d.data||[]) },
-                    { key: 'technicians', api: techniciansAPI.getAll() },
-                    { key: 'brands', api: bookingBrandsAPI.getAll() },
-                    { key: 'websiteSettings', api: quickBookingAPI.getSettings() },
-                    { key: 'operationalProducts', api: productsAPI.getAll() }
-                ];
+        let cancelled = false;
 
-                const results = await Promise.allSettled(fetchPromises.map(p => p.api));
-
-                const data = {};
-                results.forEach((result, idx) => {
-                    const key = fetchPromises[idx].key;
-                    if (result.status === 'fulfilled') {
-                        data[key] = result.value || [];
-                    } else {
-                        console.error(`Error fetching ${key}:`, result.reason);
-                        data[key] = [];
-                    }
-                });
-
-                const allAccounts = data.customers || [];
-                // Filter for customers: either direct type or under a customer/debtor group
-                const customersOnly = allAccounts.filter(a =>
-                    a.type === 'customer' ||
-                    (a.under || '').toLowerCase().includes('customer') ||
-                    (a.under || '').toLowerCase().includes('debtor')
-                );
-                setCustomers(customersOnly);
-                setTechnicians(data.technicians || []);
-                // Filter to active booking brands only
-                setBrands((data.brands || []).filter(b => b.is_active !== false));
-
-                // Extract categories and all issues from website settings
-                const categoriesData = (data.websiteSettings?.categories || []).map(cat => ({
-                    ...cat,
-                    id: cat.id || `appliance-${cat.name.toLowerCase().replace(/\s+/g, '-')}`
-                }));
+        // Synchronous hydration from memory cache or offlineSync localStorage
+        const cachedSettings = masterDataCache.websiteSettings || getCachedJson('/api/settings/quick-booking')?.data;
+        if (cachedSettings?.categories) {
+            const { categoriesData, flattenedIssues } = parseQuickBookingCategories(cachedSettings);
+            if (categoriesData.length > 0) {
                 setCategories(categoriesData);
-
-                // Only use categories from Global Quick Booking settings as the unified product list
                 setAllProducts(categoriesData);
-                // Using this as appliance source for manual entries (no filter)
-                // categories is used specifically for Issue matching later
-
-                // Flatten issues for searching
-                const flattenedIssues = categoriesData.flatMap(cat =>
-                    (cat.subcategories || []).flatMap(sub =>
-                        (sub.issues || []).map(iss => ({
-                            ...iss,
-                            id: iss.id || `issue-${cat.id}-${sub.id}-${(iss.name || iss.title || '').toLowerCase().replace(/\s+/g, '-')}`,
-                            categoryId: cat.id,
-                            subcategoryId: sub.id
-                        }))
-                    )
-                );
                 setIssues(flattenedIssues);
-
-                setLoadingStates(prev => ({
-                    ...prev,
-                    customers: false,
-                    technicians: false,
-                    brands: false,
-                    websiteSettings: false
-                }));
-
-                // Auto-match names to IDs for BOTH booking requests and Edit Job
-                if (existingJob) {
-                    // Parse the booking notes JSON for richer matching data
-                    let bookingNotes = {};
-                    try {
-                        bookingNotes = typeof existingJob.notes === 'string'
-                            ? JSON.parse(existingJob.notes)
-                            : (existingJob.notes || {});
-                    } catch (e) { /* notes may not be JSON */ }
-
-                    // Show visitor's booking address as a hint
-                    const visitorAddr = bookingNotes.customer?.address;
-                    if (visitorAddr) {
-                        const addrStr = [visitorAddr.flat_number, visitorAddr.building_name, visitorAddr.street || visitorAddr.line1, visitorAddr.locality, visitorAddr.city, visitorAddr.pincode]
-                            .filter(Boolean).join(', ');
-                        if (addrStr) setBookingAddressHint(addrStr);
-                    }
-
-                    const normalizeApplianceNeedle = (val = '') => {
-                        const s = String(val || '').toLowerCase().trim();
-                        if (!s) return '';
-                        if (s === 'microwave & oven' || s.includes('microwave') || s.includes('oven')) return 'oven';
-                        if (s === 'hob & gas stove' || s.includes('hob') || s.includes('stove') || s.includes('chimney') || s.includes('himney')) return 'hob top stoves';
-                        if (s === 'ac' || s.includes('air condition')) return 'air conditioner';
-                        if (s.includes('washing') || s.includes('washer')) return 'washing machine';
-                        if (s.includes('refrigerator') || s.includes('fridge')) return 'refrigerator';
-                        if (s === 'ro' || s.includes('water purifier') || s.includes('ro water')) return 'water purifier';
-                        return s;
-                    };
-
-                    const normalizeSubcatNeedle = (val = '') => {
-                        const s = String(val || '').toLowerCase().trim();
-                        if (!s) return '';
-                        const ignored = ['popular services', 'servicing & check-up', 'repair & cooling fix', 'cooling & gas', 'repair & leakage'];
-                        if (ignored.includes(s)) return '';
-                        const aliases = {
-                            'ro purifier': 'domestic / ro water purifier',
-                            'uv / uf purifier': 'domestic / ro water purifier',
-                            'otg & built-in oven': 'otg oven',
-                            'built-in hob': 'in-built hobs',
-                            'front load repair': 'front load',
-                            'top load repair': 'top load',
-                        };
-                        return aliases[s] || s;
-                    };
-
-                    setFormData(prev => {
-                        const updates = {};
-
-                        // Match customer - prioritizing account/ledger ID (number or string)
-                        const targetCustId = existingJob.account_id || existingJob.customer_id;
-                        if (targetCustId && !prev.customer) {
-                            const match = customersOnly.find(c =>
-                                String(c.id) === String(targetCustId) ||
-                                (c.ledger_id && String(c.ledger_id) === String(targetCustId))
-                            );
-                            if (match) updates.customer = match;
-                        }
-
-                        // Match appliance: check category/applianceName first (never let issue name masquerade as appliance)
-                        const issueCheck = String(existingJob.issue || bookingNotes.issueName || '').toLowerCase().trim();
-                        const rawAppStr = typeof existingJob.appliance === 'string' ? existingJob.appliance : (existingJob.appliance?.name || '');
-                        const safeAppStr = rawAppStr && rawAppStr.toLowerCase().trim() !== issueCheck ? rawAppStr : '';
-                        const rawAppliance = existingJob.category || bookingNotes.applianceName || bookingNotes.categoryName || safeAppStr || rawAppStr || '';
-                        const rawLower = String(rawAppliance).toLowerCase().trim();
-                        const aliasLower = normalizeApplianceNeedle(rawLower);
-
-                        let matchedCategory = null;
-                        if ((rawLower || aliasLower) && !prev.product?.id) {
-                            matchedCategory =
-                                categoriesData.find(c => (c.name || '').toLowerCase().trim() === aliasLower) ||
-                                categoriesData.find(c => (c.name || '').toLowerCase().trim() === rawLower) ||
-                                categoriesData.find(c => {
-                                    const cName = (c.name || '').toLowerCase().trim();
-                                    return (aliasLower && (cName.includes(aliasLower) || aliasLower.includes(cName))) ||
-                                        (rawLower && (cName.includes(rawLower) || rawLower.includes(cName)));
-                                }) ||
-                                null;
-                            if (matchedCategory) {
-                                updates.product = matchedCategory;
-                                setErrors(errs => { const e = { ...errs }; delete e.product; return e; });
-                            }
-                        }
-
-                        // Match Appliance Type (subcategory) inside matchedCategory first
-                        const rawSubcat =
-                            existingJob.subcategory ||
-                            bookingNotes.subcategoryName ||
-                            bookingNotes.items?.[0]?.applianceType ||
-                            bookingNotes.items?.[0]?.subcategory ||
-                            '';
-                        const subRawLower = (typeof rawSubcat === 'string' ? rawSubcat : rawSubcat?.name || '').toLowerCase().trim();
-                        const subAliasLower = normalizeSubcatNeedle(subRawLower);
-                        if ((subAliasLower || subRawLower) && !prev.subcategory?.id) {
-                            const searchIn = matchedCategory
-                                ? (matchedCategory.subcategories || [])
-                                : categoriesData.flatMap(c => c.subcategories || []);
-                            const subcatMatch =
-                                searchIn.find(s => (s.name || '').toLowerCase().trim() === subAliasLower) ||
-                                searchIn.find(s => (s.name || '').toLowerCase().trim() === subRawLower) ||
-                                searchIn.find(s => {
-                                    const sName = (s.name || '').toLowerCase().trim();
-                                    return (subAliasLower && (sName.includes(subAliasLower) || subAliasLower.includes(sName))) ||
-                                        (subRawLower && !['servicing & check-up', 'popular services'].includes(subRawLower) && (sName.includes(subRawLower) || subRawLower.includes(sName)));
-                                }) ||
-                                null;
-                            if (subcatMatch) {
-                                updates.subcategory = subcatMatch;
-                            }
-                        }
-
-                        // Match Brand from Booking Brands (active only)
-                        const rawBrand = existingJob.brand;
-                        const brandStr = (typeof rawBrand === 'string' ? rawBrand
-                            : (rawBrand?.name || rawBrand?.title || bookingNotes.brandName || '')).toLowerCase().trim();
-
-                        if (brandStr && !prev.brand?.id) {
-                            const activeBrands = (data.brands || []).filter(b => b.is_active !== false);
-                            const match =
-                                activeBrands.find(b => (b.name || '').toLowerCase().trim() === brandStr) ||
-                                activeBrands.find(b => {
-                                    const bName = (b.name || '').toLowerCase().trim();
-                                    return bName.includes(brandStr) || brandStr.includes(bName);
-                                });
-                            if (match) updates.brand = match;
-                        }
-
-                        // Match Issue from Website Settings — search inside matchedCategory FIRST!
-                        const rawIssue = (typeof existingJob.issue === 'string'
-                            ? existingJob.issue
-                            : (existingJob.issue?.name || bookingNotes.issueName || '')
-                        ).toLowerCase().trim();
-                        if (rawIssue && !prev.issue?.id) {
-                            const categoryIssues = matchedCategory
-                                ? flattenedIssues.filter(i => i.categoryId === matchedCategory.id)
-                                : flattenedIssues;
-                            const findIssue = (pool) =>
-                                pool.find(i => (i.name || '').toLowerCase().trim() === rawIssue || (i.title || '').toLowerCase().trim() === rawIssue) ||
-                                pool.find(i => (i.name || '').toLowerCase().trim() && rawIssue.includes((i.name || '').toLowerCase().trim()));
-
-                            const match = findIssue(categoryIssues) || (matchedCategory ? null : findIssue(flattenedIssues));
-                            if (match) {
-                                updates.issue = match;
-                                if (match.categoryId && !updates.product && !matchedCategory) {
-                                    const catMatch = categoriesData.find(c => c.id === match.categoryId);
-                                    if (catMatch) {
-                                        updates.product = catMatch;
-                                        setErrors(errs => { const e = { ...errs }; delete e.product; return e; });
-                                    }
-                                }
-                                setErrors(errs => { const e = { ...errs }; delete e.issue; return e; });
-                            }
-                        }
-
-                        if (Object.keys(updates).length > 0) {
-                            return {
-                                ...prev,
-                                ...updates,
-                                jobName: prev.jobName || existingJob.description || updates.issue?.name || existingJob.issue || ''
-                            };
-                        }
-                        return prev;
-                    });
-                }
-                setLoadingStates(prev => ({
-                    ...prev,
-                    customers: false,
-                    technicians: false,
-                    brands: false,
-                    websiteSettings: false
-                }));
-            } catch (err) {
-                console.error('Error in fetchMasterData:', err);
-            } finally {
-                setLoadingStates(prev => ({
-                    ...prev,
-                    customers: false,
-                    technicians: false,
-                    brands: false,
-                    websiteSettings: false
-                }));
+                setLoadingStates(prev => ({ ...prev, websiteSettings: false }));
             }
-        };
+        }
 
-        fetchMasterData();
-    }, [existingJob]);
+        const cachedBrands = masterDataCache.brands || getCachedJson('/api/settings/booking-brands')?.data;
+        if (Array.isArray(cachedBrands) && cachedBrands.length > 0) {
+            setBrands(cachedBrands.filter(b => b.is_active !== false));
+            setLoadingStates(prev => ({ ...prev, brands: false }));
+        }
+
+        const cachedTechs = masterDataCache.technicians || getCachedJson('/api/admin/technicians')?.data;
+        if (Array.isArray(cachedTechs) && cachedTechs.length > 0) {
+            setTechnicians(cachedTechs);
+            setLoadingStates(prev => ({ ...prev, technicians: false }));
+        }
+
+        if (Array.isArray(masterDataCache.customers) && masterDataCache.customers.length > 0) {
+            setCustomers(masterDataCache.customers);
+            setLoadingStates(prev => ({ ...prev, customers: false }));
+        }
+
+        // Parse visitor's booking address hint immediately from existingJob
+        if (existingJob) {
+            let bookingNotes = {};
+            try {
+                bookingNotes = typeof existingJob.notes === 'string'
+                    ? JSON.parse(existingJob.notes)
+                    : (existingJob.notes || {});
+            } catch {}
+            const visitorAddr = bookingNotes.customer?.address;
+            if (visitorAddr) {
+                const addrStr = [visitorAddr.flat_number, visitorAddr.building_name, visitorAddr.street || visitorAddr.line1, visitorAddr.locality, visitorAddr.city, visitorAddr.pincode]
+                    .filter(Boolean).join(', ');
+                if (addrStr) setBookingAddressHint(addrStr);
+            }
+        }
+
+        // Independent fetches — slow customer/technician endpoints NEVER block Appliances/Brands/Issues
+        (async () => {
+            try {
+                const settings = await quickBookingAPI.getSettings();
+                if (cancelled || !settings) return;
+                masterDataCache.websiteSettings = settings;
+                const { categoriesData, flattenedIssues } = parseQuickBookingCategories(settings);
+                setCategories(categoriesData);
+                setAllProducts(categoriesData);
+                setIssues(flattenedIssues);
+            } catch (err) {
+                console.error('Error fetching quick booking settings:', err);
+            } finally {
+                if (!cancelled) setLoadingStates(prev => ({ ...prev, websiteSettings: false }));
+            }
+        })();
+
+        (async () => {
+            try {
+                const brandList = await bookingBrandsAPI.getAll();
+                if (cancelled) return;
+                const list = Array.isArray(brandList) ? brandList : [];
+                masterDataCache.brands = list;
+                setBrands(list.filter(b => b.is_active !== false));
+            } catch (err) {
+                console.error('Error fetching booking brands:', err);
+            } finally {
+                if (!cancelled) setLoadingStates(prev => ({ ...prev, brands: false }));
+            }
+        })();
+
+        (async () => {
+            try {
+                const techList = await techniciansAPI.getAll();
+                if (cancelled) return;
+                const list = Array.isArray(techList) ? techList : [];
+                masterDataCache.technicians = list;
+                setTechnicians(list);
+            } catch (err) {
+                console.error('Error fetching technicians:', err);
+            } finally {
+                if (!cancelled) setLoadingStates(prev => ({ ...prev, technicians: false }));
+            }
+        })();
+
+        (async () => {
+            const isCustomersCacheFresh = masterDataCache.customers && (Date.now() - masterDataCache.customersFetchedAt < 120000);
+            if (isCustomersCacheFresh) {
+                setLoadingStates(prev => ({ ...prev, customers: false }));
+                return;
+            }
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 12000);
+            try {
+                const res = await fetch('/api/admin/accounts?purpose=dropdown&type=customer', { signal: controller.signal });
+                const json = await res.json();
+                if (cancelled) return;
+                const customersOnly = filterCustomerAccounts(json?.data || []);
+                masterDataCache.customers = customersOnly;
+                masterDataCache.customersFetchedAt = Date.now();
+                setCustomers(customersOnly);
+            } catch (err) {
+                console.error('Error fetching customers:', err);
+            } finally {
+                clearTimeout(timeoutId);
+                if (!cancelled) setLoadingStates(prev => ({ ...prev, customers: false }));
+            }
+        })();
+
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Auto-match existingJob text values to loaded Customer / Appliance / Type / Brand / Issue independently
+    const existingJobSig = existingJob
+        ? [
+            existingJob.id || '',
+            existingJob.job_number || '',
+            existingJob.customer_id || '',
+            existingJob.category || '',
+            existingJob.subcategory || '',
+            existingJob.brand?.name || existingJob.brand || '',
+            existingJob.issue?.name || existingJob.issue || '',
+        ].join(':')
+        : '';
+    useEffect(() => {
+        if (!existingJob) return;
+        if (autoMatchedRef.current.key !== existingJobSig) {
+            autoMatchedRef.current = { key: existingJobSig, customer: false, settings: false, brand: false };
+        }
+
+        let bookingNotes = {};
+        try {
+            bookingNotes = typeof existingJob.notes === 'string'
+                ? JSON.parse(existingJob.notes)
+                : (existingJob.notes || {});
+        } catch {}
+
+        const updates = {};
+        const clearErrorKeys = [];
+
+        // 1. Customer match
+        const targetCustId = existingJob.account_id || existingJob.customer_id;
+        if (!autoMatchedRef.current.customer && targetCustId && customers.length > 0) {
+            autoMatchedRef.current.customer = true;
+            if (!formData.customer?.id) {
+                const match = customers.find(c =>
+                    String(c.id) === String(targetCustId) ||
+                    (c.ledger_id && String(c.ledger_id) === String(targetCustId))
+                );
+                if (match) updates.customer = match;
+            }
+        }
+
+        // 2. Appliance + Subcategory + Issue match (runs as soon as websiteSettings loads)
+        if (!autoMatchedRef.current.settings && categories.length > 0) {
+            autoMatchedRef.current.settings = true;
+
+            const issueCheck = String(existingJob.issue || bookingNotes.issueName || '').toLowerCase().trim();
+            const rawAppStr = typeof existingJob.appliance === 'string' ? existingJob.appliance : (existingJob.appliance?.name || '');
+            const safeAppStr = rawAppStr && rawAppStr.toLowerCase().trim() !== issueCheck ? rawAppStr : '';
+            const rawAppliance = existingJob.category || bookingNotes.applianceName || bookingNotes.categoryName || safeAppStr || rawAppStr || '';
+            const rawLower = String(rawAppliance).toLowerCase().trim();
+            const aliasLower = normalizeApplianceNeedle(rawLower);
+
+            let matchedCategory = formData.product || null;
+            if ((rawLower || aliasLower) && !formData.product?.id) {
+                matchedCategory =
+                    categories.find(c => (c.name || '').toLowerCase().trim() === aliasLower) ||
+                    categories.find(c => (c.name || '').toLowerCase().trim() === rawLower) ||
+                    categories.find(c => {
+                        const cName = (c.name || '').toLowerCase().trim();
+                        return (aliasLower && (cName.includes(aliasLower) || aliasLower.includes(cName))) ||
+                            (rawLower && (cName.includes(rawLower) || rawLower.includes(cName)));
+                    }) ||
+                    null;
+                if (matchedCategory) {
+                    updates.product = matchedCategory;
+                    clearErrorKeys.push('product');
+                }
+            }
+
+            const rawSubcat =
+                existingJob.subcategory ||
+                bookingNotes.subcategoryName ||
+                bookingNotes.items?.[0]?.applianceType ||
+                bookingNotes.items?.[0]?.subcategory ||
+                '';
+            const subRawLower = (typeof rawSubcat === 'string' ? rawSubcat : rawSubcat?.name || '').toLowerCase().trim();
+            const subAliasLower = normalizeSubcatNeedle(subRawLower);
+            if ((subAliasLower || subRawLower) && !formData.subcategory?.id) {
+                const searchIn = matchedCategory
+                    ? (matchedCategory.subcategories || [])
+                    : categories.flatMap(c => c.subcategories || []);
+                const subcatMatch =
+                    searchIn.find(s => (s.name || '').toLowerCase().trim() === subAliasLower) ||
+                    searchIn.find(s => (s.name || '').toLowerCase().trim() === subRawLower) ||
+                    searchIn.find(s => {
+                        const sName = (s.name || '').toLowerCase().trim();
+                        return (subAliasLower && (sName.includes(subAliasLower) || subAliasLower.includes(sName))) ||
+                            (subRawLower && !['servicing & check-up', 'popular services'].includes(subRawLower) && (sName.includes(subRawLower) || subRawLower.includes(sName)));
+                    }) ||
+                    null;
+                if (subcatMatch) {
+                    updates.subcategory = subcatMatch;
+                }
+            }
+
+            const rawIssue = (typeof existingJob.issue === 'string'
+                ? existingJob.issue
+                : (existingJob.issue?.name || bookingNotes.issueName || '')
+            ).toLowerCase().trim();
+            if (rawIssue && !formData.issue?.id) {
+                const categoryIssues = matchedCategory
+                    ? issues.filter(i => i.categoryId === matchedCategory.id)
+                    : issues;
+                const findIssue = (pool) =>
+                    pool.find(i => (i.name || '').toLowerCase().trim() === rawIssue || (i.title || '').toLowerCase().trim() === rawIssue) ||
+                    pool.find(i => (i.name || '').toLowerCase().trim() && rawIssue.includes((i.name || '').toLowerCase().trim()));
+
+                const match = findIssue(categoryIssues) || (matchedCategory ? null : findIssue(issues));
+                if (match) {
+                    updates.issue = match;
+                    clearErrorKeys.push('issue');
+                    if (match.categoryId && !updates.product && !matchedCategory && !formData.product?.id) {
+                        const catMatch = categories.find(c => c.id === match.categoryId);
+                        if (catMatch) {
+                            updates.product = catMatch;
+                            clearErrorKeys.push('product');
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Brand match (runs as soon as brands loads)
+        if (!autoMatchedRef.current.brand && brands.length > 0) {
+            autoMatchedRef.current.brand = true;
+            const rawBrand = existingJob.brand;
+            const brandStr = (typeof rawBrand === 'string' ? rawBrand
+                : (rawBrand?.name || rawBrand?.title || bookingNotes.brandName || '')).toLowerCase().trim();
+            if (brandStr && !formData.brand?.id) {
+                const match =
+                    brands.find(b => (b.name || '').toLowerCase().trim() === brandStr) ||
+                    brands.find(b => {
+                        const bName = (b.name || '').toLowerCase().trim();
+                        return bName.includes(brandStr) || brandStr.includes(bName);
+                    });
+                if (match) {
+                    updates.brand = match;
+                    clearErrorKeys.push('brand');
+                }
+            }
+        }
+
+        if (Object.keys(updates).length > 0) {
+            setFormData(prev => ({
+                ...prev,
+                ...updates,
+                jobName: prev.jobName || existingJob.description || updates.issue?.name || existingJob.issue || ''
+            }));
+        }
+        if (clearErrorKeys.length > 0) {
+            setErrors(prev => {
+                const next = { ...prev };
+                clearErrorKeys.forEach(k => { delete next[k]; });
+                return next;
+            });
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [existingJobSig, categories, issues, brands, customers]);
 
     // Unified Property Fetching - Watch customer changes
     useEffect(() => {
@@ -581,28 +671,46 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
 
         loadProperties();
         fetchWarrantyData();
-    }, [formData.customer?.id, existingJob]);
+    }, [formData.customer?.id, existingJob?.id, existingJob?.property?.id]);
 
     useEffect(() => {
-        if (!formData.dueDate) return;
+        if (!formData.dueDate) {
+            setAvailableSlots([]);
+            return;
+        }
+        let cancelled = false;
         const fetchSlots = async () => {
             setFetchingSlots(true);
             try {
                 const res = await fetch(`/api/booking/available-slots?days=1&startDate=${formData.dueDate}&bypassFilter=true`);
                 const data = await res.json();
-                if (data.success && data.data[formData.dueDate]) {
-                    setAvailableSlots(data.data[formData.dueDate]);
+                if (cancelled) return;
+                if (data.success && Array.isArray(data.data?.[formData.dueDate])) {
+                    const slots = data.data[formData.dueDate];
+                    setAvailableSlots(slots);
+                    const slotLabels = slots.map(s => s.label || `${s.startTime}–${s.endTime}`);
+                    setFormData(prev => {
+                        if (!prev.dueTime) return prev;
+                        if (slotLabels.includes(prev.dueTime)) return prev;
+                        // Preserve legacy/existing slot value only when keeping the existing job's original date
+                        if (existingJob?.scheduled_time === prev.dueTime && existingJob?.scheduled_date === prev.dueDate) {
+                            return prev;
+                        }
+                        return { ...prev, dueTime: '' };
+                    });
                 } else {
                     setAvailableSlots([]);
                 }
             } catch (err) {
                 console.error(err);
+                if (!cancelled) setAvailableSlots([]);
             } finally {
-                setFetchingSlots(false);
+                if (!cancelled) setFetchingSlots(false);
             }
         };
         fetchSlots();
-    }, [formData.dueDate]);
+        return () => { cancelled = true; };
+    }, [formData.dueDate, existingJob?.scheduled_date, existingJob?.scheduled_time]);
 
     // Lazy load account groups when customer creation modal is opened
     useEffect(() => {
@@ -1819,27 +1927,50 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                                     type="date"
                                     className="form-input custom-date-picker"
                                     value={formData.dueDate}
-                                    onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setFormData(prev => ({ ...prev, dueDate: val }));
+                                        if (val) setErrors(prev => { const next = { ...prev }; delete next.dueDate; return next; });
+                                    }}
                                     onBlur={() => { if (!formData.dueDate) setErrors(prev => ({ ...prev, dueDate: 'Scheduled Date is required' })); else setErrors(prev => { const e = {...prev}; delete e.dueDate; return e; }); }}
-                                    style={{ flex: 1, colorScheme: 'dark', borderColor: errors.dueDate ? 'var(--color-danger)' : undefined }}
+                                    style={{ flex: 1, minWidth: 0, colorScheme: 'dark', borderColor: errors.dueDate ? 'var(--color-danger)' : undefined }}
                                 />
-                                
-                                <input
-                                    type="text"
-                                    list="time-slots"
-                                    className="form-input"
-                                    placeholder={fetchingSlots ? "Loading..." : "Time or Slot (e.g. 10:00 AM)"}
+
+                                <select
+                                    className="form-select"
                                     value={formData.dueTime}
-                                    onChange={(e) => setFormData({ ...formData, dueTime: e.target.value })}
+                                    disabled={!formData.dueDate}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setFormData(prev => ({ ...prev, dueTime: val }));
+                                        if (val) setErrors(prev => { const next = { ...prev }; delete next.dueTime; return next; });
+                                    }}
                                     onBlur={() => { if (!formData.dueTime) setErrors(prev => ({ ...prev, dueTime: 'Time Slot is required' })); else setErrors(prev => { const e = {...prev}; delete e.dueTime; return e; }); }}
-                                    style={{ flex: 1, borderColor: errors.dueTime ? 'var(--color-danger)' : undefined }}
-                                />
-                                <datalist id="time-slots">
+                                    style={{ flex: 1, minWidth: 0, colorScheme: 'dark', borderColor: errors.dueTime ? 'var(--color-danger)' : undefined }}
+                                >
+                                    <option value="">
+                                        {!formData.dueDate
+                                            ? 'Select date first'
+                                            : fetchingSlots
+                                                ? 'Loading slots...'
+                                                : availableSlots.length === 0
+                                                    ? 'No slots available'
+                                                    : 'Select Time Slot'}
+                                    </option>
+                                    {formData.dueTime &&
+                                     existingJob?.scheduled_time === formData.dueTime &&
+                                     !availableSlots.some(s => (s.label || `${s.startTime}–${s.endTime}`) === formData.dueTime) && (
+                                        <option value={formData.dueTime}>{formData.dueTime}</option>
+                                    )}
                                     {availableSlots.map(slot => {
                                         const slotLabel = slot.label || `${slot.startTime}–${slot.endTime}`;
-                                        return <option key={slot.id || slotLabel} value={slotLabel} />;
+                                        return (
+                                            <option key={slot.id || slotLabel} value={slotLabel}>
+                                                {slotLabel}
+                                            </option>
+                                        );
                                     })}
-                                </datalist>
+                                </select>
                             </div>
                             {(errors.dueDate || errors.dueTime) && (
                                 <span style={{ color: 'var(--color-danger)', fontSize: 'var(--font-size-xs)' }}>

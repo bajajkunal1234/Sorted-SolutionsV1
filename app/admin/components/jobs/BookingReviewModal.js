@@ -70,28 +70,41 @@ function BookingReviewModal({ booking, onClose, onConverted, onDismissed }) {
 
         searchByPhone();
 
-        function searchByPhone() {
+        async function searchByPhone() {
             const phone = cust.phone;
             if (!phone) { setCheckingAccount(false); return; }
             const digits = phone.replace(/\D/g, '').slice(-10);
             if (!digits || digits.length < 7) { setCheckingAccount(false); return; }
 
             setCheckingAccount(true);
-            fetch('/api/admin/accounts?type=customer')
-                .then(r => r.json())
-                .then(d => {
-                    if (!d.success) return;
-                    const match = (d.data || []).find(acc => {
-                        const m = (acc.mobile || acc.phone || '').replace(/\D/g, '').slice(-10);
-                        return m === digits;
-                    });
-                    if (match) {
-                        setCreatedCustomer(match);
+            try {
+                const res = await fetch(`/api/admin/accounts?purpose=dropdown&type=customer&search=${encodeURIComponent(digits)}`);
+                const d = await res.json();
+                if (!d.success) return;
+                const candidate = (d.data || []).find(acc => {
+                    const m = (acc.mobile || acc.phone || '').replace(/\D/g, '').slice(-10);
+                    return m === digits;
+                });
+                if (!candidate) return;
+
+                // Fetch full account details for the single matched customer only
+                try {
+                    const fullRes = await fetch(`/api/admin/accounts?id=${candidate.id}`);
+                    const fullJson = await fullRes.json();
+                    if (fullJson.success && fullJson.data) {
+                        setCreatedCustomer(fullJson.data);
                         setAccountAlreadyExists(true);
+                        return;
                     }
-                })
-                .catch(() => { /* silent — don't block UI */ })
-                .finally(() => setCheckingAccount(false));
+                } catch {}
+
+                setCreatedCustomer(candidate);
+                setAccountAlreadyExists(true);
+            } catch {
+                /* silent — don't block UI */
+            } finally {
+                setCheckingAccount(false);
+            }
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [booking.id, booking.customer_id]);
