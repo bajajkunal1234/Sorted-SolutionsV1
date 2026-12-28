@@ -50,12 +50,15 @@ const JOB_EVENTS = [
     // Partner onboarding events
     { id: 'partner_onboarding_started', label: 'Partner Started Onboarding', icon: '🤝' },
     { id: 'partner_application_submitted', label: 'Partner Application Submitted (Interview Stage)', icon: '📋' },
+    // Support / Incoming email events
+    { id: 'support_email_received', label: 'New Support Email Received (Admin Alert)', icon: '📧' },
 ];
 
 const TEMPLATE_TYPES = [
     { id: 'job_notification', label: 'Job Notification', channel: 'both' },
     { id: 'booking_confirmation', label: 'Booking Confirmation', channel: 'both' },
     { id: 'partner_onboarding', label: 'Partner Onboarding / Application', channel: 'both' },
+    { id: 'support_email', label: 'Support / Incoming Email Alert', channel: 'both' },
     { id: 'rental_followup', label: 'Rental Reminder / Follow-up', channel: 'both' },
     { id: 'invoice_whatsapp', label: 'Invoice Whatsapp Message', channel: 'whatsapp' },
     { id: 'quotation_whatsapp', label: 'Quotation Whatsapp Message', channel: 'whatsapp' },
@@ -671,7 +674,7 @@ function TemplatesTab() {
                             <label style={{ display: 'block', fontWeight: 600, marginBottom: '6px', fontSize: '13px' }}>Message Content *</label>
                             <textarea className="form-control" rows={5} value={form.content} onChange={e => setForm(p => ({ ...p, content: e.target.value }))} placeholder="Hi {customer_name}, your job #{job_id} has been completed!" style={{ resize: 'vertical' }} />
                             <p style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                                Use {'{'}<code>variable_name</code>{'}'} for dynamic values (e.g. <code>customer_name</code>, <code>partner_name</code>, <code>partner_phone</code>, <code>skills</code>, <code>pincodes</code>, <code>product_name</code>, <code>amount</code>, <code>due_date</code>, <code>end_date</code>, <code>notes</code>, <code>job_id</code>).
+                                Use {'{'}<code>variable_name</code>{'}'} for dynamic values (e.g. <code>customer_name</code>, <code>sender_name</code>, <code>sender_email</code>, <code>email_subject</code>, <code>mailbox</code>, <code>partner_name</code>, <code>product_name</code>, <code>amount</code>, <code>due_date</code>, <code>notes</code>, <code>job_id</code>).
                             </p>
                         </div>
                         <div>

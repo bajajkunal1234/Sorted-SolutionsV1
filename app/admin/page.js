@@ -277,6 +277,8 @@ export default function AdminApp() {
                 const customerId = targetUrl.searchParams.get('customerId') || targetUrl.searchParams.get('customer_id');
                 const section = targetUrl.searchParams.get('section') || targetUrl.searchParams.get('sub');
                 const subTab = targetUrl.searchParams.get('subTab');
+                const emailId = targetUrl.searchParams.get('emailId');
+                const subSectionVal = emailId || targetUrl.searchParams.get('subSection');
 
                 if (jobId) {
                     setActiveTab('jobs');
@@ -284,9 +286,10 @@ export default function AdminApp() {
                 } else if (customerId) {
                     setActiveTab('accounts');
                     setCustomerToOpen({ id: customerId });
-                } else if (tab === 'reports' || section) {
+                } else if (tab === 'reports' || section || emailId) {
                     setActiveTab('reports');
-                    if (section) setReportsSectionToOpen(section);
+                    if (section || emailId) setReportsSectionToOpen(section || 'support-inbox');
+                    if (subSectionVal) setReportsSubSectionToOpen(subSectionVal);
                     if (subTab) setTechSubTabToOpen(subTab);
                 } else if (tab && ['dashboard', 'jobs', 'accounts', 'inventory', 'reports'].includes(tab)) {
                     setActiveTab(tab);

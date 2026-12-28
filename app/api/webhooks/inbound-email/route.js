@@ -1,6 +1,7 @@
 import { getSupabaseServer } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { simpleParser } from 'mailparser'
+import { notifyAdminsNewEmail } from '@/lib/fire-notification'
 
 
 export async function POST(request) {
@@ -120,6 +121,12 @@ export async function POST(request) {
 
         if (error) {
             throw error;
+        }
+
+        try {
+            await notifyAdminsNewEmail(data);
+        } catch (notifErr) {
+            console.warn('[inbound-email] notifyAdminsNewEmail warning:', notifErr?.message);
         }
 
         return NextResponse.json({ success: true, data });

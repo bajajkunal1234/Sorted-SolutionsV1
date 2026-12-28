@@ -52,27 +52,59 @@ export async function GET(request) {
             }
         }
 
-        // Fetch up to 50 most recent notifications
-        const { data, error } = await supabase
-            .from('app_notifications')
-            .select('*')
-            .in('recipient_id', targetIds)
-            .eq('recipient_type', recipient_type)
-            .order('created_at', { ascending: false })
-            .limit(50);
+        // Fetch up to 50 most recent notifications (+ unread support emails for admin bell)
+        const [notifRes, unreadEmailsRes, unreadEmailCountRes] = await Promise.all([
+            supabase
+                .from('app_notifications')
+                .select('*')
+                .in('recipient_id', targetIds)
+                .eq('recipient_type', recipient_type)
+                .order('created_at', { ascending: false })
+                .limit(50),
+            recipient_type === 'admin'
+                ? supabase
+                    .from('support_emails')
+                    .select('id, sender_name, sender_email, recipient_email, subject, body_text, received_at, metadata')
+                    .eq('status', 'unread')
+                    .order('received_at', { ascending: false })
+                    .limit(20)
+                : Promise.resolve({ data: [], error: null }),
+            recipient_type === 'admin'
+                ? supabase
+                    .from('support_emails')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('status', 'unread')
+                : Promise.resolve({ count: 0, error: null }),
+        ]);
+
+        const { data, error } = notifRes;
 
         if (error) {
             console.error('[inbox] query error', error.message);
             // If table doesn't exist yet, just return empty gracefully
             if (error.message.includes('relation "app_notifications" does not exist')) {
-                 return NextResponse.json({ success: true, data: [], unreadCount: 0 });
+                 return NextResponse.json({
+                     success: true,
+                     data: [],
+                     unreadCount: 0,
+                     unreadEmails: unreadEmailsRes?.data || [],
+                     unreadEmailCount: unreadEmailCountRes?.count || 0,
+                 });
             }
             throw error;
         }
 
         const unreadCount = data ? data.filter(n => !n.is_read).length : 0;
+        const unreadEmails = !unreadEmailsRes?.error && Array.isArray(unreadEmailsRes?.data) ? unreadEmailsRes.data : [];
+        const unreadEmailCount = !unreadEmailCountRes?.error ? (unreadEmailCountRes?.count ?? unreadEmails.length) : unreadEmails.length;
 
-        return NextResponse.json({ success: true, data: data || [], unreadCount });
+        return NextResponse.json({
+            success: true,
+            data: data || [],
+            unreadCount,
+            unreadEmails,
+            unreadEmailCount,
+        });
     } catch (error) {
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }

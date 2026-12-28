@@ -2,6 +2,7 @@ import { getSupabaseServer } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { ImapFlow } from 'imapflow'
 import { simpleParser } from 'mailparser'
+import { notifyAdminsNewEmail } from '@/lib/fire-notification'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,6 +38,7 @@ export async function GET(request) {
             skipped: 0,
             errors: []
         };
+        const newlyInsertedEmails = [];
 
         // 2. Loop through configured mailboxes and sync
         for (const config of CONFIGS) {
@@ -107,7 +109,7 @@ export async function GET(request) {
                             };
 
                             // Insert into database
-                            const { error: insertErr } = await supabase
+                            const { data: insertedEmail, error: insertErr } = await supabase
                                 .from('support_emails')
                                 .insert([{
                                     recipient_email,
@@ -119,13 +121,18 @@ export async function GET(request) {
                                     status: 'unread',
                                     received_at,
                                     metadata
-                                }]);
+                                }])
+                                .select('id, sender_name, sender_email, recipient_email, subject, received_at')
+                                .single();
 
                             if (insertErr) {
                                 console.error('Error inserting synced email:', insertErr);
                                 stats.errors.push(`Insert failed for ${messageId}: ${insertErr.message}`);
                             } else {
                                 stats.inserted++;
+                                if (insertedEmail && !CONFIGS.some(c => c.user.toLowerCase() === sender_email.toLowerCase())) {
+                                    newlyInsertedEmails.push(insertedEmail);
+                                }
                             }
                         }
                     }
@@ -138,6 +145,20 @@ export async function GET(request) {
                 console.error(`Error syncing mailbox ${config.user}:`, err);
                 stats.errors.push(`Mailbox ${config.user} sync error: ${err.message}`);
             }
+        }
+
+        // Dispatch native + web admin notifications for newly synced inbound emails
+        if (newlyInsertedEmails.length > 0) {
+            const newestFirst = [...newlyInsertedEmails].sort(
+                (a, b) => new Date(b.received_at || 0).getTime() - new Date(a.received_at || 0).getTime()
+            );
+            await Promise.all(
+                newestFirst.map((em, idx) =>
+                    notifyAdminsNewEmail(em, { skipPush: idx >= 3 }).catch(err => {
+                        console.warn('[support-emails sync] notify warning:', err?.message);
+                    })
+                )
+            );
         }
 
         return NextResponse.json({ success: true, stats });

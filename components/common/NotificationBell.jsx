@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, X, CheckCheck, ExternalLink, Inbox } from 'lucide-react';
+import { Bell, X, CheckCheck, ExternalLink, Inbox, Mail } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 function playNotificationChime() {
@@ -44,6 +44,8 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
     const router = useRouter();
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
+    const [unreadEmails, setUnreadEmails] = useState([]);
+    const [unreadEmailCount, setUnreadEmailCount] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const [showInboxModal, setShowInboxModal] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -61,16 +63,36 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
             const res = await fetch(`/api/notifications/inbox?recipient_id=${recipientId}&recipient_type=${recipientType}&t=${Date.now()}`, { cache: 'no-store' });
             const data = await res.json();
             if (data.success) {
-                setNotifications(data.data || []);
-                const newCount = data.unreadCount || 0;
-                
+                const nextNotifs = data.data || [];
+                const nextEmails = Array.isArray(data.unreadEmails) ? data.unreadEmails : [];
+                const nextEmailCount = Number(data.unreadEmailCount || nextEmails.length || 0);
+                setNotifications(nextNotifs);
+                setUnreadEmails(nextEmails);
+                setUnreadEmailCount(nextEmailCount);
+
+                const notifUnread = data.unreadCount || 0;
+                const linkedUnreadEmailIds = new Set(
+                    nextNotifs
+                        .filter(n => !n.is_read && n.link && n.link.includes('emailId='))
+                        .map(n => {
+                            try {
+                                return new URL(n.link, window.location.origin).searchParams.get('emailId');
+                            } catch {
+                                return null;
+                            }
+                        })
+                        .filter(Boolean)
+                );
+                const extraUnreadEmails = nextEmails.filter(e => !linkedUnreadEmailIds.has(String(e.id))).length;
+                const combinedNewCount = notifUnread + Math.max(0, nextEmailCount - (nextEmails.length - extraUnreadEmails));
+
                 setUnreadCount(prevCount => {
                     if (isFirstFetchRef.current) {
                         isFirstFetchRef.current = false;
-                    } else if (newCount > prevCount) {
+                    } else if (combinedNewCount > prevCount) {
                         playNotificationChime();
                     }
-                    return newCount;
+                    return combinedNewCount;
                 });
             }
         } catch (err) {
@@ -183,6 +205,35 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
         }
     };
 
+    const handleOpenUnreadEmail = async (email) => {
+        setIsOpen(false);
+        setShowInboxModal(false);
+        setUnreadEmails(prev => prev.filter(e => e.id !== email.id));
+        setUnreadEmailCount(prev => Math.max(0, prev - 1));
+
+        // Mark support email read + any matching bell notification read
+        fetch('/api/admin/support-emails', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: email.id, status: 'read' }),
+        }).catch(() => {});
+
+        const matchingNotif = notifications.find(n => !n.is_read && n.link && n.link.includes(String(email.id)));
+        if (matchingNotif) {
+            markRead(matchingNotif.id);
+        }
+
+        const targetLink = `/admin?tab=reports&section=support-inbox&emailId=${encodeURIComponent(email.id)}`;
+        window.dispatchEvent(new CustomEvent('app-notification-opened', {
+            detail: { link: targetLink, tab: 'reports', emailId: email.id }
+        }));
+        if (typeof window !== 'undefined' && typeof window.processAdminTargetParams === 'function') {
+            window.processAdminTargetParams(targetLink);
+        } else {
+            router.push(targetLink);
+        }
+    };
+
     const handleMarkAllRead = async () => {
         setLoading(true);
         try {
@@ -261,6 +312,78 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
         modalBorder: '#e5e7eb',
         shadow: '0 20px 60px rgba(0,0,0,0.18)',
     };
+
+    const UnreadEmailItem = ({ email, compact = true }) => (
+        <div
+            onClick={() => handleOpenUnreadEmail(email)}
+            style={{
+                padding: compact ? '10px 14px' : '14px 20px',
+                display: 'flex',
+                gap: '10px',
+                alignItems: 'flex-start',
+                cursor: 'pointer',
+                borderLeft: '3px solid #10b981',
+                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : '#ecfdf5',
+                borderBottom: `1px solid ${tok.itemBorderUnread}`,
+                transition: 'background 0.15s',
+            }}
+        >
+            <div style={{
+                width: '26px',
+                height: '26px',
+                borderRadius: '8px',
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                color: '#10b981',
+                marginTop: '2px',
+            }}>
+                <Mail size={14} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
+                    <div style={{
+                        fontWeight: 700,
+                        fontSize: compact ? '12.5px' : '13.5px',
+                        color: tok.titleColor,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                    }}>
+                        {email.sender_name || email.sender_email}
+                    </div>
+                    <div style={{ fontSize: '11px', color: tok.timeColor, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                        {compact ? fmtTime(email.received_at) : fmtFull(email.received_at)}
+                    </div>
+                </div>
+                <div style={{
+                    fontSize: compact ? '12px' : '13px',
+                    fontWeight: 600,
+                    color: isDark ? '#e2e8f0' : '#0f172a',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                }}>
+                    {email.subject || '(No Subject)'}
+                </div>
+                {email.body_text && (
+                    <div style={{
+                        fontSize: '11.5px',
+                        color: tok.bodyColor,
+                        marginTop: '2px',
+                        overflow: 'hidden',
+                        display: '-webkit-box',
+                        WebkitLineClamp: compact ? 1 : 2,
+                        WebkitBoxOrient: 'vertical',
+                    }}>
+                        {email.body_text}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
 
     const NotifItem = ({ n, compact = true }) => (
         <div
@@ -405,7 +528,52 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
 
                     {/* List */}
                     <div style={{ overflowY: 'auto', flex: 1, backgroundColor: tok.listBg }}>
-                        {notifications.length === 0 ? (
+                        {unreadEmails.length > 0 && (
+                            <div>
+                                <div style={{
+                                    padding: '8px 14px',
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.04em',
+                                    color: '#10b981',
+                                    backgroundColor: isDark ? '#0b1426' : '#f0fdf4',
+                                    borderBottom: `1px solid ${tok.dropBorder}`,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                }}>
+                                    <span>Unread Emails ({unreadEmailCount})</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsOpen(false);
+                                            const link = '/admin?tab=reports&section=support-inbox';
+                                            if (typeof window !== 'undefined' && typeof window.processAdminTargetParams === 'function') {
+                                                window.processAdminTargetParams(link);
+                                            } else {
+                                                router.push(link);
+                                            }
+                                        }}
+                                        style={{
+                                            border: 'none',
+                                            background: 'none',
+                                            color: '#10b981',
+                                            fontSize: '11px',
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                            padding: 0,
+                                        }}
+                                    >
+                                        Support Inbox →
+                                    </button>
+                                </div>
+                                {unreadEmails.slice(0, 4).map(email => (
+                                    <UnreadEmailItem key={`unread-email-${email.id}`} email={email} compact />
+                                ))}
+                            </div>
+                        )}
+                        {notifications.length === 0 && unreadEmails.length === 0 ? (
                             <div style={{ padding: '40px 20px', textAlign: 'center' }}>
                                 <Bell size={36} style={{ color: tok.timeColor, opacity: 0.3, display: 'block', margin: '0 auto 10px' }} />
                                 <div style={{ fontSize: '13px', color: tok.timeColor }}>No notifications yet</div>
@@ -416,7 +584,7 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
                     </div>
 
                     {/* Footer */}
-                    {notifications.length > 0 && (
+                    {(notifications.length > 0 || unreadEmails.length > 0) && (
                         <div style={{
                             borderTop: `1px solid ${tok.dropBorder}`,
                             backgroundColor: tok.footerBg,
@@ -491,7 +659,7 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
                                 <div>
                                     <div style={{ fontWeight: 700, fontSize: '16px', color: tok.titleColor }}>Notifications Inbox</div>
                                     <div style={{ fontSize: '12px', color: tok.timeColor }}>
-                                        {notifications.length} notifications · {unreadCount} unread
+                                        {notifications.length} notifications{unreadEmailCount > 0 ? ` · ${unreadEmailCount} unread emails` : ''} · {unreadCount} unread
                                     </div>
                                 </div>
                             </div>
@@ -522,7 +690,51 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
 
                         {/* Modal Body */}
                         <div style={{ flex: 1, overflowY: 'auto', backgroundColor: tok.modalBg }}>
-                            {notifications.length === 0 ? (
+                            {unreadEmails.length > 0 && (
+                                <div style={{ marginBottom: '8px' }}>
+                                    <div style={{
+                                        padding: '10px 20px',
+                                        fontSize: '12px',
+                                        fontWeight: 700,
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.04em',
+                                        color: '#10b981',
+                                        backgroundColor: isDark ? '#0b1426' : '#f0fdf4',
+                                        borderBottom: `1px solid ${tok.modalBorder}`,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                    }}>
+                                        <span>Unread Emails ({unreadEmailCount})</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowInboxModal(false);
+                                                const link = '/admin?tab=reports&section=support-inbox';
+                                                if (typeof window !== 'undefined' && typeof window.processAdminTargetParams === 'function') {
+                                                    window.processAdminTargetParams(link);
+                                                } else {
+                                                    router.push(link);
+                                                }
+                                            }}
+                                            style={{
+                                                border: 'none',
+                                                background: 'none',
+                                                color: '#10b981',
+                                                fontSize: '12px',
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            Open Support Inbox →
+                                        </button>
+                                    </div>
+                                    {unreadEmails.map(email => (
+                                        <UnreadEmailItem key={`modal-unread-email-${email.id}`} email={email} compact={false} />
+                                    ))}
+                                </div>
+                            )}
+                            {notifications.length === 0 && unreadEmails.length === 0 ? (
                                 <div style={{ padding: '60px 20px', textAlign: 'center' }}>
                                     <Inbox size={48} style={{ color: tok.timeColor, opacity: 0.25, display: 'block', margin: '0 auto 16px' }} />
                                     <div style={{ fontSize: '16px', fontWeight: 600, color: tok.bodyColor, marginBottom: '8px' }}>Your inbox is empty</div>

@@ -26,7 +26,7 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
     const [isMobile, setIsMobile] = useState(false);
     const editorRef = useRef(null);
     // Filters & Search
-    const [statusFilter, setStatusFilter] = useState('unread'); // 'unread', 'read', 'resolved', 'archived', 'all', 'active'
+    const [statusFilter, setStatusFilter] = useState('all'); // 'unread', 'read', 'resolved', 'archived', 'all', 'active'
     const [mailboxFilter, setMailboxFilter] = useState('all');
     const [localSearch, setLocalSearch] = useState('');
     
@@ -97,6 +97,25 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
         loadInbox();
     }, [statusFilter, mailboxFilter, localSearch, headerSearch]);
 
+    // Deep-link: auto-open a specific email when navigated from Notification Bell (?emailId=...)
+    useEffect(() => {
+        if (!subSection) return;
+        const match = emails.find(e => String(e.id) === String(subSection));
+        if (match) {
+            setSelectedEmail(match);
+            setIsComposing(false);
+            if (match.status === 'unread') {
+                updateEmailStatus(match.id, 'read');
+            }
+            if (typeof setSubSection === 'function') setSubSection(null);
+            return;
+        }
+        // If not currently in loaded list (e.g. filter wasn't 'all' or still loading), ensure filter is 'all'
+        if (statusFilter !== 'all') {
+            setStatusFilter('all');
+        }
+    }, [subSection, emails]);
+
     useEffect(() => {
         const syncEmails = async () => {
             try {
@@ -147,6 +166,9 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                         }
                     }
                 }
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('app-push-received'));
+                }
             } else {
                 throw new Error(data.error);
             }
@@ -170,6 +192,9 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                 setEmails(prev => prev.filter(e => e.id !== emailId));
                 if (selectedEmail && selectedEmail.id === emailId) {
                     setSelectedEmail(null);
+                }
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('app-push-received'));
                 }
             } else {
                 throw new Error(data.error);
@@ -1039,9 +1064,11 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                                 backgroundColor: 'var(--bg-elevated)',
                                 display: 'flex',
                                 justifyContent: 'space-between',
-                                alignItems: 'center'
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: '8px'
                             }}>
-                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0 }}>
                                     {isMobile ? (
                                         <button
                                             onClick={() => setSelectedEmail(null)}
@@ -1120,7 +1147,7 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                                     )}
                                 </div>
 
-                                <div>
+                                <div style={{ flexShrink: 0 }}>
                                     <button 
                                         onClick={() => deleteEmail(selectedEmail.id)}
                                         disabled={actionLoading}
@@ -1253,13 +1280,13 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
 
                                 {/* Content Display */}
                                 <div className="card" style={{
-                                    backgroundColor: 'var(--bg-secondary)',
+                                    backgroundColor: selectedEmail.body_html ? '#ffffff' : 'var(--bg-secondary)',
                                     border: '1px solid var(--border-primary)',
                                     borderRadius: 'var(--radius-lg)',
                                     overflow: 'hidden'
                                 }}>
                                     {selectedEmail.body_html ? (
-                                        <div style={{ width: '100%' }}>
+                                        <div style={{ width: '100%', backgroundColor: '#ffffff', overflowX: 'auto' }}>
                                             <iframe
                                                 title="Safe Email View"
                                                 srcDoc={`
@@ -1267,19 +1294,23 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                                                     <html>
                                                     <head>
                                                         <meta charset="utf-8">
+                                                        <meta name="color-scheme" content="light">
                                                         <base target="_blank">
                                                         <style>
-                                                            body {
+                                                            html, body {
                                                                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                                                                 font-size: 14px;
                                                                 line-height: 1.6;
-                                                                color: ${isDarkTheme ? '#e5e7eb' : '#1f2937'};
-                                                                background-color: ${isDarkTheme ? '#1e293b' : '#ffffff'};
+                                                                color: #1f2937;
+                                                                background-color: #ffffff;
                                                                 margin: 0;
-                                                                padding: 20px;
+                                                                padding: 16px;
                                                                 word-wrap: break-word;
+                                                                overflow-x: auto;
                                                             }
-                                                            a { color: #3b82f6; text-decoration: underline; }
+                                                            img { max-width: 100% !important; height: auto !important; }
+                                                            table { max-width: 100% !important; }
+                                                            a { color: #2563eb; text-decoration: underline; }
                                                             blockquote { border-left: 3px solid #d1d5db; padding-left: 12px; color: #6b7280; margin-left: 0; }
                                                         </style>
                                                     </head>
@@ -1293,17 +1324,26 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                                                     minHeight: '450px',
                                                     border: 'none',
                                                     display: 'block',
-                                                    backgroundColor: isDarkTheme ? '#1e293b' : '#ffffff'
+                                                    backgroundColor: '#ffffff'
                                                 }}
                                                 onLoad={(e) => {
-                                                    try {
-                                                        const doc = e.target.contentWindow?.document || e.target.contentDocument;
-                                                        if (doc && doc.body) {
-                                                            e.target.style.height = `${doc.body.scrollHeight + 30}px`;
+                                                    const iframeEl = e.target;
+                                                    const resizeFrame = () => {
+                                                        try {
+                                                            const doc = iframeEl.contentWindow?.document || iframeEl.contentDocument;
+                                                            if (doc) {
+                                                                const h = Math.max(
+                                                                    doc.body?.scrollHeight || 0,
+                                                                    doc.documentElement?.scrollHeight || 0
+                                                                );
+                                                                if (h > 0) iframeEl.style.height = `${h + 32}px`;
+                                                            }
+                                                        } catch (err) {
+                                                            console.error("Iframe resize failed:", err);
                                                         }
-                                                    } catch (err) {
-                                                        console.error("Iframe resize failed:", err);
-                                                    }
+                                                    };
+                                                    resizeFrame();
+                                                    setTimeout(resizeFrame, 350);
                                                 }}
                                             />
                                         </div>
