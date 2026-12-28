@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
     X,
     CheckCircle2,
@@ -35,6 +36,7 @@ export default function WebServiceModal({
     selectedApplianceTypeSlug = '',
     onClose
 }) {
+    const router = useRouter();
     const { getItemQty, addItem, incrementItem, decrementItem, callPhoneNumber } = useV2Cart();
     const [openFaqIndices, setOpenFaqIndices] = useState({ 0: true });
     const [visibleReviewCount, setVisibleReviewCount] = useState(5);
@@ -121,6 +123,8 @@ export default function WebServiceModal({
             selectedApplianceType: selectedApplianceType || service.selectedApplianceType || service.subcategory || '',
             selectedApplianceTypeSlug: selectedApplianceTypeSlug || service.selectedApplianceTypeSlug || '',
         });
+        if (onClose) onClose();
+        router.push('/checkout');
     };
 
     // Merge service's web_details with defaults

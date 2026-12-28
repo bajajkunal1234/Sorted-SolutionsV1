@@ -15,11 +15,13 @@ import {
     AlertCircle,
     FileText,
     ShoppingBag,
+    Phone,
 } from 'lucide-react';
 import LocalityCombobox from '@/components/common/LocalityCombobox';
 import PhoneOtpGate from './PhoneOtpGate';
 import { useV2Cart } from './CartContext';
 import { formatINR } from '@/lib/v2/catalogConfig';
+import { getLocalityForPincode } from '@/lib/data/mumbaiLocalities';
 import { loadRazorpayCheckoutScript } from '@/lib/v2/razorpayLoader';
 import { pushDataLayerEvent, trackVisitorEvent, identifyVisitor } from '@/lib/v2/trackClick';
 
@@ -90,6 +92,10 @@ export default function CheckoutClient() {
     const [selectedSlot, setSelectedSlot] = useState('');
 
     const [paymentMethod, setPaymentMethod] = useState('pay_after_service');
+    const [showOptionalEmail, setShowOptionalEmail] = useState(false);
+    const [callbackSubmitting, setCallbackSubmitting] = useState(false);
+    const [callbackSuccess, setCallbackSuccess] = useState('');
+    const [callbackError, setCallbackError] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [pendingOrder, setPendingOrder] = useState(null);
@@ -280,10 +286,17 @@ export default function CheckoutClient() {
             }
         }
 
-        setLocality(prev => prev || draft?.locality || location.locality || '');
-        setPincode(prev => prev || draft?.pincode || location.pincode || '');
+        const resolvedInitialPin = draft?.pincode || location.pincode || '';
+        const resolvedInitialLoc =
+            draft?.locality ||
+            location.locality ||
+            (resolvedInitialPin ? getLocalityForPincode(resolvedInitialPin) : '') ||
+            '';
+        setLocality(prev => prev || resolvedInitialLoc);
+        setPincode(prev => prev || resolvedInitialPin);
         setFlatNumber(prev => prev || draft?.flatNumber || location.flat || '');
         setBuildingName(prev => prev || draft?.buildingName || location.building || '');
+        if (draft?.email || customerSession?.email) setShowOptionalEmail(true);
 
         if (customerSession) {
             setName(prev => prev || customerSession.name || customerSession.full_name || '');
@@ -514,8 +527,8 @@ export default function CheckoutClient() {
             setError('Please verify your 10-digit mobile number with OTP before confirming.');
             return;
         }
-        if (!flatNumber.trim() || !buildingName.trim() || !street.trim() || !locality.trim()) {
-            setError('Please complete your Flat, Building, Street & Mumbai Locality.');
+        if (!flatNumber.trim() || !buildingName.trim() || !locality.trim()) {
+            setError('Please complete your Flat / Wing, Building / Society & Mumbai Locality.');
             return;
         }
         if (!selectedDate || !selectedSlot) {
@@ -815,36 +828,63 @@ export default function CheckoutClient() {
 
                     {/* 1. Customer & OTP */}
                     <div className="v2-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        <strong style={{ fontSize: 16 }}>1. Contact & OTP Verification</strong>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: 16 }}>1. Contact &amp; OTP Verification</strong>
+                            <span style={{ fontSize: 11.5, color: '#059669', fontWeight: 700 }}>
+                                Takes 15 sec · Pay ₹0 now
+                            </span>
+                        </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
-                            <div>
-                                <label className="v2-field-label">Full Name *</label>
-                                <input
-                                    className="v2-input"
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    placeholder="e.g. Rohan Sharma"
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <label className="v2-field-label">Email (for GST Invoice PDF)</label>
-                                <input
-                                    type="email"
-                                    className="v2-input"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    placeholder="rohan@email.com"
-                                />
-                            </div>
+                        <div>
+                            <label className="v2-field-label">Full Name *</label>
+                            <input
+                                className="v2-input"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                placeholder="e.g. Rohan Sharma"
+                                required
+                            />
+                            {!showOptionalEmail ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOptionalEmail(true)}
+                                    style={{
+                                        marginTop: 6,
+                                        padding: 0,
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: 'var(--v2-brand)',
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        fontFamily: 'inherit',
+                                    }}
+                                >
+                                    + Add email for GST Invoice PDF (optional)
+                                </button>
+                            ) : (
+                                <div style={{ marginTop: 10 }}>
+                                    <label className="v2-field-label">Email (for GST Invoice PDF — optional)</label>
+                                    <input
+                                        type="email"
+                                        className="v2-input"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        placeholder="rohan@email.com"
+                                    />
+                                </div>
+                            )}
                         </div>
 
                         <div>
                             <label className="v2-field-label">Mobile Number (SMS OTP) *</label>
                             <PhoneOtpGate
                                 phone={phone}
-                                onPhoneChange={setPhone}
+                                onPhoneChange={(val) => {
+                                    setPhone(val);
+                                    setCallbackError('');
+                                    setCallbackSuccess('');
+                                }}
                                 verifiedPhone={verifiedPhone}
                                 containerId="v2-checkout-recaptcha"
                                 onBeforeSendOtp={(attemptPhone) => captureCheckoutEnquiry(attemptPhone)}
@@ -856,6 +896,75 @@ export default function CheckoutClient() {
                                     captureCheckoutEnquiry(verified10);
                                 }}
                             />
+
+                            {!verifiedPhone && (
+                                <div style={{
+                                    marginTop: 10,
+                                    padding: '10px 12px',
+                                    borderRadius: 10,
+                                    background: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 6,
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                                        <span style={{ fontSize: 12, color: '#475569', fontWeight: 500 }}>
+                                            Prefer a quick call instead of OTP?
+                                        </span>
+                                        <button
+                                            type="button"
+                                            disabled={callbackSubmitting}
+                                            onClick={async () => {
+                                                setCallbackError('');
+                                                setCallbackSuccess('');
+                                                const raw10 = String(phone || '').replace(/\D/g, '').slice(-10);
+                                                if (!/^[6-9]\d{9}$/.test(raw10)) {
+                                                    setCallbackError('Enter your 10-digit mobile number above first to get a callback.');
+                                                    return;
+                                                }
+                                                setCallbackSubmitting(true);
+                                                try {
+                                                    await captureCheckoutEnquiry(raw10);
+                                                    trackVisitorEvent('callback_requested', `Callback requested for +91 ${raw10}`, {
+                                                        phone: raw10,
+                                                        locality: locality.trim(),
+                                                        total: totals.grandTotal,
+                                                    }, { user_phone: raw10, user_role: 'customer' });
+                                                    setCallbackSuccess(`Callback requested for +91 ${raw10}! Our coordinator will call you within 2 minutes.`);
+                                                } catch {
+                                                    setCallbackError('Could not send request. Please tap Call in the header.');
+                                                } finally {
+                                                    setCallbackSubmitting(false);
+                                                }
+                                            }}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: 5,
+                                                padding: '6px 11px',
+                                                borderRadius: 8,
+                                                border: '1px solid #cbd5e1',
+                                                background: '#ffffff',
+                                                color: '#0f172a',
+                                                fontSize: 12,
+                                                fontWeight: 700,
+                                                cursor: callbackSubmitting ? 'wait' : 'pointer',
+                                                fontFamily: 'inherit',
+                                            }}
+                                        >
+                                            <Phone size={12} />
+                                            {callbackSubmitting ? 'Requesting...' : 'Request Callback (No OTP)'}
+                                        </button>
+                                    </div>
+                                    {callbackError && (
+                                        <span style={{ fontSize: 11.5, color: '#b91c1c', fontWeight: 600 }}>{callbackError}</span>
+                                    )}
+                                    {callbackSuccess && (
+                                        <span style={{ fontSize: 12, color: '#047857', fontWeight: 600 }}>{callbackSuccess}</span>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -890,13 +999,12 @@ export default function CheckoutClient() {
                         </div>
 
                         <div>
-                            <label className="v2-field-label">Street / Landmark *</label>
+                            <label className="v2-field-label">Street / Landmark (Optional)</label>
                             <input
                                 className="v2-input"
                                 value={street}
                                 onChange={(e) => setStreet(e.target.value)}
                                 placeholder="Road name or nearby landmark"
-                                required
                             />
                         </div>
 

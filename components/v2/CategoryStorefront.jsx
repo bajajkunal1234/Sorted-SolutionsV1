@@ -101,7 +101,7 @@ function parseHashState() {
     return new URLSearchParams(raw);
 }
 
-function resolveInitialSubcategory({ typeParam, routeSubSlug, initialType, serviceParam, services, activeSubcategories }) {
+function resolveInitialSubcategory({ categorySlug, typeParam, routeSubSlug, initialType, serviceParam, services, activeSubcategories }) {
     if (typeParam === '__all__') {
         return null;
     }
@@ -128,6 +128,9 @@ function resolveInitialSubcategory({ typeParam, routeSubSlug, initialType, servi
             if (foundSub) return foundSub.slug;
         }
     }
+    if (categorySlug && categorySlug !== ALL_SERVICES_PAGE_SLUG && Array.isArray(activeSubcategories) && activeSubcategories.length > 0) {
+        return activeSubcategories[0].slug;
+    }
     return null;
 }
 
@@ -148,7 +151,7 @@ export default function CategoryStorefront({
 }) {
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    const { location, setLocationModalOpen, getItemQty, addItem, incrementItem, decrementItem, totals, items: cartItems, brandLogos } = useV2Cart();
+    const { location, setLocationModalOpen, setCartOpen, getItemQty, addItem, incrementItem, decrementItem, totals, items: cartItems, brandLogos } = useV2Cart();
 
     const effectiveLogos = brandLogos || initialLogos;
     const resolvedConfig = pageConfig || initialConfig || {};
@@ -189,6 +192,7 @@ export default function CategoryStorefront({
     // happens in 0ms without waiting on a force-dynamic Next.js RSC server round-trip
     const [selectedSubcategory, setSelectedSubcategory] = useState(() =>
         resolveInitialSubcategory({
+            categorySlug: category?.slug,
             typeParam: searchParams?.get('type') || null,
             routeSubSlug: getSubSlugFromPath(pathname, category?.slug),
             initialType,
@@ -226,6 +230,7 @@ export default function CategoryStorefront({
         setEffectiveHighlightId(hlParam);
         setSelectedSubcategory(
             resolveInitialSubcategory({
+                categorySlug: category?.slug,
                 typeParam,
                 routeSubSlug: getSubSlugFromPath(currentPath, category?.slug),
                 initialType: getSubSlugFromPath(currentPath, category?.slug) ? initialType : null,
@@ -323,10 +328,6 @@ export default function CategoryStorefront({
     }, [services, activeFilterCategory]);
 
     const displayedServices = useMemo(() => {
-        // When category has appliance types, keep services blank until an appliance type is selected
-        if (hasApplianceTypes && !selectedSubcategory) {
-            return [];
-        }
         if (!selectedSubcategory) {
             return categoryFilteredServices;
         }
@@ -970,11 +971,7 @@ export default function CategoryStorefront({
                                                     key={sub.slug}
                                                     type="button"
                                                     onClick={() => {
-                                                        if (isSelected) {
-                                                            handleSelectSubcategory(null);
-                                                        } else {
-                                                            handleSelectSubcategory(sub.slug, { scrollToServices: true });
-                                                        }
+                                                        handleSelectSubcategory(sub.slug, { scrollToServices: true });
                                                     }}
                                                     className="v2-appliance-type-card"
                                                     style={{
@@ -1266,24 +1263,7 @@ export default function CategoryStorefront({
                                     </div>
                                 </div>
 
-                                {hasApplianceTypes && !selectedSubcategory ? (
-                                    <div style={{
-                                        padding: '36px 20px',
-                                        borderRadius: 14,
-                                        backgroundColor: '#f8fafc',
-                                        border: '1.5px dashed #cbd5e1',
-                                        textAlign: 'center',
-                                        color: '#64748b'
-                                    }}>
-                                        <div style={{ fontSize: 26, marginBottom: 8 }}>👆</div>
-                                        <div style={{ fontWeight: 700, fontSize: 16, color: '#0f172a', marginBottom: 4 }}>
-                                            Select your appliance type above
-                                        </div>
-                                        <div style={{ fontSize: 13, color: '#64748b', maxWidth: 400, margin: '0 auto', lineHeight: 1.5 }}>
-                                            Please choose an appliance model above (e.g. {activeSubcategories.slice(0, 3).map(s => s.name).join(', ')}) to view our specialized services and pricing.
-                                        </div>
-                                    </div>
-                                ) : displayedServices.length === 0 ? (
+                                {displayedServices.length === 0 ? (
                                     <div style={{
                                         padding: '32px 20px',
                                         borderRadius: 14,
@@ -1475,6 +1455,9 @@ export default function CategoryStorefront({
                                                                             selectedApplianceType: selectedSubObj?.name || service.subcategory || '',
                                                                             selectedApplianceTypeSlug: selectedSubObj?.slug || selectedSubcategory || '',
                                                                         });
+                                                                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                                                            setCartOpen(true);
+                                                                        }
                                                                     }}
                                                                     style={{
                                                                         padding: '4px 12px',
