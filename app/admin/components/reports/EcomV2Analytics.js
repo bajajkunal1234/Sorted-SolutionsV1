@@ -65,6 +65,7 @@ const EVENT_META = {
     logout: { label: 'Logged Out', bg: 'rgba(148, 163, 184, 0.16)', color: '#94a3b8' },
     checkout_started: { label: 'Started Payment', bg: 'rgba(99, 102, 241, 0.18)', color: '#818cf8' },
     booking_submitted: { label: 'Booked Service', bg: 'rgba(16, 185, 129, 0.22)', color: '#10b981' },
+    callback_requested: { label: 'Callback Lead', bg: 'rgba(16, 185, 129, 0.2)', color: '#34d399' },
     payment_success: { label: 'Paid Online', bg: 'rgba(34, 197, 94, 0.24)', color: '#22c55e' },
     call_click: { label: 'Call Click', bg: 'rgba(16, 185, 129, 0.18)', color: '#34d399' },
     whatsapp_click: { label: 'WhatsApp Click', bg: 'rgba(34, 197, 94, 0.18)', color: '#4ade80' },

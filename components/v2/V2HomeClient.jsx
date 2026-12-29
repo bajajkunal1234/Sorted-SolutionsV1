@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ShieldCheck, Sparkles, Wrench, FileText } from 'lucide-react';
 import { V2_CATEGORIES } from '@/lib/v2/catalogConfig';
+import { resolveUtmIntent } from '@/lib/v2/utmIntent';
 import ServiceSearchBox from './ServiceSearchBox';
 import ServiceCard from './ServiceCard';
 import HeroCarousel from './HeroCarousel';
@@ -14,9 +16,35 @@ import { TrustedInMumbaiSection, ServingAcrossMumbaiSection, HomepageFaqSection 
 import V2LocationSeoSection from './V2LocationSeoSection';
 
 export default function V2HomeClient({ services = [], categories = [], initialLogos = null, initialHeroSlides = null, homepageSections = [], callAssist = null, trustedReviews = null, liveReviews = null, servingAreas = null, homepageFaqs = null, locationContext = null }) {
+    const router = useRouter();
     const activeCategories = Array.isArray(categories) && categories.length > 0
         ? categories
         : V2_CATEGORIES;
+
+    // Route paid Google Ads / GBP Book-button traffic landing on "/" directly to the matching appliance page
+    useEffect(() => {
+        if (typeof window === 'undefined' || locationContext) return;
+        if (window.location.pathname !== '/' || !window.location.search) return;
+
+        const params = new URLSearchParams(window.location.search);
+        const utmCampaign = params.get('utm_campaign') || '';
+        const utmTerm = params.get('utm_term') || '';
+        const utmContent = params.get('utm_content') || '';
+        if (!utmCampaign && !utmTerm && !utmContent) return;
+
+        const intent = resolveUtmIntent({ utmCampaign, utmTerm, utmContent });
+        if (!intent?.targetPath) return;
+
+        try {
+            const routedKey = 'sorted_utm_routed_qs';
+            if (sessionStorage.getItem(routedKey) === window.location.search) {
+                return;
+            }
+            sessionStorage.setItem(routedKey, window.location.search);
+        } catch (_) {}
+
+        router.replace(`${intent.targetPath}${window.location.search}`);
+    }, [locationContext, router]);
 
     const popularServices = services.slice(0, 6);
 

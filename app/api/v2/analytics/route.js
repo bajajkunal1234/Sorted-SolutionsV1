@@ -399,7 +399,8 @@ export async function GET(request) {
                 } else if (
                     item.type === 'checkout_started' ||
                     item.type === 'booking_submitted' ||
-                    item.type === 'payment_success'
+                    item.type === 'payment_success' ||
+                    item.type === 'callback_requested'
                 ) {
                     counts.bookings += 1;
                 } else if (item.type === 'client_error') {

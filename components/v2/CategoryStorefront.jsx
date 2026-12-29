@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
     ArrowLeft,
+    ArrowRight,
+    PhoneCall,
     ShieldCheck,
     Clock,
     CheckCircle2,
@@ -29,7 +31,9 @@ import SlidingThumbnail from './SlidingThumbnail';
 import WebServiceModal from './WebServiceModal';
 import HeroTopHeaderBar from './HeroTopHeaderBar';
 import CallAssistStrip from './CallAssistStrip';
+import QuickCallbackStrip from './QuickCallbackStrip';
 import HomepageSections, { HomepageSectionDeepLinkHandler } from './HomepageSections';
+import { resolveSubcategoryFromUtm } from '@/lib/v2/utmIntent';
 import {
     TrustedInMumbaiSection,
     ServingAcrossMumbaiSection,
@@ -101,7 +105,7 @@ function parseHashState() {
     return new URLSearchParams(raw);
 }
 
-function resolveInitialSubcategory({ categorySlug, typeParam, routeSubSlug, initialType, serviceParam, services, activeSubcategories }) {
+function resolveInitialSubcategory({ categorySlug, typeParam, routeSubSlug, initialType, serviceParam, utmCampaign, utmTerm, utmContent, services, activeSubcategories }) {
     if (typeParam === '__all__') {
         return null;
     }
@@ -127,6 +131,16 @@ function resolveInitialSubcategory({ categorySlug, typeParam, routeSubSlug, init
             );
             if (foundSub) return foundSub.slug;
         }
+    }
+    const utmSubSlug = resolveSubcategoryFromUtm({
+        utmCampaign,
+        utmTerm,
+        utmContent,
+        categorySlug,
+        activeSubcategories,
+    });
+    if (utmSubSlug) {
+        return utmSubSlug;
     }
     if (categorySlug && categorySlug !== ALL_SERVICES_PAGE_SLUG && Array.isArray(activeSubcategories) && activeSubcategories.length > 0) {
         return activeSubcategories[0].slug;
@@ -197,6 +211,9 @@ export default function CategoryStorefront({
             routeSubSlug: getSubSlugFromPath(pathname, category?.slug),
             initialType,
             serviceParam: searchParams?.get('service') || null,
+            utmCampaign: searchParams?.get('utm_campaign') || null,
+            utmTerm: searchParams?.get('utm_term') || null,
+            utmContent: searchParams?.get('utm_content') || null,
             services,
             activeSubcategories
         })
@@ -235,6 +252,9 @@ export default function CategoryStorefront({
                 routeSubSlug: getSubSlugFromPath(currentPath, category?.slug),
                 initialType: getSubSlugFromPath(currentPath, category?.slug) ? initialType : null,
                 serviceParam: svcParam,
+                utmCampaign: params.get('utm_campaign') || null,
+                utmTerm: params.get('utm_term') || null,
+                utmContent: params.get('utm_content') || null,
                 services,
                 activeSubcategories
             })
@@ -369,6 +389,30 @@ export default function CategoryStorefront({
 
         return matched;
     }, [categoryFilteredServices, selectedSubcategory, hasApplianceTypes, activeSubcategories]);
+
+    const lowestDisplayedPrice = useMemo(() => {
+        const list = displayedServices.length > 0 ? displayedServices : categoryFilteredServices;
+        let min = Infinity;
+        for (const s of list) {
+            const p = Number(s?.price || s?.sale_price || s?.selling_price || 0);
+            if (p > 0 && p < min) min = p;
+        }
+        return Number.isFinite(min) ? min : 199;
+    }, [displayedServices, categoryFilteredServices]);
+
+    const selectedSubcategoryObj = useMemo(
+        () => activeSubcategories.find(s => s.slug === selectedSubcategory) || null,
+        [activeSubcategories, selectedSubcategory]
+    );
+
+    const [desktopAddedToast, setDesktopAddedToast] = useState(null);
+    const desktopToastTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (desktopToastTimerRef.current) clearTimeout(desktopToastTimerRef.current);
+        };
+    }, []);
 
     // ── Multi-Slide Hero Carousel (Auto-scroll with Story Progress Bars) ──
     const heroSlides = useMemo(() => {
@@ -893,6 +937,41 @@ export default function CategoryStorefront({
                                     </Link>
                                 );
                             })()}
+
+                            {/* Mobile Above-the-Fold Quick Action Bar */}
+                            <div className="v2-cat-mobile-quick-cta">
+                                <button
+                                    type="button"
+                                    className="v2-cat-quick-book-btn"
+                                    onClick={() => {
+                                        const el = servicesSectionRef.current || document.getElementById('v2-services-section');
+                                        if (el) {
+                                            scrollElementIntoViewWithOffset(el, 68);
+                                            setJustSelectedPulse(true);
+                                            setTimeout(() => setJustSelectedPulse(false), 750);
+                                        }
+                                    }}
+                                >
+                                    <span>Book Visit ₹{lowestDisplayedPrice}</span>
+                                    <ArrowRight size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    className="v2-cat-quick-callback-btn"
+                                    onClick={() => {
+                                        const cbEl = document.getElementById('v2-quick-callback');
+                                        if (cbEl) {
+                                            scrollElementIntoViewWithOffset(cbEl, 68);
+                                            setTimeout(() => {
+                                                document.getElementById('v2-quick-callback-phone')?.focus();
+                                            }, 350);
+                                        }
+                                    }}
+                                >
+                                    <PhoneCall size={13} />
+                                    <span>Free Callback</span>
+                                </button>
+                            </div>
                         </div>
                     </section>
 
@@ -1455,8 +1534,16 @@ export default function CategoryStorefront({
                                                                             selectedApplianceType: selectedSubObj?.name || service.subcategory || '',
                                                                             selectedApplianceTypeSlug: selectedSubObj?.slug || selectedSubcategory || '',
                                                                         });
-                                                                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
-                                                                            setCartOpen(true);
+                                                                        if (typeof window !== 'undefined') {
+                                                                            if (window.innerWidth < 960) {
+                                                                                setCartOpen(true);
+                                                                            } else {
+                                                                                setDesktopAddedToast({ name: service.name });
+                                                                                if (desktopToastTimerRef.current) clearTimeout(desktopToastTimerRef.current);
+                                                                                desktopToastTimerRef.current = setTimeout(() => {
+                                                                                    setDesktopAddedToast(null);
+                                                                                }, 6500);
+                                                                            }
                                                                         }
                                                                     }}
                                                                     style={{
@@ -1568,6 +1655,11 @@ export default function CategoryStorefront({
                         {/* ══════════════ 4. "NOT SURE WHAT'S WRONG?" CALL & WHATSAPP ASSIST STRIP ══════════════ */}
                         <div className="v2-cat-services-assist">
                             <CallAssistStrip config={callAssist} />
+                            <QuickCallbackStrip
+                                category={activeFilterCategory || category}
+                                subcategoryName={selectedSubcategoryObj?.name || ''}
+                                lowestPrice={lowestDisplayedPrice}
+                            />
                         </div>
                 </div>
             </div>
@@ -1713,6 +1805,40 @@ export default function CategoryStorefront({
                     </div>
                 );
             })()}
+
+            {/* ══════════════ DESKTOP POST-ADD CHECKOUT NUDGE (>= 960px) ══════════════ */}
+            {desktopAddedToast && totals.totalCount > 0 && (
+                <div className="v2-desktop-cart-toast" role="status" aria-live="polite">
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#34d399' }}>
+                            ✓ Added {desktopAddedToast.name}
+                        </div>
+                        <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 2 }}>
+                            {totals.totalCount} {totals.totalCount === 1 ? 'service' : 'services'} in cart · {formatINR(totals.grandTotal)} (Payable at visit)
+                        </div>
+                    </div>
+                    <Link
+                        href="/checkout"
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '8px 14px',
+                            borderRadius: 10,
+                            backgroundColor: 'var(--v2-brand)',
+                            color: '#ffffff',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                        }}
+                    >
+                        <span>Proceed to Checkout</span>
+                        <ArrowRight size={14} />
+                    </Link>
+                </div>
+            )}
 
             {/* ══════════════ SERVICE DETAIL POPUP MODAL ══════════════ */}
             {selectedServiceModal && (() => {
