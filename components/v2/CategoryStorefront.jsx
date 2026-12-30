@@ -1849,6 +1849,7 @@ export default function CategoryStorefront({
                         category={activeFilterCategory || category}
                         selectedApplianceType={selectedSubObj?.name || selectedServiceModal.subcategory || ''}
                         selectedApplianceTypeSlug={selectedSubObj?.slug || selectedSubcategory || ''}
+                        callAssist={callAssist}
                         onClose={handleCloseServiceModal}
                     />
                 );

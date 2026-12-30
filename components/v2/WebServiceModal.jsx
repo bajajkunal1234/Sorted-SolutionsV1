@@ -24,6 +24,8 @@ import { formatINR, slugifyServiceName } from '@/lib/v2/catalogConfig';
 import { pushDataLayerEvent, trackVisitorEvent, trackStorefrontClick } from '@/lib/v2/trackClick';
 import { useModalScrollLock } from '@/lib/v2/modalScrollLock';
 import { DEFAULT_WEB_DETAILS } from '@/app/admin/components/inventory/WebServiceDetailsEditor';
+import CallAssistStrip from './CallAssistStrip';
+import QuickCallbackStrip from './QuickCallbackStrip';
 
 // Module-level cache for brand logos
 let brandLogosMapCache = null; // { [nameLower]: logo_url }
@@ -34,6 +36,7 @@ export default function WebServiceModal({
     category = null,
     selectedApplianceType = '',
     selectedApplianceTypeSlug = '',
+    callAssist = null,
     onClose
 }) {
     const router = useRouter();
@@ -113,7 +116,6 @@ export default function WebServiceModal({
     const price = Number(service.sale_price ?? service.selling_price ?? service.price ?? 299) || 299;
     const mrp = Number(service.retail_price ?? service.mrp ?? price) || price;
     const discount = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
-    const gstLabel = service.gst_applicable !== false && service.gstApplicable !== false ? '+ 18% GST' : 'Tax inclusive';
     const cleanCallTel = String(callPhoneNumber || '+918928895590').replace(/[^+\d]/g, '');
 
     const handleAddService = () => {
@@ -384,15 +386,24 @@ export default function WebServiceModal({
                                 {discount}% OFF
                             </span>
                         )}
-                        <span style={{ fontSize: 12, color: '#64748b' }}>
-                            {service.gst_applicable !== false && service.gstApplicable !== false ? '+ 18% GST' : 'Tax inclusive'}
-                        </span>
                     </div>
 
                     {/* Description */}
-                    <p style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.55, margin: '0 0 20px 0', whiteSpace: 'pre-line' }}>
+                    <p style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.55, margin: '0 0 18px 0', whiteSpace: 'pre-line' }}>
                         {service.description || service.web_details?.description || 'Professional doorstep service backed by verified experts, genuine spares, and 30-day warranty.'}
                     </p>
+
+                    {/* ══════════════ CALL ASSIST & 10-SEC CALLBACK CAPTURE ══════════════ */}
+                    <div className="v2-modal-services-assist" style={{ marginBottom: 20 }}>
+                        <CallAssistStrip config={callAssist} />
+                        <QuickCallbackStrip
+                            idPrefix="v2-modal-quick-callback"
+                            category={category || { slug: service.categorySlug || '', name: service.categoryName || 'Appliance Repair' }}
+                            subcategoryName={selectedApplianceType || service.selectedApplianceType || service.subcategory || ''}
+                            serviceName={service.name || ''}
+                            lowestPrice={price}
+                        />
+                    </div>
 
                     <div style={{ height: 1, backgroundColor: '#f1f5f9', margin: '16px 0 22px 0' }} />
 
@@ -832,7 +843,7 @@ export default function WebServiceModal({
                             )}
                         </div>
                         <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
-                            {gstLabel} · 30-day warranty
+                            30-day warranty
                         </span>
                     </div>
 

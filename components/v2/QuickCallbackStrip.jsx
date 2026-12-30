@@ -21,6 +21,8 @@ export default function QuickCallbackStrip({
     category = null,
     subcategoryName = '',
     lowestPrice = 199,
+    serviceName = '',
+    idPrefix = 'v2-quick-callback',
 }) {
     const { location, customerSession, items, totals } = useV2Cart();
     const [phone, setPhone] = useState('');
@@ -61,6 +63,8 @@ export default function QuickCallbackStrip({
             const issueLabel =
                 items.length > 0
                     ? items.map(i => `${i.name}${i.qty > 1 ? ` x${i.qty}` : ''}`).join(', ')
+                    : serviceName
+                    ? `${serviceName}${subLabel ? ` (${subLabel})` : ''} — Quick Callback`
                     : `${subLabel || catName} Inspection / Callback`;
 
             const res = await fetch('/api/booking/enquiry', {
@@ -126,7 +130,7 @@ export default function QuickCallbackStrip({
     if (submittedPhone) {
         return (
             <section
-                id="v2-quick-callback"
+                id={idPrefix}
                 className="v2-quick-callback-card is-success"
                 data-section-name="Quick Callback Capture"
             >
@@ -184,7 +188,7 @@ export default function QuickCallbackStrip({
 
     return (
         <section
-            id="v2-quick-callback"
+            id={idPrefix}
             className="v2-quick-callback-card"
             data-section-name="Quick Callback Capture"
         >
@@ -208,7 +212,7 @@ export default function QuickCallbackStrip({
                 <div className="v2-quick-callback-input-wrap">
                     <span className="v2-quick-callback-prefix">+91</span>
                     <input
-                        id="v2-quick-callback-phone"
+                        id={`${idPrefix}-phone`}
                         type="tel"
                         inputMode="numeric"
                         autoComplete="tel-national"
