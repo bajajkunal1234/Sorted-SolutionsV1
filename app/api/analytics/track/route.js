@@ -42,6 +42,23 @@ function detectDeviceType(ua = '') {
     return 'Desktop';
 }
 
+function extractAttributionFromUrl(rawUrl = '') {
+    const str = String(rawUrl || '');
+    const qIdx = str.indexOf('?');
+    if (qIdx === -1) return {};
+    try {
+        const sp = new URLSearchParams(str.slice(qIdx + 1));
+        return {
+            utm_source: sp.get('utm_source') || null,
+            utm_medium: sp.get('utm_medium') || null,
+            utm_campaign: sp.get('utm_campaign') || null,
+            gclid: sp.get('gclid') || null,
+        };
+    } catch {
+        return {};
+    }
+}
+
 async function ensureSession(supabase, {
     session_id,
     visitor_id,
@@ -65,10 +82,15 @@ async function ensureSession(supabase, {
 }) {
     if (!session_id) return;
     const nowIso = new Date().toISOString();
+    const urlAttr = extractAttributionFromUrl(full_url || pathname);
+    const effectiveUtmSource = utm_source || urlAttr.utm_source || null;
+    const effectiveUtmMedium = utm_medium || urlAttr.utm_medium || null;
+    const effectiveUtmCampaign = utm_campaign || urlAttr.utm_campaign || null;
+    const effectiveGclid = gclid || urlAttr.gclid || null;
 
     const { data: existingSession } = await supabase
         .from('visitor_sessions')
-        .select('id, ip_address, user_id, user_name, user_phone, user_role, app_area, is_internal')
+        .select('id, ip_address, referrer, utm_source, utm_medium, utm_campaign, gclid, user_id, user_name, user_phone, user_role, app_area, is_internal')
         .eq('id', session_id)
         .maybeSingle();
 
@@ -81,10 +103,10 @@ async function ensureSession(supabase, {
                 ip_address: ip_address || 'unknown',
                 user_agent: user_agent || 'unknown',
                 referrer: referrer || '',
-                utm_source: utm_source || null,
-                utm_medium: utm_medium || null,
-                utm_campaign: utm_campaign || null,
-                ...(gclid ? { gclid } : {}),
+                utm_source: effectiveUtmSource,
+                utm_medium: effectiveUtmMedium,
+                utm_campaign: effectiveUtmCampaign,
+                ...(effectiveGclid ? { gclid: effectiveGclid } : {}),
                 landing_url: full_url || pathname || '/',
                 last_path: full_url || pathname || '/',
                 app_area: app_area || classifyAppArea(pathname),
@@ -111,6 +133,11 @@ async function ensureSession(supabase, {
         const patch = {
             last_seen_at: nowIso,
             ...(shouldUpgradeIp ? { ip_address } : {}),
+            ...(referrer && !existingSession.referrer ? { referrer } : {}),
+            ...(effectiveUtmSource && !existingSession.utm_source ? { utm_source: effectiveUtmSource } : {}),
+            ...(effectiveUtmMedium && !existingSession.utm_medium ? { utm_medium: effectiveUtmMedium } : {}),
+            ...(effectiveUtmCampaign && !existingSession.utm_campaign ? { utm_campaign: effectiveUtmCampaign } : {}),
+            ...(effectiveGclid && !existingSession.gclid ? { gclid: effectiveGclid } : {}),
             ...(is_internal && !existingSession.is_internal ? { is_internal: true } : {}),
             ...(full_url || pathname ? { last_path: full_url || pathname } : {}),
             ...(app_area && (!existingSession.app_area || app_area !== 'Website') ? { app_area } : {}),

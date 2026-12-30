@@ -39,14 +39,42 @@ function classifyAppArea(path = '') {
     return 'Website';
 }
 
-function formatSource(session) {
-    if (session.gclid) return 'Google Ads';
-    if (session.utm_source) {
-        const src = session.utm_source;
-        const med = session.utm_medium ? ` / ${session.utm_medium}` : '';
+function extractLandingUtm(rawUrl = '') {
+    const str = String(rawUrl || '');
+    const qIdx = str.indexOf('?');
+    if (qIdx === -1) return {};
+    try {
+        const sp = new URLSearchParams(str.slice(qIdx + 1));
+        return {
+            utm_source: sp.get('utm_source') || null,
+            utm_medium: sp.get('utm_medium') || null,
+            utm_campaign: sp.get('utm_campaign') || null,
+            gclid: sp.get('gclid') || null,
+        };
+    } catch {
+        return {};
+    }
+}
+
+function resolveSessionAttribution(session, fallbackUrl = '') {
+    const urlAttr = extractLandingUtm(session.landing_url || fallbackUrl);
+    return {
+        utm_source: session.utm_source || urlAttr.utm_source || null,
+        utm_medium: session.utm_medium || urlAttr.utm_medium || null,
+        utm_campaign: session.utm_campaign || urlAttr.utm_campaign || null,
+        gclid: session.gclid || urlAttr.gclid || null,
+        referrer: session.referrer || '',
+    };
+}
+
+function formatSource(attribution) {
+    if (attribution.gclid) return 'Google Ads';
+    if (attribution.utm_source) {
+        const src = attribution.utm_source;
+        const med = attribution.utm_medium ? ` / ${attribution.utm_medium}` : '';
         return `${src}${med}`;
     }
-    const ref = (session.referrer || '').trim();
+    const ref = (attribution.referrer || '').trim();
     if (!ref) return 'Direct';
     try {
         const host = new URL(ref).hostname.replace(/^www\./, '');
@@ -433,8 +461,9 @@ export async function GET(request) {
                 counts.calls +
                 counts.whatsapp;
 
-            const isPaidAd = Boolean(session.gclid || (session.utm_medium || '').toLowerCase() === 'cpc');
-            const sourceLabel = formatSource(session);
+            const attribution = resolveSessionAttribution(session, firstPage?.url);
+            const isPaidAd = Boolean(attribution.gclid || (attribution.utm_medium || '').toLowerCase() === 'cpc');
+            const sourceLabel = formatSource(attribution);
             const ipLocation =
                 sessionGeoHintById.get(session.id) ||
                 geoByIp.get(normalizeIp(session.ip_address)) ||
@@ -468,7 +497,7 @@ export async function GET(request) {
                     landingUrl,
                     lastPath,
                     sourceLabel,
-                    session.utm_campaign,
+                    attribution.utm_campaign,
                     session.referrer,
                     ...appAreas,
                     ...timeline.map(t => [
@@ -510,10 +539,10 @@ export async function GET(request) {
                 lastPath,
                 sourceLabel,
                 referrer: session.referrer || '',
-                utmSource: session.utm_source || null,
-                utmMedium: session.utm_medium || null,
-                utmCampaign: session.utm_campaign || null,
-                gclid: session.gclid || null,
+                utmSource: attribution.utm_source,
+                utmMedium: attribution.utm_medium,
+                utmCampaign: attribution.utm_campaign,
+                gclid: attribution.gclid,
                 isPaidAd,
                 createdAt: session.created_at,
                 lastActiveAt: new Date(lastActiveMs).toISOString(),
