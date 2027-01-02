@@ -1025,22 +1025,26 @@ function CreateJobForm({ onClose, onCreate, existingJob, existingJobs = [] }) {
                 result = await accountsAPI.create(accountData);
             }
 
-            // Refresh customers list (from the accounts table, same logic as fetchMasterData)
-            const allAccounts = await accountsAPI.getAll();
-            const customersOnly = allAccounts.filter(a =>
-                a.type === 'customer' ||
-                (a.under || '').toLowerCase().includes('customer') ||
-                (a.under || '').toLowerCase().includes('debtor')
-            );
-            setCustomers(customersOnly);
-
-            // Find the updated/new account record
-            const updatedAccount = customersOnly.find(c => String(c.id) === String(result.id));
-
-            if (updatedAccount) {
-                console.log('Syncing new account to form state:', updatedAccount.id);
-                setFormData(prev => ({ ...prev, customer: updatedAccount }));
+            // Optimistically sync created/updated account into form & cache without downloading full 2MB accounts payload
+            if (result?.id) {
+                setCustomers(prev => {
+                    const filtered = (prev || []).filter(c => String(c.id) !== String(result.id));
+                    const next = [result, ...filtered];
+                    masterDataCache.customers = next;
+                    masterDataCache.customersFetchedAt = Date.now();
+                    return next;
+                });
+                setFormData(prev => ({ ...prev, customer: result }));
             }
+
+            // Refresh lightweight dropdown list in background so search autocomplete stays current
+            accountsAPI.getAll('customer', false, '', { purpose: 'dropdown' }).then(custData => {
+                if (!Array.isArray(custData)) return;
+                const customersOnly = filterCustomerAccounts(custData);
+                masterDataCache.customers = customersOnly;
+                masterDataCache.customersFetchedAt = Date.now();
+                setCustomers(customersOnly);
+            }).catch(() => {});
             setShowCreateModal(null);
             setQuickFormData({});
             alert(`Customer ${accountData.id ? 'updated' : 'created'} successfully!`);

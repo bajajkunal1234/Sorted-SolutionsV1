@@ -287,7 +287,12 @@ export default function TechnicianLiveMap({ activeTechnicians = DEFAULT_TECHS, a
 
     useEffect(() => {
         fetchLocations();
-        const interval = setInterval(fetchLocations, 30_000); // auto-refresh every 30s
+        const interval = setInterval(() => {
+            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                fetchLocations();
+            }
+        }, 30_000); // auto-refresh every 30s while visible
+        let liveDebounce = null;
 
         // Subscribe to real-time postgres changes on technician_live_locations for instant telemetry updates
         const liveChannel = supabase
@@ -296,12 +301,17 @@ export default function TechnicianLiveMap({ activeTechnicians = DEFAULT_TECHS, a
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'technician_live_locations' },
                 () => {
-                    fetchLocations();
+                    if (liveDebounce) clearTimeout(liveDebounce);
+                    liveDebounce = setTimeout(() => {
+                        liveDebounce = null;
+                        fetchLocations();
+                    }, 2000);
                 }
             )
             .subscribe();
 
         return () => {
+            if (liveDebounce) clearTimeout(liveDebounce);
             clearInterval(interval);
             supabase.removeChannel(liveChannel);
         };

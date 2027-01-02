@@ -10,6 +10,8 @@ export async function GET(request) {
         const status = searchParams.get('status') // 'unread', 'read', 'resolved', 'archived', 'all', 'active'
         const mailbox = searchParams.get('mailbox') // recipient_email or 'all'
         const search = searchParams.get('search') // search term
+        const id = searchParams.get('id')
+        const full = searchParams.get('full') === '1'
         const limit = parseInt(searchParams.get('limit') || '100', 10)
 
         const supabase = getSupabaseServer()
@@ -17,32 +19,50 @@ export async function GET(request) {
             return NextResponse.json({ success: false, error: 'Database client not available' }, { status: 503 })
         }
 
-        // 1. Fetch mailboxes (company emails)
-        // We select recipient_email and sender_email + metadata to isolate company mailboxes from customer ones
-        const { data: mailboxData, error: mailboxErr } = await supabase
-            .from('support_emails')
-            .select('recipient_email, sender_email, metadata')
-        
-        if (mailboxErr) throw mailboxErr
+        // Single-email full fetch (returns full body_html, body_text, metadata & linked account)
+        if (id) {
+            const { data: singleEmail, error: singleErr } = await supabase
+                .from('support_emails')
+                .select('*')
+                .eq('id', id)
+                .maybeSingle()
 
-        const mailboxSet = new Set()
-        mailboxSet.add('support@sortedsolutions.in')
-        mailboxSet.add('kunal.bajaj@sortedsolutions.in')
-
-        mailboxData?.forEach(m => {
-            const isOutbound = m.metadata?.direction === 'outbound'
-            if (isOutbound && m.sender_email) {
-                mailboxSet.add(m.sender_email.toLowerCase().trim())
-            } else if (!isOutbound && m.recipient_email) {
-                mailboxSet.add(m.recipient_email.toLowerCase().trim())
+            if (singleErr) throw singleErr
+            if (!singleEmail) {
+                return NextResponse.json({ success: false, error: 'Email not found' }, { status: 404 })
             }
-        })
-        const mailboxes = Array.from(mailboxSet)
 
-        // 2. Build the query for emails
+            const isOutbound = singleEmail.metadata?.direction === 'outbound'
+            const custEmail = isOutbound ? singleEmail.recipient_email : singleEmail.sender_email
+            let linkedAcc = null
+            if (custEmail) {
+                const { data: accData } = await supabase
+                    .from('accounts')
+                    .select('id, name, mobile, email, type, status, sku')
+                    .ilike('email', custEmail.trim())
+                    .limit(1)
+                    .maybeSingle()
+                linkedAcc = accData || null
+            }
+
+            return NextResponse.json({
+                success: true,
+                data: { ...singleEmail, customer_account: linkedAcc }
+            })
+        }
+
+        // 1. Fetch mailboxes using lightweight JSON extract + build emails query in parallel
+        let mailboxQuery = supabase
+            .from('support_emails')
+            .select('recipient_email, sender_email, direction:metadata->>direction')
+
         let query = supabase
             .from('support_emails')
-            .select('*')
+            .select(
+                full
+                    ? '*'
+                    : 'id, recipient_email, sender_email, sender_name, subject, status, received_at, body_text, direction:metadata->>direction'
+            )
             .order('received_at', { ascending: false })
             .limit(limit)
 
@@ -67,15 +87,33 @@ export async function GET(request) {
             query = query.or(`sender_name.ilike.%${cleanSearch}%,sender_email.ilike.%${cleanSearch}%,subject.ilike.%${cleanSearch}%,body_text.ilike.%${cleanSearch}%`)
         }
 
-        const { data: emails, error: emailsErr } = await query
+        const [
+            { data: mailboxData, error: mailboxErr },
+            { data: emails, error: emailsErr }
+        ] = await Promise.all([mailboxQuery, query])
 
+        if (mailboxErr) throw mailboxErr
         if (emailsErr) throw emailsErr
+
+        const mailboxSet = new Set()
+        mailboxSet.add('support@sortedsolutions.in')
+        mailboxSet.add('kunal.bajaj@sortedsolutions.in')
+
+        mailboxData?.forEach(m => {
+            const isOutbound = (m.direction || m.metadata?.direction) === 'outbound'
+            if (isOutbound && m.sender_email) {
+                mailboxSet.add(m.sender_email.toLowerCase().trim())
+            } else if (!isOutbound && m.recipient_email) {
+                mailboxSet.add(m.recipient_email.toLowerCase().trim())
+            }
+        })
+        const mailboxes = Array.from(mailboxSet)
 
         // 3. Link customer accounts by matching the customer's email address
         let enrichedEmails = []
         if (emails && emails.length > 0) {
             const targetCustomerEmails = [...new Set(emails.map(e => {
-                const isOutbound = e.metadata?.direction === 'outbound';
+                const isOutbound = (e.direction || e.metadata?.direction) === 'outbound';
                 return isOutbound ? e.recipient_email : e.sender_email;
             }).filter(Boolean))]
             
@@ -97,11 +135,19 @@ export async function GET(request) {
             })
 
             enrichedEmails = emails.map(email => {
-                const isOutbound = email.metadata?.direction === 'outbound';
+                const dir = email.direction || email.metadata?.direction || 'inbound';
+                const isOutbound = dir === 'outbound';
                 const custEmail = isOutbound ? email.recipient_email : email.sender_email;
                 const linkedAcc = custEmail ? accountMap[custEmail.toLowerCase().trim()] : null;
+                if (full) {
+                    return { ...email, customer_account: linkedAcc };
+                }
+                const { direction: _dir, ...rest } = email;
                 return {
-                    ...email,
+                    ...rest,
+                    body_text: email.body_text ? String(email.body_text).slice(0, 260) : '',
+                    metadata: { direction: dir },
+                    _isSummary: true,
                     customer_account: linkedAcc
                 }
             })

@@ -21,7 +21,7 @@ function AccountSelector({ value, onChange, onCreateNew, accountType = 'all', la
                 setLoading(true);
                 // accountsAPI.getAll() expects a plain string, not an object
                 const typeParam = accountType === 'all' ? '' : accountType;
-                const data = await accountsAPI.getAll(typeParam);
+                const data = await accountsAPI.getAll(typeParam, false, '', { purpose: 'dropdown' });
                 setAccounts(data || []);
             } catch (err) {
                 console.error('Error fetching accounts for selector:', err);

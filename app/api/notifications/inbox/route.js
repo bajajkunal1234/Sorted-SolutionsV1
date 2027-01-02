@@ -64,7 +64,7 @@ export async function GET(request) {
             recipient_type === 'admin'
                 ? supabase
                     .from('support_emails')
-                    .select('id, sender_name, sender_email, recipient_email, subject, body_text, received_at, metadata')
+                    .select('id, sender_name, sender_email, recipient_email, subject, body_text, received_at')
                     .eq('status', 'unread')
                     .order('received_at', { ascending: false })
                     .limit(20)
@@ -95,7 +95,12 @@ export async function GET(request) {
         }
 
         const unreadCount = data ? data.filter(n => !n.is_read).length : 0;
-        const unreadEmails = !unreadEmailsRes?.error && Array.isArray(unreadEmailsRes?.data) ? unreadEmailsRes.data : [];
+        const unreadEmails = (!unreadEmailsRes?.error && Array.isArray(unreadEmailsRes?.data))
+            ? unreadEmailsRes.data.map(email => ({
+                ...email,
+                body_text: email.body_text ? String(email.body_text).slice(0, 200) : '',
+            }))
+            : [];
         const unreadEmailCount = !unreadEmailCountRes?.error ? (unreadEmailCountRes?.count ?? unreadEmails.length) : unreadEmails.length;
 
         return NextResponse.json({

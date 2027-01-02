@@ -40,18 +40,24 @@ function playNotificationChime() {
     }
 }
 
+// Shared in-memory cache so switching Admin tabs does not trigger a duplicate inbox poll every time
+const inboxMemoryCache = new Map();
+
 export default function NotificationBell({ recipientId, recipientType, theme = 'light' }) {
+    const cacheKey = recipientId && recipientType ? `${recipientType}:${recipientId}` : null;
+    const cachedSnapshot = cacheKey ? inboxMemoryCache.get(cacheKey) : null;
+
     const router = useRouter();
-    const [notifications, setNotifications] = useState([]);
-    const [unreadCount, setUnreadCount] = useState(0);
-    const [unreadEmails, setUnreadEmails] = useState([]);
-    const [unreadEmailCount, setUnreadEmailCount] = useState(0);
+    const [notifications, setNotifications] = useState(() => cachedSnapshot?.notifications || []);
+    const [unreadCount, setUnreadCount] = useState(() => cachedSnapshot?.unreadCount || 0);
+    const [unreadEmails, setUnreadEmails] = useState(() => cachedSnapshot?.unreadEmails || []);
+    const [unreadEmailCount, setUnreadEmailCount] = useState(() => cachedSnapshot?.unreadEmailCount || 0);
     const [isOpen, setIsOpen] = useState(false);
     const [showInboxModal, setShowInboxModal] = useState(false);
     const [loading, setLoading] = useState(false);
     const [mounted, setMounted] = useState(false);
     const dropdownRef = useRef(null);
-    const isFirstFetchRef = useRef(true);
+    const isFirstFetchRef = useRef(!cachedSnapshot);
 
     const isDark = theme === 'dark';
 
@@ -86,6 +92,16 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
                 const extraUnreadEmails = nextEmails.filter(e => !linkedUnreadEmailIds.has(String(e.id))).length;
                 const combinedNewCount = notifUnread + Math.max(0, nextEmailCount - (nextEmails.length - extraUnreadEmails));
 
+                if (cacheKey) {
+                    inboxMemoryCache.set(cacheKey, {
+                        notifications: nextNotifs,
+                        unreadEmails: nextEmails,
+                        unreadEmailCount: nextEmailCount,
+                        unreadCount: combinedNewCount,
+                        fetchedAt: Date.now(),
+                    });
+                }
+
                 setUnreadCount(prevCount => {
                     if (isFirstFetchRef.current) {
                         isFirstFetchRef.current = false;
@@ -101,8 +117,15 @@ export default function NotificationBell({ recipientId, recipientType, theme = '
     };
 
     useEffect(() => {
-        fetchInbox();
-        const interval = setInterval(fetchInbox, 30000);
+        const snapshot = cacheKey ? inboxMemoryCache.get(cacheKey) : null;
+        if (!snapshot || (Date.now() - snapshot.fetchedAt > 15000)) {
+            fetchInbox();
+        }
+        const interval = setInterval(() => {
+            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                fetchInbox();
+            }
+        }, 30000);
         const onPush = () => fetchInbox();
         window.addEventListener('app-push-received', onPush);
         return () => {

@@ -821,13 +821,33 @@ function JobDetailModal({ job, onClose, onUpdate }) {
         if (!job?.id) return;
         try {
             setLoading(true);
-            const [freshJob, techRes, intRes, jobIntRes, quotaRes, invRes] = await Promise.all([
+            const initialCustomerId = job.customer_id || job.customer?.id || null;
+            const ninetyDaysAgo = new Date();
+            ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+            const startDateStr = ninetyDaysAgo.toISOString().split('T')[0];
+
+            const fetchCustomerRelated = (custId) => Promise.all([
+                fetch(`/api/admin/rentals?type=active&customer_id=${custId}`).then(r => r.json()).catch(() => ({ data: [] })),
+                fetch(`/api/admin/amc?type=active&customer_id=${custId}`).then(r => r.json()).catch(() => ({ data: [] })),
+                fetch(`/api/admin/transactions?type=sales&customer_id=${custId}&start_date=${startDateStr}`).then(r => r.json()).catch(() => ({ data: [] }))
+            ]);
+
+            const [
+                freshJob,
+                techRes,
+                intRes,
+                jobIntRes,
+                quotaRes,
+                invRes,
+                preloadedCustRelated
+            ] = await Promise.all([
                 jobsAPI.getById(job.id),
                 fetch('/api/admin/technicians').then(r => r.json()).catch(() => ({ data: [] })),
                 fetch(`/api/admin/interactions?job_id=${job.id}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ data: [] })),
                 fetch(`/api/technician/jobs/${job.id}/interactions`).then(r => r.json()).catch(() => ({ data: [] })),
                 fetch(`/api/admin/transactions?type=quotation&job_id=${job.id}`).then(r => r.json()).catch(() => ({ data: [] })),
-                fetch(`/api/technician/jobs/${job.id}/invoice`).then(r => r.json()).catch(() => ({ success: false }))
+                fetch(`/api/technician/jobs/${job.id}/invoice`).then(r => r.json()).catch(() => ({ success: false })),
+                initialCustomerId ? fetchCustomerRelated(initialCustomerId) : Promise.resolve(null),
             ]);
             if (invRes?.success && invRes.data?.length > 0) setSavedInvoice(invRes.data[0]);
             else if (invRes?.success && invRes.invoice) setSavedInvoice(invRes.invoice);
@@ -842,17 +862,11 @@ function JobDetailModal({ job, onClose, onUpdate }) {
             }
             
             if (freshJob) {
-                // Fetch related rentals and AMCs for this customer
                 if (freshJob.customer_id) {
-                    const ninetyDaysAgo = new Date();
-                    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-                    const startDateStr = ninetyDaysAgo.toISOString().split('T')[0];
-
-                    const [rentalsRes, amcsRes, invoicesRes] = await Promise.all([
-                        fetch(`/api/admin/rentals?type=active&customer_id=${freshJob.customer_id}`).then(r => r.json()).catch(() => ({ data: [] })),
-                        fetch(`/api/admin/amc?type=active&customer_id=${freshJob.customer_id}`).then(r => r.json()).catch(() => ({ data: [] })),
-                        fetch(`/api/admin/transactions?type=sales&customer_id=${freshJob.customer_id}&start_date=${startDateStr}`).then(r => r.json()).catch(() => ({ data: [] }))
-                    ]);
+                    const [rentalsRes, amcsRes, invoicesRes] =
+                        preloadedCustRelated && String(freshJob.customer_id) === String(initialCustomerId)
+                            ? preloadedCustRelated
+                            : await fetchCustomerRelated(freshJob.customer_id);
                     if (rentalsRes?.success) setRentals(rentalsRes.data || []);
                     if (amcsRes?.success) setAmcs(amcsRes.data || []);
                     if (invoicesRes?.success) setInvoices(invoicesRes.data || []);

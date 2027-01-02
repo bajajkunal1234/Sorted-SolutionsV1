@@ -4,40 +4,57 @@ import { logInteractionServer } from '@/lib/log-interaction-server'
 import { fireNotification } from '@/lib/fire-notification'
 import { generateJobNumber } from '@/lib/generateJobNumber'
 import { STATUS_TO_EVENT } from '@/lib/jobStatuses'
+import { JOB_DETAIL_SELECT, JOB_LIST_SELECT, UUID_REGEX, enrichJobsWithProperties } from '@/lib/jobsEnricher'
 
-// GET - Fetch all jobs or filter by query params
+// GET - Fetch jobs or filter by query params
 export async function GET(request) {
     const supabase = createServerSupabase()
     try {
         const { searchParams } = new URL(request.url)
+        const id = searchParams.get('id')
         const status = searchParams.get('status')
+        const excludeStatuses = searchParams.get('exclude_statuses')
         const customerId = searchParams.get('customer_id')
         const technicianId = searchParams.get('technician_id')
+        const limitParam = parseInt(searchParams.get('limit') || '0', 10)
+        const full = searchParams.get('full') === '1'
 
-        const isUUID = (val) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
-
-        if (customerId && !isUUID(customerId)) {
+        if (customerId && !UUID_REGEX.test(customerId)) {
             return NextResponse.json({ success: true, data: [] });
         }
-        if (technicianId && !isUUID(technicianId)) {
+        if (technicianId && !UUID_REGEX.test(technicianId)) {
             return NextResponse.json({ success: true, data: [] });
+        }
+
+        // Fast single-job path when ?id=... is passed (returns array [job] for compatibility)
+        if (id) {
+            let singleQuery = supabase.from('jobs').select(JOB_DETAIL_SELECT);
+            singleQuery = UUID_REGEX.test(id)
+                ? singleQuery.eq('id', id)
+                : singleQuery.ilike('job_number', id);
+            const { data: singleJob, error: singleErr } = await singleQuery.maybeSingle();
+            if (singleErr) throw singleErr;
+            const enriched = singleJob
+                ? await enrichJobsWithProperties(supabase, [singleJob], { stripCustomerProperties: false })
+                : [];
+            return NextResponse.json({ success: true, data: enriched });
         }
 
         let query = supabase
             .from('jobs')
-            .select(`
-                *,
-                customer:accounts(*),
-                technician:technicians!jobs_technician_id_fkey(*),
-                rental:active_rentals(*),
-                amc:active_amcs(*),
-                quotations(id, quote_number, total_amount, status),
-                sales_invoices(id, invoice_number, total_amount, status)
-            `)
+            .select(full ? JOB_DETAIL_SELECT : JOB_LIST_SELECT)
             .order('created_at', { ascending: false })
 
         if (status && status !== 'all') {
             query = query.eq('status', status)
+        } else if (excludeStatuses) {
+            const list = excludeStatuses
+                .split(',')
+                .map(s => s.trim())
+                .filter(Boolean);
+            for (const ex of list) {
+                query = query.neq('status', ex);
+            }
         }
         if (customerId) {
             let lookupIds = [customerId];
@@ -50,102 +67,17 @@ export async function GET(request) {
         if (technicianId) {
             query = query.eq('technician_id', technicianId)
         }
+        if (limitParam > 0 && Number.isFinite(limitParam)) {
+            query = query.limit(limitParam);
+        }
 
         const { data, error } = await query
 
         if (error) throw error
 
-        if (data && data.length > 0) {
-            const propertyIds = data.map(j => j.property_id || (j.property && typeof j.property === 'object' && j.property.id)).filter(Boolean);
-            let propMap = {};
-            if (propertyIds.length > 0) {
-                const { data: propertiesList } = await supabase
-                    .from('properties')
-                    .select('*')
-                    .in('id', propertyIds);
-
-                if (propertiesList && propertiesList.length > 0) {
-                    propertiesList.forEach(p => {
-                        propMap[p.id] = p;
-                    });
-                }
-            }
-
-            data.forEach(j => {
-                // Ensure customer_name always reflects the live linked customer/account
-                if (j.customer?.name) {
-                    j.customer_name = j.customer.name;
-                }
-
-                const propId = j.property_id || (j.property && typeof j.property === 'object' && j.property.id);
-                let dbProp = propId && propMap[propId] ? propMap[propId] : null;
-
-                // Match with customer.properties if present
-                const accountProps = Array.isArray(j.customer?.properties) ? j.customer.properties : [];
-                let accountPropMatch = null;
-                if (accountProps.length > 0) {
-                    if (propId) {
-                        accountPropMatch = accountProps.find(p => p.id && String(p.id) === String(propId));
-                    }
-                    if (!accountPropMatch && j.property && typeof j.property === 'object') {
-                        const bName = (j.property.building_name || '').trim().toLowerCase();
-                        const fNum = (j.property.flat_number || '').trim().toLowerCase();
-                        if (bName || fNum) {
-                            accountPropMatch = accountProps.find(p => {
-                                const pb = (p.building_name || '').trim().toLowerCase();
-                                const pf = (p.flat_number || '').trim().toLowerCase();
-                                if (bName && fNum) return pb === bName && pf === fNum;
-                                if (bName) return pb === bName;
-                                if (fNum) return pf === fNum;
-                                return false;
-                            });
-                        }
-                    }
-                    if (!accountPropMatch && accountProps.length === 1) {
-                        accountPropMatch = accountProps[0];
-                    }
-                }
-
-                if (dbProp || accountPropMatch || j.property) {
-                    const baseProp = typeof j.property === 'object' && j.property !== null ? j.property : {};
-                    const mergedProp = {
-                        ...baseProp,
-                        ...(accountPropMatch || {}),
-                        ...(dbProp || {}),
-                    };
-
-                    // Canonical fields from dbProp (properties table) take highest precedence:
-                    if (dbProp) {
-                        if (dbProp.flat_number !== undefined && dbProp.flat_number !== null) mergedProp.flat_number = dbProp.flat_number;
-                        if (dbProp.building_name) mergedProp.building_name = dbProp.building_name;
-                        if (dbProp.address) mergedProp.address = dbProp.address;
-                        if (dbProp.locality) mergedProp.locality = dbProp.locality;
-                        if (dbProp.city) mergedProp.city = dbProp.city;
-                        if (dbProp.pincode) mergedProp.pincode = dbProp.pincode;
-                        if (dbProp.latitude) mergedProp.latitude = dbProp.latitude;
-                        if (dbProp.longitude) mergedProp.longitude = dbProp.longitude;
-                    } else if (accountPropMatch) {
-                        if (accountPropMatch.flat_number !== undefined && accountPropMatch.flat_number !== null) mergedProp.flat_number = accountPropMatch.flat_number;
-                        if (accountPropMatch.building_name) mergedProp.building_name = accountPropMatch.building_name;
-                        if (accountPropMatch.address) mergedProp.address = accountPropMatch.address;
-                        if (accountPropMatch.locality) mergedProp.locality = accountPropMatch.locality;
-                        if (accountPropMatch.city) mergedProp.city = accountPropMatch.city;
-                        if (accountPropMatch.pincode) mergedProp.pincode = accountPropMatch.pincode;
-                        if (accountPropMatch.lat || accountPropMatch.latitude) mergedProp.latitude = accountPropMatch.lat || accountPropMatch.latitude;
-                        if (accountPropMatch.lng || accountPropMatch.longitude) mergedProp.longitude = accountPropMatch.lng || accountPropMatch.longitude;
-                    }
-
-                    mergedProp.name = accountPropMatch?.name || baseProp.name || dbProp?.property_name || 'Home';
-                    mergedProp.property_name = accountPropMatch?.property_name || dbProp?.property_name || mergedProp.name;
-                    mergedProp.latitude = mergedProp.latitude || dbProp?.latitude || accountPropMatch?.lat || accountPropMatch?.latitude || baseProp.latitude || null;
-                    mergedProp.longitude = mergedProp.longitude || dbProp?.longitude || accountPropMatch?.lng || accountPropMatch?.longitude || baseProp.longitude || null;
-                    mergedProp.location_verified_by = dbProp?.location_verified_by || baseProp.location_verified_by || null;
-                    mergedProp.location_verified_at = dbProp?.location_verified_at || baseProp.location_verified_at || null;
-
-                    j.property = mergedProp;
-                }
-            });
-        }
+        await enrichJobsWithProperties(supabase, data, {
+            stripCustomerProperties: !full && Array.isArray(data) && data.length > 50,
+        });
 
         return NextResponse.json({ success: true, data })
     } catch (error) {
@@ -226,47 +158,48 @@ export async function POST(request) {
 
         if (error) throw error
 
-        // ── Return immediately — run logging & notifications in the background ——
-        const responseData = NextResponse.json({ success: true, data });
-
-        // Fire-and-forget: do not await, these must not slow down the response
-        supabase.from('job_interactions').insert([{
-            job_id: data.id,
-            type: 'status-changed',
-            message: `Job created — status: ${data.status}`,
-            user_name: body.created_by || 'Admin'
-        }]).then(null, e => console.error('[jobs POST] interaction log:', e.message));
-
-        logInteractionServer({
-            type: 'job-created-admin',
-            category: 'job',
-            jobId: String(data.id),
-            customerId: body.customer_id ? String(body.customer_id) : null,
-            customerName: data.customer_name || null,
-            performedByName: body.created_by || 'Admin',
-            description: `Job ${data.job_number || data.id} created by admin — ${data.category || ''} ${data.subcategory || ''}`.trim(),
-            source: 'Admin',
-        });
-
-        await fireNotification('job_created_admin', {
-            job_id: String(data.id),
-            job_number: data.job_number,
-            customer_id: body.customer_id ? String(body.customer_id) : undefined,
-            customer_name: data.customer_name || undefined,
-        }).catch(e => console.error('[jobs POST] fireNotification:', e.message));
-
-        if (data.technician_id) {
-            await fireNotification('job_assigned', {
+        // ── Log & dispatch notifications in parallel so POST never serializes pushes ——
+        const bgTasks = [
+            supabase.from('job_interactions').insert([{
+                job_id: data.id,
+                type: 'status-changed',
+                message: `Job created — status: ${data.status}`,
+                user_name: body.created_by || 'Admin'
+            }]).then(null, e => console.error('[jobs POST] interaction log:', e.message)),
+            logInteractionServer({
+                type: 'job-created-admin',
+                category: 'job',
+                jobId: String(data.id),
+                customerId: body.customer_id ? String(body.customer_id) : null,
+                customerName: data.customer_name || null,
+                performedByName: body.created_by || 'Admin',
+                description: `Job ${data.job_number || data.id} created by admin — ${data.category || ''} ${data.subcategory || ''}`.trim(),
+                source: 'Admin',
+            }),
+            fireNotification('job_created_admin', {
                 job_id: String(data.id),
                 job_number: data.job_number,
                 customer_id: body.customer_id ? String(body.customer_id) : undefined,
-                technician_id: String(data.technician_id),
                 customer_name: data.customer_name || undefined,
-                technician_name: data.technician_name || undefined,
-            }).catch(e => console.error('[jobs POST] fireNotification (job_assigned):', e.message));
+            }).catch(e => console.error('[jobs POST] fireNotification:', e.message)),
+        ];
+
+        if (data.technician_id) {
+            bgTasks.push(
+                fireNotification('job_assigned', {
+                    job_id: String(data.id),
+                    job_number: data.job_number,
+                    customer_id: body.customer_id ? String(body.customer_id) : undefined,
+                    technician_id: String(data.technician_id),
+                    customer_name: data.customer_name || undefined,
+                    technician_name: data.technician_name || undefined,
+                }).catch(e => console.error('[jobs POST] fireNotification (job_assigned):', e.message))
+            );
         }
 
-        return responseData;
+        await Promise.allSettled(bgTasks);
+
+        return NextResponse.json({ success: true, data });
     } catch (error) {
         return NextResponse.json({ success: false, error: error.message }, { status: 500 })
     }
@@ -322,37 +255,41 @@ export async function PUT(request) {
         const customerId = data.customer_id ? String(data.customer_id) : null
         const customerName = data.customer_name || null
         const performedByName = body.updated_by || 'Admin'
+        const notifPromises = [];
 
         // ── 1. Log status change interaction (ALL statuses) ─────────────────
         if (updates.status && existing && updates.status !== existing.status) {
             const statusMsg = `Status changed: ${existing.status} → ${updates.status} by ${performedByName}`;
 
-            supabase.from('job_interactions').insert([{
-                job_id: id, type: 'status-changed', message: statusMsg, user_name: performedByName,
-            }]).then(null, () => {});
-
-            logInteractionServer({
-                type: `job-status-${updates.status}`,
-                category: 'job',
-                jobId: String(id),
-                customerId,
-                customerName,
-                performedByName,
-                description: `Job #${jobRef} — ${statusMsg}`,
-                source: 'Admin',
-            });
+            notifPromises.push(
+                supabase.from('job_interactions').insert([{
+                    job_id: id, type: 'status-changed', message: statusMsg, user_name: performedByName,
+                }]).then(null, () => {}),
+                logInteractionServer({
+                    type: `job-status-${updates.status}`,
+                    category: 'job',
+                    jobId: String(id),
+                    customerId,
+                    customerName,
+                    performedByName,
+                    description: `Job #${jobRef} — ${statusMsg}`,
+                    source: 'Admin',
+                })
+            );
 
             // Fire notification for this status change
             const notifEvent = STATUS_TO_EVENT[updates.status];
             if (notifEvent) {
-                await fireNotification(notifEvent, {
-                    job_id: String(id),
-                    job_number: data.job_number,
-                    customer_id: customerId || undefined,
-                    technician_id: data.technician_id ? String(data.technician_id) : undefined,
-                    customer_name: customerName || undefined,
-                    technician_name: data.technician_name || undefined,
-                }).catch(err => console.error('[admin/jobs PUT] notification error:', err.message));
+                notifPromises.push(
+                    fireNotification(notifEvent, {
+                        job_id: String(id),
+                        job_number: data.job_number,
+                        customer_id: customerId || undefined,
+                        technician_id: data.technician_id ? String(data.technician_id) : undefined,
+                        customer_name: customerName || undefined,
+                        technician_name: data.technician_name || undefined,
+                    }).catch(err => console.error('[admin/jobs PUT] notification error:', err.message))
+                );
             }
         }
 
@@ -361,33 +298,32 @@ export async function PUT(request) {
             const newName = updates.technician_name || updates.technician_id || 'Unknown';
             const oldName = existing.technician_name || (existing.technician_id ? existing.technician_id : 'Unassigned');
 
-            supabase.from('job_interactions').insert([{
-                job_id: id, type: 'assigned',
-                message: `Technician assigned: ${oldName} → ${newName} by ${performedByName}`,
-                user_name: performedByName,
-            }]).then(null, () => {});
-
-            logInteractionServer({
-                type: 'job-reassigned',
-                category: 'job',
-                jobId: String(id),
-                customerId,
-                customerName,
-                performedByName,
-                description: `Job #${jobRef} reassigned: ${oldName} → ${newName}`,
-                metadata: { from_technician: oldName, to_technician: newName },
-                source: 'Admin',
-            });
-
-            // Fire job_assigned notification
-            await fireNotification('job_assigned', {
-                job_id: String(id),
-                job_number: data.job_number,
-                customer_id: customerId || undefined,
-                technician_id: String(updates.technician_id),
-                customer_name: customerName || undefined,
-                technician_name: updates.technician_name || undefined,
-            }).catch(() => {});
+            notifPromises.push(
+                supabase.from('job_interactions').insert([{
+                    job_id: id, type: 'assigned',
+                    message: `Technician assigned: ${oldName} → ${newName} by ${performedByName}`,
+                    user_name: performedByName,
+                }]).then(null, () => {}),
+                logInteractionServer({
+                    type: 'job-reassigned',
+                    category: 'job',
+                    jobId: String(id),
+                    customerId,
+                    customerName,
+                    performedByName,
+                    description: `Job #${jobRef} reassigned: ${oldName} → ${newName}`,
+                    metadata: { from_technician: oldName, to_technician: newName },
+                    source: 'Admin',
+                }),
+                fireNotification('job_assigned', {
+                    job_id: String(id),
+                    job_number: data.job_number,
+                    customer_id: customerId || undefined,
+                    technician_id: String(updates.technician_id),
+                    customer_name: customerName || undefined,
+                    technician_name: updates.technician_name || undefined,
+                }).catch(() => {})
+            );
         }
 
         // ── 3. Log field-level changes ───────────────────────────────────────
@@ -419,23 +355,28 @@ export async function PUT(request) {
             ...uiExtraChanges.filter(u => !serverChanges.some(s => s.startsWith(u.split(':')[0])))
         ];
         if (allExtraChanges.length > 0) {
-            supabase.from('job_interactions').insert([{
-                job_id: id, type: 'edited',
-                message: `Updated by ${performedByName}: ${allExtraChanges.join('; ')}`,
-                user_name: performedByName,
-            }]).then(null, () => {});
+            notifPromises.push(
+                supabase.from('job_interactions').insert([{
+                    job_id: id, type: 'edited',
+                    message: `Updated by ${performedByName}: ${allExtraChanges.join('; ')}`,
+                    user_name: performedByName,
+                }]).then(null, () => {}),
+                logInteractionServer({
+                    type: 'job-edited',
+                    category: 'job',
+                    jobId: String(id),
+                    customerId,
+                    customerName,
+                    performedByName,
+                    description: `Job #${jobRef} updated by ${performedByName}: ${allExtraChanges.join('; ')}`,
+                    metadata: { changes: allExtraChanges },
+                    source: body.source || 'Admin',
+                })
+            );
+        }
 
-            logInteractionServer({
-                type: 'job-edited',
-                category: 'job',
-                jobId: String(id),
-                customerId,
-                customerName,
-                performedByName,
-                description: `Job #${jobRef} updated by ${performedByName}: ${allExtraChanges.join('; ')}`,
-                metadata: { changes: allExtraChanges },
-                source: body.source || 'Admin',
-            });
+        if (notifPromises.length > 0) {
+            await Promise.allSettled(notifPromises);
         }
 
         return NextResponse.json({ success: true, data })

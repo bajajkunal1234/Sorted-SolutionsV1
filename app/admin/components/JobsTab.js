@@ -60,6 +60,34 @@ const COLUMN_LABELS = {
 /** Generate a random short id */
 const uid = () => Math.random().toString(36).slice(2, 9);
 
+/** Returns true only when active filter tags explicitly exclude both closed and cancelled jobs. */
+function doesViewExcludeClosedAndCancelled(tags = []) {
+    if (!Array.isArray(tags) || tags.length === 0) return false;
+    let excludesClosed = false;
+    let excludesCancelled = false;
+    for (const tag of tags) {
+        if (tag?.type === 'custom' && Array.isArray(tag.conditions)) {
+            for (const cond of tag.conditions) {
+                const val = String(cond?.value || '').toLowerCase();
+                if (cond?.field === 'status' && cond?.operator === 'is_not') {
+                    if (val === 'closed') excludesClosed = true;
+                    if (val === 'cancelled') excludesCancelled = true;
+                } else if (cond?.field === 'status' && cond?.operator === 'is' && val && val !== 'closed' && val !== 'cancelled') {
+                    excludesClosed = true;
+                    excludesCancelled = true;
+                }
+            }
+        } else if (tag?.type === 'preset' && tag.filter?.status) {
+            const st = String(tag.filter.status).toLowerCase();
+            if (st !== 'closed' && st !== 'cancelled') {
+                excludesClosed = true;
+                excludesCancelled = true;
+            }
+        }
+    }
+    return excludesClosed && excludesCancelled;
+}
+
 /** Apply tag-based filters + search to job list */
 function applyTags(jobs, tags, searchTerm) {
     const safeJobs = Array.isArray(jobs) ? jobs : [];
@@ -264,29 +292,51 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
 
     // Named saved views
     const [savedViews, setSavedViews] = useState([]);
+    const [viewsLoaded, setViewsLoaded] = useState(false);
     
     // Store whether we mounted with deep link overrides to prevent default views fetch overriding them
     const hasDeepLinkRef = useRef(!!(initialViewType || initialActiveTags || initialViewNameToOpen));
+    const activeTagsRef = useRef(activeTags);
+    const searchTermRef = useRef(searchTerm);
+    const loadedScopeRef = useRef(null); // 'active' | 'all' | null
+    const viewsResolvedRef = useRef(hasDeepLinkRef.current);
+    const lastFetchAtRef = useRef(0);
+    const realtimeSyncTimerRef = useRef(null);
+
+    useEffect(() => {
+        activeTagsRef.current = activeTags;
+        searchTermRef.current = searchTerm;
+    }, [activeTags, searchTerm]);
 
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
     // ── Load saved views from Supabase on mount ───────────────────
     useEffect(() => {
+        let isCancelled = false;
         const load = async () => {
             try {
                 const res = await fetch(VIEWS_API);
                 const json = await res.json();
+                if (isCancelled) return;
                 if (json.success && Array.isArray(json.data)) {
                     setSavedViews(json.data);
                     // auto-apply default view ONLY if not overridden by a deep-link navigation shortcut
                     if (!hasDeepLinkRef.current) {
                         const def = json.data.find(v => v.isDefault);
-                        if (def) applyViewConfig(def.config);
+                        if (def?.config) {
+                            applyViewConfig(def.config);
+                            activeTagsRef.current = def.config.activeTags || [];
+                        }
                     }
                 }
             } catch { /* silently fail */ }
+            finally {
+                viewsResolvedRef.current = true;
+                if (!isCancelled) setViewsLoaded(true);
+            }
         };
         load();
+        return () => { isCancelled = true; };
     }, []);
 
     const applyViewConfig = (config) => {
@@ -345,14 +395,28 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
     };
 
     // ── Fetch jobs ────────────────────────────────────────────────
-    const fetchJobs = useCallback(async (force = false, isBackground = false) => {
+    const fetchJobs = useCallback(async (force = false, isBackground = false, opts = {}) => {
         try {
             if (!isBackground && jobsCountRef.current === 0) {
                 setLoading(true);
             } else if (isBackground) {
                 setIsSyncing(true);
             }
-            const data = await jobsAPI.getAll(force ? { _t: Date.now() } : {});
+            const wantAll = Boolean(
+                opts.includeAll ||
+                (viewsResolvedRef.current && !doesViewExcludeClosedAndCancelled(activeTagsRef.current))
+            );
+            const useActiveOnly = opts.excludeStatuses !== undefined
+                ? opts.excludeStatuses
+                : (!wantAll ? 'closed,cancelled' : '');
+
+            const filters = {
+                ...(force ? { _t: Date.now() } : {}),
+                ...(useActiveOnly ? { exclude_statuses: useActiveOnly } : {}),
+            };
+            const data = await jobsAPI.getAll(filters);
+            loadedScopeRef.current = useActiveOnly ? 'active' : 'all';
+            lastFetchAtRef.current = Date.now();
             setJobs(data || []);
             setError(null);
         } catch (err) {
@@ -367,75 +431,100 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
         }
     }, []);
 
-    useEffect(() => { fetchJobs(); }, [fetchJobs]);
+    const scheduleBackgroundSync = useCallback((delayMs = 1500) => {
+        if (realtimeSyncTimerRef.current) {
+            clearTimeout(realtimeSyncTimerRef.current);
+        }
+        realtimeSyncTimerRef.current = setTimeout(() => {
+            realtimeSyncTimerRef.current = null;
+            fetchJobs(true, true);
+        }, delayMs);
+    }, [fetchJobs]);
 
-    // Real-time synchronization & auto-refresh for Admin (silent in background)
+    useEffect(() => {
+        // Initial load: when no deep-link view overrides, fetch active jobs immediately (~8 KB instead of 4.66 MB)
+        const deepLinkExcludesClosed = doesViewExcludeClosedAndCancelled(initialActiveTags || []);
+        if (!hasDeepLinkRef.current || deepLinkExcludesClosed) {
+            fetchJobs(false, false, { excludeStatuses: 'closed,cancelled' });
+        } else {
+            fetchJobs(false, false, { includeAll: true });
+        }
+    }, [fetchJobs]);
+
+    // If user clears Kunal View / adds Closed/Cancelled filter / default view needs full history, upgrade cleanly to all jobs
+    useEffect(() => {
+        if (!viewsLoaded && !viewsResolvedRef.current) return;
+        const needsClosedOrCancelled = !doesViewExcludeClosedAndCancelled(activeTags);
+        if (needsClosedOrCancelled && loadedScopeRef.current !== 'all') {
+            fetchJobs(false, jobsCountRef.current > 0, { includeAll: true });
+        }
+    }, [activeTags, savedViews, viewsLoaded, fetchJobs]);
+
+    // Real-time synchronization & auto-refresh for Admin (debounced, silent in background)
     useEffect(() => {
         if (typeof window === 'undefined') return;
 
-        // 1. Supabase Postgres changes for instantaneous updates (silent background update)
+        // 1. Supabase Postgres changes for instantaneous updates (debounced background update)
         const channel = supabase
             .channel('admin:jobs-realtime-feed')
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'jobs' },
-                (payload) => {
-                    console.log('[JobsTab] Real-time job event received:', payload.eventType, payload.new?.job_number);
-                    fetchJobs(true, true);
+                () => {
+                    scheduleBackgroundSync(1500);
                 }
             )
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'accounts' },
-                (payload) => {
-                    console.log('[JobsTab] Real-time account event received:', payload.eventType);
-                    fetchJobs(true, true);
+                () => {
+                    scheduleBackgroundSync(2000);
                 }
             )
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'properties' },
-                (payload) => {
-                    console.log('[JobsTab] Real-time property event received:', payload.eventType);
-                    fetchJobs(true, true);
+                () => {
+                    scheduleBackgroundSync(2000);
                 }
             )
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'customer_properties' },
-                (payload) => {
-                    console.log('[JobsTab] Real-time customer_properties event received:', payload.eventType);
-                    fetchJobs(true, true);
+                () => {
+                    scheduleBackgroundSync(2000);
                 }
             )
             .subscribe();
 
-        // 2. 60-second polling safety net (silent background update, doesn't reload or unmount views)
+        // 2. 60-second polling safety net (only while tab is visible)
         const pollInterval = setInterval(() => {
-            fetchJobs(true, true);
+            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                fetchJobs(true, true);
+            }
         }, 60000);
 
-        // 3. Tab resume / focus refresh (silent background update)
+        // 3. Tab resume / focus refresh (throttled to avoid redundant reloads)
         const handleRefresh = () => {
-            console.log('[JobsTab] Resume/focus detected, auto-refreshing jobs in background...');
-            fetchJobs(true, true);
+            if (Date.now() - lastFetchAtRef.current < 8000) return;
+            scheduleBackgroundSync(300);
         };
         const handleAccountOrPropUpdated = () => {
-            console.log('[JobsTab] Account or property updated event received, refreshing jobs...');
-            fetchJobs(true, true);
+            scheduleBackgroundSync(500);
         };
         window.addEventListener('refresh-active-tab', handleRefresh);
         window.addEventListener('account-updated', handleAccountOrPropUpdated);
         window.addEventListener('property-updated', handleAccountOrPropUpdated);
 
         return () => {
+            if (realtimeSyncTimerRef.current) clearTimeout(realtimeSyncTimerRef.current);
             supabase.removeChannel(channel);
             clearInterval(pollInterval);
             window.removeEventListener('refresh-active-tab', handleRefresh);
             window.removeEventListener('account-updated', handleAccountOrPropUpdated);
             window.removeEventListener('property-updated', handleAccountOrPropUpdated);
         };
-    }, [fetchJobs]);
+    }, [fetchJobs, scheduleBackgroundSync]);
 
     // Reliable job opener for notifications and deep links
     useEffect(() => {
@@ -459,16 +548,25 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
             // 1. Try currently loaded jobs
             let j = matchJob(jobs);
 
-            // 2. If not found in local memory, immediately fetch fresh jobs from server
+            // 2. If not found in local memory, fetch the single job directly (~5 KB instead of full jobs list)
             if (!j) {
                 try {
-                    const freshJobs = await jobsAPI.getAll({ _t: Date.now() });
-                    if (isMounted && Array.isArray(freshJobs)) {
-                        setJobs(freshJobs);
-                        j = matchJob(freshJobs);
+                    const directJob = await jobsAPI.getById(strTarget);
+                    if (isMounted && directJob?.id) {
+                        j = directJob;
                     }
-                } catch (fetchErr) {
-                    console.warn('[JobsTab] Failed to fetch fresh jobs for jobToOpen:', fetchErr);
+                } catch {
+                    // Fallback to refreshing full jobs list only if direct lookup failed
+                    try {
+                        const freshJobs = await jobsAPI.getAll({ _t: Date.now(), exclude_statuses: '' });
+                        if (isMounted && Array.isArray(freshJobs)) {
+                            loadedScopeRef.current = 'all';
+                            setJobs(freshJobs);
+                            j = matchJob(freshJobs);
+                        }
+                    } catch (fetchErr) {
+                        console.warn('[JobsTab] Failed to fetch fresh jobs for jobToOpen:', fetchErr);
+                    }
                 }
             }
 
@@ -595,26 +693,53 @@ function JobsTab({ jobToOpen, onJobOpened, initialViewType, initialActiveTags, i
     };
 
     // ── CRUD ──────────────────────────────────────────────────────
-    const handleCreateJob   = async (newJob) => { try { await jobsAPI.create(newJob); await fetchJobs(true); setShowCreateForm(false); } catch (err) { alert('Failed to create job: ' + err.message); } };
+    const handleCreateJob   = async (newJob) => {
+        try {
+            const created = await jobsAPI.create(newJob);
+            if (created?.id) {
+                setJobs(prev => [created, ...prev.filter(j => j.id !== created.id)]);
+            }
+            setShowCreateForm(false);
+            scheduleBackgroundSync(500);
+        } catch (err) {
+            alert('Failed to create job: ' + err.message);
+        }
+    };
     const handleUpdateJob   = async (updated, keepOpen = false) => {
         if (updated === 'deleted') {
-            await fetchJobs(true);
+            setJobs(prev => prev.filter(j => j.id !== selectedJob?.id));
             setSelectedJob(null);
             showJobToast('Job deleted');
+            scheduleBackgroundSync(500);
             return true;
         }
         try {
-            await jobsAPI.update(updated.id, updated);
-            await fetchJobs(true);
-            if (keepOpen) { setSelectedJob(updated); } else { setSelectedJob(null); }
+            const saved = await jobsAPI.update(updated.id, updated);
+            setJobs(prev => prev.map(j => j.id === updated.id ? { ...j, ...updated, ...(saved || {}) } : j));
+            if (keepOpen) {
+                setSelectedJob(prev => prev ? { ...prev, ...updated, ...(saved || {}) } : updated);
+            } else {
+                setSelectedJob(null);
+            }
             showJobToast('Job changes saved');
+            scheduleBackgroundSync(1200);
             return true;
         } catch (err) {
             alert('Failed to update job: ' + err.message);
             return false;
         }
     };
-    const handleUpdateJobFromForm = async (updated) => { try { await jobsAPI.update(editJobFormJob.id, updated); await fetchJobs(true); setEditJobFormJob(null); } catch (err) { alert('Failed to update job: ' + err.message); } };
+    const handleUpdateJobFromForm = async (updated) => {
+        try {
+            const targetId = editJobFormJob.id;
+            const saved = await jobsAPI.update(targetId, updated);
+            setJobs(prev => prev.map(j => j.id === targetId ? { ...j, ...updated, ...(saved || {}) } : j));
+            setEditJobFormJob(null);
+            scheduleBackgroundSync(800);
+        } catch (err) {
+            alert('Failed to update job: ' + err.message);
+        }
+    };
 
     const handleJobClick    = (job) => { 
         if ((job.status === 'booking_request' || job.status === 'new_job_request' || job.status === 'enquiry') && job.source !== 'customer_app') {

@@ -70,6 +70,34 @@ async function fetchAllRows(queryBuilder, limit = null) {
     return allData;
 }
 
+function applyAccountTypeFilter(query, type) {
+    if (!type || type === 'all') return query;
+    if (type === 'customer') {
+        return query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%');
+    } else if (type === 'sales' || type === 'sales_party') {
+        return query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%');
+    } else if (type === 'supplier' || type === 'vendor') {
+        return query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%');
+    } else if (type === 'purchase' || type === 'purchase_party') {
+        return query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%');
+    } else if (type === 'service_partner') {
+        return query.or('type.eq.service_partner,under.ilike.%service-partner%,under.ilike.%service partner%');
+    } else if (type === 'technician') {
+        return query.or('type.eq.technician,under.ilike.%technician%,under.ilike.%creditor%');
+    } else if (type === 'payment_method') {
+        return query.or('type.eq.bank,type.eq.cash,under.ilike.%bank%,under.ilike.%cash%');
+    } else if (type === 'payment' || type === 'payment_party') {
+        return query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%,type.eq.expense,under.ilike.%expense%,type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%,type.eq.liability,type.eq.liabilities,under.ilike.%liability%,under.ilike.%tax%,type.eq.customer,under.ilike.%customer%');
+    } else if (type === 'receipt' || type === 'receipt_party') {
+        return query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.supplier,under.ilike.%supplier%,under.ilike.%creditor%,type.eq.income,under.ilike.%income%,type.eq.equity,under.ilike.%capital%,under.ilike.%drawings%,type.eq.liability,under.ilike.%liability%');
+    } else if (type === 'expense') {
+        return query.or('type.eq.expense,under.ilike.%expense%');
+    } else if (type === 'equity' || type === 'drawings') {
+        return query.or('type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%');
+    }
+    return query.eq('type', type);
+}
+
 // GET - Fetch all accounts
 export async function GET(request) {
     try {
@@ -98,38 +126,16 @@ export async function GET(request) {
             return NextResponse.json({ success: true, data })
         }
 
-        // ── Fast dropdown path: only fields needed for autocomplete ──────────
+        // ── Fast dropdown path: scalar fields needed for autocomplete & voucher forms ──
         const purpose = searchParams.get('purpose');
         if (purpose === 'dropdown') {
             let dropdownQuery = supabase
                 .from('accounts')
-                .select('id, name, mobile, phone, type, under, gst_applicable, tax_rate')
+                .select('id, name, mobile, phone, alternate_mobile, email, sku, type, under, gstin, state_name, gst_applicable, tax_rate, closing_balance')
                 .neq('status', 'archived')
                 .order('name', { ascending: true });
 
-            if (type && type !== 'all') {
-                if (type === 'customer') {
-                    dropdownQuery = dropdownQuery.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%');
-                } else if (type === 'sales' || type === 'sales_party') {
-                    dropdownQuery = dropdownQuery.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%');
-                } else if (type === 'supplier' || type === 'vendor') {
-                    dropdownQuery = dropdownQuery.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%');
-                } else if (type === 'purchase' || type === 'purchase_party') {
-                    dropdownQuery = dropdownQuery.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%');
-                } else if (type === 'payment_method') {
-                    dropdownQuery = dropdownQuery.or('type.eq.bank,type.eq.cash,under.ilike.%bank%,under.ilike.%cash%');
-                } else if (type === 'payment' || type === 'payment_party') {
-                    dropdownQuery = dropdownQuery.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.expense,under.ilike.%expense%,type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%,type.eq.liability,type.eq.liabilities,under.ilike.%liability%,under.ilike.%tax%,type.eq.customer,under.ilike.%customer%');
-                } else if (type === 'receipt' || type === 'receipt_party') {
-                    dropdownQuery = dropdownQuery.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.supplier,under.ilike.%supplier%,under.ilike.%creditor%,type.eq.income,under.ilike.%income%,type.eq.equity,under.ilike.%capital%,under.ilike.%drawings%,type.eq.liability,under.ilike.%liability%');
-                } else if (type === 'expense') {
-                    dropdownQuery = dropdownQuery.or('type.eq.expense,under.ilike.%expense%');
-                } else if (type === 'equity' || type === 'drawings') {
-                    dropdownQuery = dropdownQuery.or('type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%');
-                } else {
-                    dropdownQuery = dropdownQuery.eq('type', type);
-                }
-            }
+            dropdownQuery = applyAccountTypeFilter(dropdownQuery, type);
 
             if (search) {
                 const sCond = buildAccountSearchConditions(search);
@@ -147,33 +153,7 @@ export async function GET(request) {
             .select('*, jobs:jobs(count), customers:customers(password_hash, image_url)')
             .order('name', { ascending: true });
 
-        if (type && type !== 'all') {
-            if (type === 'customer') {
-                query = query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%')
-            } else if (type === 'sales' || type === 'sales_party') {
-                query = query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%')
-            } else if (type === 'supplier' || type === 'vendor') {
-                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%')
-            } else if (type === 'purchase' || type === 'purchase_party') {
-                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%,type.eq.cash,under.ilike.%cash%,type.eq.bank,under.ilike.%bank%')
-            } else if (type === 'service_partner') {
-                query = query.or('type.eq.service_partner,under.ilike.%service-partner%,under.ilike.%service partner%')
-            } else if (type === 'technician') {
-                query = query.or('type.eq.technician,under.ilike.%technician%,under.ilike.%creditor%')
-            } else if (type === 'payment_method') {
-                query = query.or('type.eq.bank,type.eq.cash,under.ilike.%bank%,under.ilike.%cash%')
-            } else if (type === 'payment' || type === 'payment_party') {
-                query = query.or('type.eq.supplier,type.eq.vendor,under.ilike.%supplier%,under.ilike.%vendor%,under.ilike.%creditor%,type.eq.technician,under.ilike.%technician%,type.eq.service_partner,under.ilike.%service-partner%,type.eq.expense,under.ilike.%expense%,type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%,type.eq.liability,type.eq.liabilities,under.ilike.%liability%,under.ilike.%tax%,type.eq.customer,under.ilike.%customer%')
-            } else if (type === 'receipt' || type === 'receipt_party') {
-                query = query.or('type.eq.customer,under.ilike.%customer%,under.ilike.%debtor%,type.eq.supplier,under.ilike.%supplier%,under.ilike.%creditor%,type.eq.income,under.ilike.%income%,type.eq.equity,under.ilike.%capital%,under.ilike.%drawings%,type.eq.liability,under.ilike.%liability%')
-            } else if (type === 'expense') {
-                query = query.or('type.eq.expense,under.ilike.%expense%')
-            } else if (type === 'equity' || type === 'drawings') {
-                query = query.or('type.eq.equity,under.ilike.%drawings%,under.ilike.%capital%')
-            } else {
-                query = query.eq('type', type)
-            }
-        }
+        query = applyAccountTypeFilter(query, type);
 
         const includeArchived = searchParams.get('include_archived') === '1' || searchParams.get('include_archived') === 'true';
         if (!includeArchived) {
@@ -254,84 +234,81 @@ export async function POST(request) {
             (body.under_name || '').toLowerCase().includes('customer') ||
             (body.under_name || '').toLowerCase().includes('debtor');
 
-        // ── Prevent Duplicate Account Names (Case-Insensitive & Trimmed) ──────────
-        if (body.name) {
-            const trimmedName = body.name.trim();
-            const { data: existingAccounts } = await supabase
-                .from('accounts')
-                .select('id, name')
-                .ilike('name', trimmedName)
-                .limit(1);
+        // ── Parallel duplicate checks (name + mobile + customer phone) ───────────
+        const trimmedName = body.name ? body.name.trim() : '';
+        const [nameCheckRes, accMobileCheckRes, custPhoneCheckRes] = await Promise.all([
+            trimmedName
+                ? supabase.from('accounts').select('id, name').ilike('name', trimmedName).limit(1)
+                : Promise.resolve({ data: null }),
+            isCustomer && body.mobile
+                ? supabase.from('accounts').select('id, name').eq('mobile', body.mobile).neq('status', 'archived').limit(1)
+                : Promise.resolve({ data: null }),
+            isCustomer && body.mobile
+                ? supabase.from('customers').select('id, full_name, name, ledger_id').or(`phone.eq.${body.mobile},phone.eq.+91${body.mobile}`).limit(5)
+                : Promise.resolve({ data: null }),
+        ]);
 
-            const existingName = existingAccounts?.[0];
-            if (existingName) {
-                return NextResponse.json({
-                    success: false,
-                    error: `An account/ledger with the name "${trimmedName}" already exists. Please choose a unique name.`
-                }, { status: 409 });
-            }
+        if (nameCheckRes?.data?.[0]) {
+            return NextResponse.json({
+                success: false,
+                error: `An account/ledger with the name "${trimmedName}" already exists. Please choose a unique name.`
+            }, { status: 409 });
         }
 
-        // ── Prevent Duplicate Mobile Numbers for Customers ──────────────────────
+        if (accMobileCheckRes?.data?.[0]) {
+            return NextResponse.json({
+                success: false,
+                error: `An account with mobile number ${body.mobile} already exists ("${accMobileCheckRes.data[0].name}"). Please use the existing account.`
+            }, { status: 409 });
+        }
+
         let adoptCustomerId = null;
-        if (isCustomer && body.mobile) {
-            const { data: existingAccountsByMobile } = await supabase
-                .from('accounts')
-                .select('id, name')
-                .eq('mobile', body.mobile)
-                .neq('status', 'archived')
-                .limit(1);
-
-            const existingAccount = existingAccountsByMobile?.[0];
-            if (existingAccount) {
-                return NextResponse.json({
-                    success: false,
-                    error: `An account with mobile number ${body.mobile} already exists ("${existingAccount.name}"). Please use the existing account.`
-                }, { status: 409 });
-            }
-
-            const { data: existingCustomersByPhone } = await supabase
-                .from('customers')
-                .select('id, full_name, name, ledger_id')
-                .or(`phone.eq.${body.mobile},phone.eq.+91${body.mobile}`)
-                .limit(5);
-
-            if (existingCustomersByPhone?.length > 0) {
-                const linkedLedgerIds = [...new Set(existingCustomersByPhone.map(c => c.ledger_id).filter(Boolean))];
-                let activeLedgerMap = new Map();
-                if (linkedLedgerIds.length > 0) {
-                    const { data: linkedAccounts } = await supabase
-                        .from('accounts')
-                        .select('id, name, status')
-                        .in('id', linkedLedgerIds);
-                    for (const acc of linkedAccounts || []) {
-                        if (acc.status !== 'archived') {
-                            activeLedgerMap.set(acc.id, acc);
-                        }
+        const existingCustomersByPhone = custPhoneCheckRes?.data;
+        if (existingCustomersByPhone?.length > 0) {
+            const linkedLedgerIds = [...new Set(existingCustomersByPhone.map(c => c.ledger_id).filter(Boolean))];
+            let activeLedgerMap = new Map();
+            if (linkedLedgerIds.length > 0) {
+                const { data: linkedAccounts } = await supabase
+                    .from('accounts')
+                    .select('id, name, status')
+                    .in('id', linkedLedgerIds);
+                for (const acc of linkedAccounts || []) {
+                    if (acc.status !== 'archived') {
+                        activeLedgerMap.set(acc.id, acc);
                     }
                 }
-
-                const blockingCustomer = existingCustomersByPhone.find(
-                    c => c.ledger_id && activeLedgerMap.has(c.ledger_id)
-                );
-
-                if (blockingCustomer) {
-                    const linkedAcc = activeLedgerMap.get(blockingCustomer.ledger_id);
-                    return NextResponse.json({
-                        success: false,
-                        error: `A customer with mobile number ${body.mobile} already exists (${linkedAcc?.name || blockingCustomer.name || blockingCustomer.full_name || 'Unknown'}). Please use the existing account.`
-                    }, { status: 409 });
-                }
-
-                // Adopt the unlinked/archived customer row in place
-                adoptCustomerId = existingCustomersByPhone[0].id;
             }
+
+            const blockingCustomer = existingCustomersByPhone.find(
+                c => c.ledger_id && activeLedgerMap.has(c.ledger_id)
+            );
+
+            if (blockingCustomer) {
+                const linkedAcc = activeLedgerMap.get(blockingCustomer.ledger_id);
+                return NextResponse.json({
+                    success: false,
+                    error: `A customer with mobile number ${body.mobile} already exists (${linkedAcc?.name || blockingCustomer.name || blockingCustomer.full_name || 'Unknown'}). Please use the existing account.`
+                }, { status: 409 });
+            }
+
+            // Adopt the unlinked/archived customer row in place
+            adoptCustomerId = existingCustomersByPhone[0].id;
         }
 
-        // -- Generate SKU server-side using shared utility ----------------
-        if (!body.sku || body.sku === '') {
-            body.sku = await generateAccountSKU(body.type || '', body.under || '');
-        }
+        // ── Generate SKU & resolve worker role in parallel ──────────────────────
+        const [generatedSku, workerRole] = await Promise.all([
+            !body.sku || body.sku === ''
+                ? generateAccountSKU(body.type || '', body.under || '')
+                : Promise.resolve(body.sku),
+            isCustomer
+                ? Promise.resolve(null)
+                : resolveLedgerWorkerRole(supabase, {
+                    type: body.type,
+                    under: body.under,
+                    under_name: body.under_name
+                }),
+        ]);
+        body.sku = generatedSku;
 
         // ── Clean payload to only include actual DB schema columns ──────────────
         const cleanBody = {};
@@ -353,19 +330,13 @@ export async function POST(request) {
 
         if (error) throw error
 
-        // Sync with customers/technicians tables (isCustomer already defined above)
-        const workerRole = await resolveLedgerWorkerRole(supabase, {
-            type: cleanBody.type || body.type,
-            under: cleanBody.under || body.under,
-            under_name: body.under_name
-        });
         const isTechnician = !isCustomer && Boolean(workerRole);
-
         const imageUrl = body.image_url || body.accountImage || null;
+        const postInsertTasks = [];
 
         if (isCustomer) {
-            const formattedAddress = body.mailing_address 
-                ? (typeof body.mailing_address === 'string' ? { text: body.mailing_address } : body.mailing_address) 
+            const formattedAddress = body.mailing_address
+                ? (typeof body.mailing_address === 'string' ? { text: body.mailing_address } : body.mailing_address)
                 : {};
             const customerSyncPayload = {
                 name: body.name,
@@ -380,26 +351,24 @@ export async function POST(request) {
                 ledger_id: data.id
             };
 
-            const { error: customerError } = adoptCustomerId
-                ? await supabase
-                    .from('customers')
-                    .update({
-                        ...customerSyncPayload,
-                        profile_complete: true,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq('id', adoptCustomerId)
-                : await supabase
-                    .from('customers')
-                    .upsert(customerSyncPayload, { onConflict: 'ledger_id' });
+            postInsertTasks.push((async () => {
+                const { error: customerError } = adoptCustomerId
+                    ? await supabase
+                        .from('customers')
+                        .update({
+                            ...customerSyncPayload,
+                            profile_complete: true,
+                            updated_at: new Date().toISOString()
+                        })
+                        .eq('id', adoptCustomerId)
+                    : await supabase
+                        .from('customers')
+                        .upsert(customerSyncPayload, { onConflict: 'ledger_id' });
+                if (customerError) throw customerError;
+            })());
 
-            if (customerError) throw customerError;
-
-            // Log lead automatically if a channel is selected OR if a paid/marketing attribution source is specified
             const resolvedSource = body.acquisition_source || body.acquisitionSource || '';
             const hasChannel = body.leadChannel === 'call' || body.leadChannel === 'whatsapp';
-            const hasAcqSource = resolvedSource && resolvedSource !== 'direct' && resolvedSource !== 'organic';
-
             const rawPhone = cleanPhone10(body.mobile);
             if (rawPhone) {
                 const conversionType = hasChannel
@@ -410,54 +379,51 @@ export async function POST(request) {
                 const tipAmount = parseFloat(body.tip_amount || body.tipAmount || '0');
                 const campaignCategory = body.campaign_category || body.campaignCategory || null;
 
-                try {
-                    await trackLeadAttribution(supabase, {
+                postInsertTasks.push(
+                    trackLeadAttribution(supabase, {
                         phone: rawPhone,
                         conversion_type: conversionType,
                         name: body.name,
-                        status: 'converted', // always converted on account creation
+                        status: 'converted',
                         notes: leadNotes,
                         lead_source: resolvedSource || 'direct',
                         referrer_name: referrerName,
                         tip_amount: tipAmount,
                         campaign_category: campaignCategory,
                         first_contact_at: body.leadArrivalDate ? new Date(`${body.leadArrivalDate}T12:00:00Z`).toISOString() : new Date().toISOString()
-                    });
-                } catch (leadError) {
-                    console.error('[accounts POST] Lead tracking failed:', leadError.message);
-                }
+                    }).catch(leadError => {
+                        console.error('[accounts POST] Lead tracking failed:', leadError.message);
+                    })
+                );
             }
         } else if (isTechnician) {
-            const techPayload = {
-                name: body.name,
-                phone: body.mobile || '',
-                email: body.email || '',
-                ledger_id: data.id,
-                app_access: workerRole || 'technician',
-                status: 'available'
-            };
-            let { error: techError } = await supabase.from('technicians').upsert(techPayload, { onConflict: 'ledger_id' });
-            if (techError && String(techError.message || '').includes('app_access')) {
-                const { app_access: _omit, ...fallback } = techPayload;
-                ({ error: techError } = await supabase.from('technicians').upsert(fallback, { onConflict: 'ledger_id' }));
-            }
-
-            if (techError) throw techError;
+            postInsertTasks.push((async () => {
+                const techPayload = {
+                    name: body.name,
+                    phone: body.mobile || '',
+                    email: body.email || '',
+                    ledger_id: data.id,
+                    app_access: workerRole || 'technician',
+                    status: 'available'
+                };
+                let { error: techError } = await supabase.from('technicians').upsert(techPayload, { onConflict: 'ledger_id' });
+                if (techError && String(techError.message || '').includes('app_access')) {
+                    const { app_access: _omit, ...fallback } = techPayload;
+                    ({ error: techError } = await supabase.from('technicians').upsert(fallback, { onConflict: 'ledger_id' }));
+                }
+                if (techError) throw techError;
+            })());
         }
 
-        // ── Native Property Insertion ─────────────────────────────────────
-        if (body.properties && Array.isArray(body.properties) && body.properties.length > 0) {
-            for (const p of body.properties) {
-                const address = p.address?.trim() || '';
-                if (!address) continue;
-
-                const lat = p.latitude ?? p.lat ?? null;
-                const lng = p.longitude ?? p.lng ?? null;
-
-                const { data: newProp, error: propInsertErr } = await supabase
-                    .from('properties')
-                    .insert({
-                        address: address,
+        // ── Batch Native Property Insertion ────────────────────────────────────
+        if (Array.isArray(body.properties) && body.properties.length > 0) {
+            const propPayloads = body.properties
+                .filter(p => Boolean(p.address?.trim()))
+                .map(p => {
+                    const lat = p.latitude ?? p.lat ?? null;
+                    const lng = p.longitude ?? p.lng ?? null;
+                    return {
+                        address: p.address.trim(),
                         flat_number: p.flat_number?.trim() || null,
                         building_name: p.building_name?.trim() || null,
                         locality: p.locality || '',
@@ -467,28 +433,37 @@ export async function POST(request) {
                         latitude: lat !== '' && lat !== undefined ? lat : null,
                         longitude: lng !== '' && lng !== undefined ? lng : null,
                         created_by: 'Admin'
-                    })
-                    .select()
-                    .single();
+                    };
+                });
 
-                if (propInsertErr) {
-                    console.error('[accounts POST] Property insert failed:', propInsertErr.message);
-                }
+            if (propPayloads.length > 0) {
+                postInsertTasks.push((async () => {
+                    const { data: insertedProps, error: propInsertErr } = await supabase
+                        .from('properties')
+                        .insert(propPayloads)
+                        .select('id');
 
-                if (newProp) {
-                    await supabase
-                        .from('customer_properties')
-                        .insert({
-                            property_id: newProp.id,
-                            account_id: data.id,
-                            linked_at: new Date().toISOString(),
-                            is_active: true
-                        });
-                }
+                    if (propInsertErr) {
+                        console.error('[accounts POST] Property insert failed:', propInsertErr.message);
+                        return;
+                    }
+
+                    if (insertedProps && insertedProps.length > 0) {
+                        const nowIso = new Date().toISOString();
+                        await supabase.from('customer_properties').insert(
+                            insertedProps.map(np => ({
+                                property_id: np.id,
+                                account_id: data.id,
+                                linked_at: nowIso,
+                                is_active: true
+                            }))
+                        );
+                    }
+                })());
             }
         }
 
-        // ── Rich creation log ──────────────────────────────────────────────
+        // ── Rich creation log ──────────────────────────────────────────────────
         const creationDetails = [
             `SKU: ${data.sku}`,
             `Type: ${body.type || 'N/A'}`,
@@ -498,17 +473,28 @@ export async function POST(request) {
             body.status   ? `Status: ${body.status}`   : null,
         ].filter(Boolean).join(' · ');
 
-        logInteractionServer({
-            type: 'account-created',
-            category: 'account',
-            customerId: data.id,
-            customerName: data.name,
-            performedByName: 'Admin',
-            description: `Account created — ${data.name} · ${creationDetails}`,
-            source: 'Admin App'
-        });
+        postInsertTasks.push(
+            logInteractionServer({
+                type: 'account-created',
+                category: 'account',
+                customerId: data.id,
+                customerName: data.name,
+                performedByName: 'Admin',
+                description: `Account created — ${data.name} · ${creationDetails}`,
+                source: 'Admin App'
+            })
+        );
 
-        const responsePayload = imageUrl ? { ...data, accountImage: imageUrl } : data;
+        await Promise.all(postInsertTasks);
+
+        const responsePayload = {
+            ...data,
+            accountImage: imageUrl || null,
+            jobs_done: 0,
+            acquisition_source: data.acquisition_source || '',
+            source: 'Admin',
+            is_claimed: false,
+        };
 
         return NextResponse.json({ success: true, data: responsePayload }, {
             headers: {
@@ -529,25 +515,6 @@ export async function PUT(request) {
         const body = await request.json()
         const { id, ...updates } = body
 
-        // ── Prevent Duplicate Account Names on Update (Case-Insensitive & Trimmed) ──
-        if (updates.name) {
-            const trimmedName = updates.name.trim();
-            const { data: existingAccounts } = await supabase
-                .from('accounts')
-                .select('id, name')
-                .ilike('name', trimmedName)
-                .neq('id', id)
-                .limit(1);
-
-            const existingName = existingAccounts?.[0];
-            if (existingName) {
-                return NextResponse.json({
-                    success: false,
-                    error: `Another account/ledger with the name "${trimmedName}" already exists. Please choose a unique name.`
-                }, { status: 409 });
-            }
-        }
-
         // Normalize mobile phone number to raw 10 digits
         if (updates.mobile) {
             updates.mobile = updates.mobile.replace(/\D/g, '').slice(-10);
@@ -556,12 +523,23 @@ export async function PUT(request) {
             updates.alternate_mobile = updates.alternate_mobile.replace(/\D/g, '').slice(-10);
         }
 
-        // Fetch the current state BEFORE updating so we can diff it
-        const { data: before } = await supabase
-            .from('accounts')
-            .select('*')
-            .eq('id', id)
-            .single()
+        // Fetch duplicate name check + current state BEFORE updating in parallel
+        const trimmedName = updates.name ? updates.name.trim() : '';
+        const [nameCheckRes, beforeRes] = await Promise.all([
+            trimmedName
+                ? supabase.from('accounts').select('id, name').ilike('name', trimmedName).neq('id', id).limit(1)
+                : Promise.resolve({ data: null }),
+            supabase.from('accounts').select('*').eq('id', id).single(),
+        ]);
+
+        if (nameCheckRes?.data?.[0]) {
+            return NextResponse.json({
+                success: false,
+                error: `Another account/ledger with the name "${trimmedName}" already exists. Please choose a unique name.`
+            }, { status: 409 });
+        }
+
+        const before = beforeRes?.data;
 
         // ── Prevent Duplicate Mobile Numbers on Update ──────────────────────────
         const isCustomerAcc = (before?.type === 'customer' || updates.type === 'customer') ||
@@ -632,50 +610,51 @@ export async function PUT(request) {
         });
         const isTechnician = Boolean(workerRole);
 
+        const postUpdateTasks = [];
+
         if (isCustomer) {
             const rawAddress = updates.mailing_address !== undefined ? updates.mailing_address : data.mailing_address;
-            const formattedAddress = rawAddress 
-                ? (typeof rawAddress === 'string' ? { text: rawAddress } : rawAddress) 
+            const formattedAddress = rawAddress
+                ? (typeof rawAddress === 'string' ? { text: rawAddress } : rawAddress)
                 : {};
             const hasImageUpdate = updates.image_url !== undefined || updates.accountImage !== undefined;
             const resolvedImage = updates.image_url !== undefined ? updates.image_url : updates.accountImage;
-            const { error: customerError } = await supabase.from('customers').upsert({
-                name: updates.name || data.name,
-                phone: updates.mobile || data.mobile,
-                alternate_mobile: updates.alternate_mobile !== undefined ? updates.alternate_mobile : data.alternate_mobile,
-                email: updates.email || data.email,
-                gstin: updates.gstin || data.gstin,
-                address: formattedAddress,
-                properties: updates.properties || data.properties,
-                ...(hasImageUpdate ? { image_url: resolvedImage || null } : {}),
-                ledger_id: id
-            }, { onConflict: 'ledger_id' });
 
-            if (customerError) throw customerError;
+            postUpdateTasks.push((async () => {
+                const { error: customerError } = await supabase.from('customers').upsert({
+                    name: updates.name || data.name,
+                    phone: updates.mobile || data.mobile,
+                    alternate_mobile: updates.alternate_mobile !== undefined ? updates.alternate_mobile : data.alternate_mobile,
+                    email: updates.email || data.email,
+                    gstin: updates.gstin || data.gstin,
+                    address: formattedAddress,
+                    properties: updates.properties || data.properties,
+                    ...(hasImageUpdate ? { image_url: resolvedImage || null } : {}),
+                    ledger_id: id
+                }, { onConflict: 'ledger_id' });
+                if (customerError) throw customerError;
+            })());
 
-            // Sync updated name and phone directly to all existing jobs for real-time consistency
-            const newCustomerName = updates.name || data.name;
-            const newCustomerPhone = updates.mobile || data.mobile;
-            const jobUpdates = {};
-            if (updates.name) jobUpdates.customer_name = newCustomerName;
-            if (updates.mobile) jobUpdates.customer_phone = newCustomerPhone;
-
-            if (Object.keys(jobUpdates).length > 0) {
-                try {
-                    const { data: authCustomers } = await supabase.from('customers').select('id').eq('ledger_id', id);
-                    const allCustomerIds = [id, ...(authCustomers || []).map(c => c.id)];
-                    await supabase.from('jobs').update(jobUpdates).in('customer_id', allCustomerIds);
-                } catch (jobSyncErr) {
-                    console.error('[accounts PUT] Failed to sync customer name to jobs:', jobSyncErr.message);
-                }
+            // Sync updated name directly to all existing jobs for real-time consistency
+            if (updates.name) {
+                const newCustomerName = updates.name || data.name;
+                postUpdateTasks.push((async () => {
+                    try {
+                        const { data: authCustomers } = await supabase.from('customers').select('id').eq('ledger_id', id);
+                        const allCustomerIds = [id, ...(authCustomers || []).map(c => c.id)];
+                        await supabase.from('jobs').update({ customer_name: newCustomerName }).in('customer_id', allCustomerIds);
+                    } catch (jobSyncErr) {
+                        console.error('[accounts PUT] Failed to sync customer name to jobs:', jobSyncErr.message);
+                    }
+                })());
             }
 
             // Sync/update lead attribution on customer update
             const resolvedSource = updates.acquisition_source || data.acquisition_source || '';
             const rawPhone = cleanPhone10(updates.mobile || data.mobile);
             if (rawPhone) {
-                try {
-                    await trackLeadAttribution(supabase, {
+                postUpdateTasks.push(
+                    trackLeadAttribution(supabase, {
                         phone: rawPhone,
                         name: updates.name || data.name,
                         conversion_type: 'manual_account',
@@ -686,27 +665,28 @@ export async function PUT(request) {
                         ...(updates.tip_amount !== undefined || updates.tipAmount !== undefined ? { tip_amount: parseFloat(updates.tip_amount || updates.tipAmount || 0) } : {}),
                         ...(updates.campaign_category || updates.campaignCategory ? { campaign_category: updates.campaign_category || updates.campaignCategory } : {}),
                         ...(updates.leadArrivalDate ? { first_contact_at: new Date(`${updates.leadArrivalDate}T12:00:00Z`).toISOString() } : {})
-                    });
-                } catch (leadError) {
-                    console.error('[accounts PUT] Lead tracking failed:', leadError.message);
-                }
+                    }).catch(leadError => {
+                        console.error('[accounts PUT] Lead tracking failed:', leadError.message);
+                    })
+                );
             }
         } else if (isTechnician) {
-            const techPayload = {
-                name: updates.name || data.name,
-                phone: updates.mobile || data.mobile,
-                email: updates.email || data.email,
-                ledger_id: id,
-                app_access: workerRole || 'technician',
-                status: 'available'
-            };
-            let { error: techError } = await supabase.from('technicians').upsert(techPayload, { onConflict: 'ledger_id' });
-            if (techError && String(techError.message || '').includes('app_access')) {
-                const { app_access: _omit, ...fallback } = techPayload;
-                ({ error: techError } = await supabase.from('technicians').upsert(fallback, { onConflict: 'ledger_id' }));
-            }
-
-            if (techError) throw techError;
+            postUpdateTasks.push((async () => {
+                const techPayload = {
+                    name: updates.name || data.name,
+                    phone: updates.mobile || data.mobile,
+                    email: updates.email || data.email,
+                    ledger_id: id,
+                    app_access: workerRole || 'technician',
+                    status: 'available'
+                };
+                let { error: techError } = await supabase.from('technicians').upsert(techPayload, { onConflict: 'ledger_id' });
+                if (techError && String(techError.message || '').includes('app_access')) {
+                    const { app_access: _omit, ...fallback } = techPayload;
+                    ({ error: techError } = await supabase.from('technicians').upsert(fallback, { onConflict: 'ledger_id' }));
+                }
+                if (techError) throw techError;
+            })());
         }
 
         // ── Build a per-field diff log ─────────────────────────────────────
@@ -745,15 +725,19 @@ export async function PUT(request) {
             ? `Changed: ${changed.join(' | ')}`
             : 'No tracked fields changed (internal fields updated)';
 
-        logInteractionServer({
-            type: 'account-edited',
-            category: 'account',
-            customerId: id,
-            customerName: data.name,
-            performedByName: 'Admin',
-            description: `Account edited — ${data.name} (${data.sku || ''}) · ${diffSummary}`,
-            source: 'Admin App'
-        });
+        postUpdateTasks.push(
+            logInteractionServer({
+                type: 'account-edited',
+                category: 'account',
+                customerId: id,
+                customerName: data.name,
+                performedByName: 'Admin',
+                description: `Account edited — ${data.name} (${data.sku || ''}) · ${diffSummary}`,
+                source: 'Admin App'
+            })
+        );
+
+        await Promise.all(postUpdateTasks);
 
         return NextResponse.json({ success: true, data }, {
             headers: {

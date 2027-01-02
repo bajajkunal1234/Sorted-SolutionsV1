@@ -1259,7 +1259,13 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
                 else savedRecord = await transactionsAPI.create(cleanData, type);
             }
 
-            // ✅ Save succeeded — close form and notify user immediately
+            // ✅ Save succeeded — update state immediately, close form, and notify user
+            if (activeTab === 'accounts' && savedRecord?.id) {
+                setLedgers(prev => {
+                    const filtered = (prev || []).filter(l => String(l.id) !== String(savedRecord.id));
+                    return [...filtered, savedRecord].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+                });
+            }
             alert(`${tabConfig[activeTab]?.label || 'Record'} saved successfully!`);
             setActiveForm(null);
             setSelectedTransaction(null);
@@ -1283,22 +1289,20 @@ function AccountsTab({ customerToOpen, onCustomerOpened, initialForm, initialSub
                 setTimeout(() => handlePrintItem(printRecord, printTab), 300);
             }
 
-            // Refresh data in the background — errors here don't matter for the user
+            // Refresh only the affected transaction list in the background (no blocking full-ledger refetch on account save)
             try {
                 const type2 = data?.__formType || tabToTypeMap[activeTab];
                 const tabKey = { sales: 'sales', purchase: 'purchases', quotation: 'quotations', receipt: 'receipts', payment: 'payments' }[type2] || activeTab;
-                const [transRes2, ledgerRes] = await Promise.all([
-                    type2 && !['amc', 'rentals', 'accounts'].includes(tabKey) ? transactionsAPI.getAll({ type: type2, include_archived: true }) : Promise.resolve(null),
-                    accountsAPI.getAll('all', true)
-                ]);
-                if (ledgerRes) setLedgers(ledgerRes);
-                if (transRes2) {
-                    switch (tabKey) {
-                        case 'sales': setSalesInvoices(transRes2); break;
-                        case 'purchases': setPurchaseInvoices(transRes2); break;
-                        case 'quotations': setQuotations(transRes2); break;
-                        case 'receipts': setReceipts(transRes2); break;
-                        case 'payments': setPayments(transRes2); break;
+                if (type2 && !['amc', 'rentals', 'accounts'].includes(tabKey)) {
+                    const transRes2 = await transactionsAPI.getAll({ type: type2, include_archived: true });
+                    if (transRes2) {
+                        switch (tabKey) {
+                            case 'sales': setSalesInvoices(transRes2); break;
+                            case 'purchases': setPurchaseInvoices(transRes2); break;
+                            case 'quotations': setQuotations(transRes2); break;
+                            case 'receipts': setReceipts(transRes2); break;
+                            case 'payments': setPayments(transRes2); break;
+                        }
                     }
                 }
             } catch (refreshErr) {

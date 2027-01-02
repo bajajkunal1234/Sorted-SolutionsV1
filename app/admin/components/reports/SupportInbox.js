@@ -78,11 +78,14 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
                 setEmails(data.data || []);
                 setMailboxes(data.mailboxes || []);
                 
-                // If currently selected email is updated in the list, update its details
+                // If currently selected email is updated in the list, preserve hydrated body_html/metadata if already loaded
                 if (selectedEmail) {
                     const updated = (data.data || []).find(e => e.id === selectedEmail.id);
                     if (updated) {
-                        setSelectedEmail(updated);
+                        setSelectedEmail(prev => (prev && !prev._isSummary && updated._isSummary)
+                            ? { ...prev, status: updated.status, customer_account: updated.customer_account || prev.customer_account }
+                            : updated
+                        );
                     }
                 }
             }
@@ -102,11 +105,7 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
         if (!subSection) return;
         const match = emails.find(e => String(e.id) === String(subSection));
         if (match) {
-            setSelectedEmail(match);
-            setIsComposing(false);
-            if (match.status === 'unread') {
-                updateEmailStatus(match.id, 'read');
-            }
+            handleSelectEmail(match);
             if (typeof setSubSection === 'function') setSubSection(null);
             return;
         }
@@ -221,10 +220,30 @@ export default function SupportInbox({ subSection, setSubSection, searchTerm: he
         }
     };
 
+    // Hydrate full body_html, body_text, and attachments when opening an email summary
+    const hydrateFullEmail = async (email) => {
+        if (!email?.id || !email._isSummary) return;
+        try {
+            const res = await fetch(`/api/admin/support-emails?id=${encodeURIComponent(email.id)}`);
+            const json = await res.json();
+            if (json.success && json.data) {
+                const fullRow = { ...json.data, _isSummary: false };
+                setEmails(prev => prev.map(e => e.id === fullRow.id ? { ...e, ...fullRow } : e));
+                setSelectedEmail(prev => (prev && prev.id === fullRow.id)
+                    ? { ...fullRow, status: prev.status || fullRow.status }
+                    : prev
+                );
+            }
+        } catch (err) {
+            console.warn('Failed to load full email details:', err);
+        }
+    };
+
     // Mark as read when selected
     const handleSelectEmail = (email) => {
         setSelectedEmail(email);
         setIsComposing(false); // Close compose view if clicking another email
+        hydrateFullEmail(email);
         if (email.status === 'unread') {
             updateEmailStatus(email.id, 'read');
         }

@@ -665,17 +665,12 @@ export default function WebsiteAnalytics({ subSection, setSubSection, initialSub
     const handleOpenJob = async (jobId) => {
         setLoadingJobOrInvoice(true)
         try {
-            const res = await fetch(`/api/admin/jobs`)
+            const res = await fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`)
             const json = await res.json()
             if (json.success && json.data) {
-                const foundJob = json.data.find(j => j.id === jobId)
-                if (foundJob) {
-                    setSelectedJobForModal(foundJob)
-                } else {
-                    alert('Job not found')
-                }
+                setSelectedJobForModal(json.data)
             } else {
-                alert('Failed to load job details')
+                alert(json.error || 'Job not found')
             }
         } catch (err) {
             console.error(err)

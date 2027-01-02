@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { isRentalActive, getRentalDerivedState } from '@/lib/utils/rentalHelpers';
 import { 
@@ -82,8 +82,11 @@ export default function DashboardQuickInsights() {
         return { todayStr, startOfTodayISO, startOfLast7DaysISO, startOfLast7DaysYMD, nowIST };
     };
 
+    const lastFetchedAtRef = useRef(0);
+
     const fetchInsights = async (silent = false) => {
         try {
+            lastFetchedAtRef.current = Date.now();
             if (!silent) setLoading(true);
             setError(null);
             
@@ -275,8 +278,8 @@ export default function DashboardQuickInsights() {
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const handleRefresh = () => {
-            console.log('[DashboardQuickInsights] Resume/focus detected, background refreshing dashboard...');
-            fetchInsights(true); // silent refresh
+            if (Date.now() - lastFetchedAtRef.current < 15000) return;
+            fetchInsights(true); // silent refresh (throttled)
         };
         window.addEventListener('refresh-active-tab', handleRefresh);
         return () => window.removeEventListener('refresh-active-tab', handleRefresh);

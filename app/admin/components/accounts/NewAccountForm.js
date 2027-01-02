@@ -214,7 +214,7 @@ function NewAccountForm({ onClose, onSave, preselectedType = null, groups: propG
             setLocalLedgers(ledgers);
         } else {
             import('@/lib/adminAPI').then(({ accountsAPI }) => {
-                accountsAPI.getAll().then(data => {
+                accountsAPI.getAll('all', false, '', { purpose: 'dropdown' }).then(data => {
                     if (data && data.length > 0) {
                         setLocalLedgers(data);
                     }
